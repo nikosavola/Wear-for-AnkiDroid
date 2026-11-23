@@ -34,3 +34,4 @@ keystore.properties
 
 # Source asset drop (the extracted launcher-icon drawables are what's committed)
 /Anki WearOS app logo.zip
+__pycache__/
