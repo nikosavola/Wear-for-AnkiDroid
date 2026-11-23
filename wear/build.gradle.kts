@@ -2,8 +2,8 @@ import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
-  // kotlin.android removed: AGP 9 built-in Kotlin (version pinned in the root buildscript
-  // classpath).
+  // No kotlin.android plugin: AGP 9 built-in Kotlin, with the version pinned in the root buildscript
+  // classpath.
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.ksp)
 }
@@ -22,8 +22,8 @@ android {
     // Play requires distinct versionCodes per form factor within one listing (same applicationId
     // as phone/build.gradle.kts). Scheme: versionCode = release * 10 + formFactor (0 = phone, 1 =
     // wear), so bumping "release" together on both sides keeps them numerically ordered and never
-    // collides. Release 2 -> phone 20, wear 21.
-    versionCode = 21
+    // collides. Release 4 gives phone 40, wear 41.
+    versionCode = 41
     versionName = "1.1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -66,10 +66,8 @@ android {
     targetCompatibility = JavaVersion.VERSION_21
   }
   buildFeatures { compose = true }
-  // ../bindings is generated UniFFI Kotlin. Under AGP 9 built-in Kotlin, extra dirs must be added
-  // to
-  // the *kotlin* source set (java.srcDirs no longer feeds Kotlin compilation as the KGP plugin
-  // did).
+  // ../bindings is generated UniFFI Kotlin. AGP 9 built-in Kotlin compiles only the kotlin source
+  // set, so java.srcDirs would be ignored.
   sourceSets { getByName("main") { kotlin.directories.add("../bindings") } }
 
   testOptions {
@@ -89,9 +87,8 @@ android {
 
 kotlin { jvmToolchain(21) }
 
-// The ../bindings UniFFI Kotlin must exist before Kotlin compiles. Match by task name rather than
-// the KGP KotlinCompile type so it holds under AGP 9 built-in Kotlin (no KGP import on the
-// classpath).
+// The ../bindings UniFFI Kotlin must exist before Kotlin compiles. Match by task name, because the
+// KGP KotlinCompile type is not on the classpath under AGP 9 built-in Kotlin.
 tasks
   .matching {
     (it.name.startsWith("compile") || it.name.startsWith("ksp")) && it.name.endsWith("Kotlin")
