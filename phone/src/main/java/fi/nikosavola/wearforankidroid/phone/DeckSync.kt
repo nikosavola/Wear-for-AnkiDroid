@@ -16,7 +16,7 @@ import uniffi.wearos_core.serializeDueBatch
 data class SyncSummary(val decksPushed: Int, val cardsPushed: Int, val decksRemaining: Int) {
   fun message(): String {
     val extra = if (decksRemaining > 0) " Others download on demand." else ""
-    return "Done — $decksPushed decks, $cardsPushed cards.$extra"
+    return "Done: $decksPushed decks, $cardsPushed cards.$extra"
   }
 }
 
@@ -73,10 +73,9 @@ object DeckSync {
 
   /**
    * Push [batch] to the watch on [path] (a plain [PATH_DUE_BATCH] or its per-deck form). The batch
-   * is sent as an Asset (streamed over a side channel) rather than a DataMap byte array: a
-   * putByteArray counts against the ~100KB DataItem limit and dense decks overflow it
-   * (DATA_ITEM_TOO_LARGE). Assets have no such cap. The bytes are zstd-compressed inside
-   * serializeDueBatch (Rust), so no compression happens here.
+   * is sent as an Asset, not a DataMap byte array: putByteArray counts against the ~100KB DataItem
+   * limit and dense decks overflow it (DATA_ITEM_TOO_LARGE), while Assets have no such cap. The
+   * bytes are already zstd-compressed by serializeDueBatch (Rust).
    */
   internal suspend fun pushDueBatch(context: Context, path: String, batch: WearosDueBatch) {
     val bytes = serializeDueBatch(AnkiDroidBridge.stripBase64Batch(batch))
@@ -95,11 +94,9 @@ object DeckSync {
   }
 
   /**
-   * Push the deck list the watch's picker shows. Legacy KEY_DECKS_BYTES text is intentionally not
-   * sent: dual-writing it alongside the protobuf payload roughly doubles the size of this DataMap,
-   * and this codebase has already hit DATA_ITEM_TOO_LARGE once (see the batch Asset comment above).
-   * The watch still knows how to read the legacy key if it ever receives it from an older-built
-   * phone.
+   * Push the deck list the watch's picker shows. The legacy KEY_DECKS_BYTES text is not sent too:
+   * both together would roughly double the DataMap and risk DATA_ITEM_TOO_LARGE (see the batch Asset
+   * comment above). The watch can still read the legacy key from an older phone.
    */
   internal suspend fun pushDecksList(context: Context, decks: List<Pair<DeckId, String>>) {
     Wearable.getDataClient(context)

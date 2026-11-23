@@ -47,10 +47,9 @@ class SyncService : Service() {
     private const val FAILURE_TIMEOUT_MS = 60 * 60 * 1000L
 
     /**
-     * Progress percent while pushing decks: setup work occupies 0–15%, then each of the
-     * [prePushCap] decks advances the bar up to 95% (the final "done" step sets 100). Extracted as
-     * a pure function so it can be unit-tested without a running service. Guards a zero/negative
-     * cap.
+     * Progress percent while pushing decks: setup takes 0-15%, then each of the [prePushCap] decks
+     * advances the bar up to 95% (the final "done" step sets 100). Pure, so it is unit-tested
+     * without a running service. A zero or negative cap is guarded.
      */
     fun syncProgressPercent(pushed: Int, prePushCap: Int): Int {
       if (prePushCap <= 0) return 95
@@ -113,7 +112,7 @@ class SyncService : Service() {
     // just surfaces its progress as a notification + in-app broadcast.
     val summary = DeckSync.run(applicationContext) { text, percent -> progress(text, percent) }
     val summaryText =
-      summary?.message() ?: "Nothing to sync — AnkiDroid not reachable and mock mode off."
+      summary?.message() ?: "Nothing to sync. AnkiDroid is not reachable and mock mode is off."
     currentCoroutineContext().ensureActive()
     finish(summaryText, summaryText, error = false)
     Log.i(TAG, summaryText)
@@ -196,10 +195,10 @@ class SyncService : Service() {
   }
 
   /**
-   * Android 16 segmented progress bar. The two segments mirror [syncProgressPercent]'s phases -
-   * setup (0-15%) then the per-deck push (15-100%) - so the split in the bar lines up with where the
-   * work actually is. Renders on API 36+; the NotificationCompat wrapper degrades to nothing below,
-   * where the classic [setProgress] bar carries the display.
+   * Android 16 segmented progress bar. The two segments mirror [syncProgressPercent]'s phases, setup
+   * (0-15%) then the per-deck push (15-100%), so the split lines up with the work. Renders on API
+   * 36+; the NotificationCompat wrapper does nothing below, where the classic [setProgress] bar
+   * shows progress.
    */
   private fun progressStyle(percent: Int, indeterminate: Boolean): NotificationCompat.ProgressStyle {
     val style = NotificationCompat.ProgressStyle()

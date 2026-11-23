@@ -93,10 +93,10 @@ data class PhoneSettings(
  * UI-state holder for the phone companion. The real logic + state machine live in the Rust core; per
  * the Rust-first mandate this ViewModel only owns the Compose-observable UI state (deck list,
  * selection, sync-status/progress, dialogs) and the light orchestration around it. Framework-bound
- * work - permission prompts, the SyncService broadcast receiver, starting the foreground sync -
- * stays in the Activity, which forwards events in here (e.g. [onSyncProgress]). Anything the user
- * would expect back after process death (search text, open folders, open dialog) also goes through
- * [savedState].
+ * work, such as permission prompts, the SyncService broadcast receiver and starting the foreground
+ * sync, stays in the Activity, which forwards events in here (e.g. [onSyncProgress]). Anything the
+ * user would expect back after process death (search text, open folders, open dialog) also goes
+ * through [savedState].
  */
 class PhoneViewModel(app: Application, private val savedState: SavedStateHandle) :
   AndroidViewModel(app) {
@@ -127,7 +127,7 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
     )
     private set
 
-  // Best-effort per-deck due totals (deckId -> count); empty when AnkiDroid doesn't expose them.
+  // Best-effort due total per deck id; empty when AnkiDroid does not expose them.
   var deckCounts by mutableStateOf<Map<DeckId, Int>>(emptyMap())
     private set
 
@@ -210,8 +210,8 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
   }
 
   /**
-   * Load decks + due counts off the main thread once card-access permission is granted. Mirrors the
-   * persisted selection so the checkboxes reflect what's actually synced.
+   * Load decks and due counts off the main thread once card-access permission is granted. Mirrors
+   * the persisted selection so the checkboxes reflect what is synced.
    */
   fun loadDecks() {
     syncEnabled = true
@@ -221,7 +221,7 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
       if (available) {
         setStatus("Connected to AnkiDroid", StatusTone.CONNECTED)
       } else {
-        setStatus("Standalone mock mode — AnkiDroid not found", StatusTone.NEUTRAL)
+        setStatus("Mock mode: AnkiDroid not found", StatusTone.NEUTRAL)
       }
       val decks = withContext(Dispatchers.IO) { bridge.fetchAllDecks() }
       showDecks(decks, withContext(Dispatchers.IO) { readSelection(decks) })
@@ -267,7 +267,7 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
     applySelection { it in keep }
   }
 
-  /** Refresh the "Last synced …" caption from the stored timestamp. */
+  /** Refresh the "Last synced" caption from the stored timestamp. */
   fun updateLastSyncLabel() {
     viewModelScope.launch {
       val ms =

@@ -111,54 +111,54 @@ private fun SyncHelpDialog(onDismiss: () -> Unit) {
   }
   val sections =
     listOf(
-      "Phone → Watch" to
+      "Phone to watch" to
         listOf(
           bullet(
-            "The phone reads your due cards from AnkiDroid and pushes the selected decks to the " +
-              "watch (compressed, over Bluetooth). Only the decks you check are synced."
+            "The phone reads your due cards from AnkiDroid and sends the selected decks to the " +
+              "watch, compressed, over Bluetooth. Decks you leave unchecked are not synced."
           ),
           bullet(
-            "This happens when you tap \"Sync Due Cards to Watch\", automatically in the " +
-              "background (if enabled), and when the watch requests a deck."
+            "A sync runs when you tap \"Sync to watch\", when the watch asks for a deck, and " +
+              "in the background if auto-sync is on."
           ),
         ),
       "Reviewing on the watch" to
         listOf(
           bullet(
-            "You review offline on the watch. Each grade is buffered locally, nothing is sent " +
-              "per-card."
+            "You review offline on the watch. Grades are stored on the watch and sent in a " +
+              "batch, not one card at a time."
           ),
           bullet(
-            "Scheduling mirrors Anki within the session: a card graded onto a learning step (a " +
-              "sub-day interval, e.g. Again always and Hard/Good while it is still in learning) " +
-              "goes back into the queue so you relearn it before the deck is done. A day-or-more " +
-              "interval graduates the card out. Progress counts graduated cards, so you can't " +
-              "finish without clearing the lapses.",
-            emphasize = "so you can't finish without clearing the lapses",
+            "Within a session the watch follows Anki's rules. A card graded onto a learning step, " +
+              "meaning an interval under a day, goes back into the queue so you see it again " +
+              "before the deck is done. Again always does this, and Hard and Good do it while " +
+              "the card is still in learning. An interval of a day or more graduates the card. " +
+              "Progress counts only graduated cards, so you cannot finish while lapses remain.",
+            emphasize = "you cannot finish while lapses remain",
           ),
           bullet(
-            "The real schedule is still computed by AnkiDroid from the grades you send; the " +
-              "in-session repeats are a local approximation for offline use.",
-            emphasize = "a local approximation for offline use",
+            "AnkiDroid computes the real schedule from the grades you send. The repeats during a " +
+              "session are only a local approximation for offline use.",
+            emphasize = "only a local approximation for offline use",
           ),
         ),
-      "Watch → Phone → AnkiDroid" to
+      "Watch to phone to AnkiDroid" to
         listOf(
           bullet(
-            "Buffered grades are sent back to the phone when a session finishes, when you tap " +
-              "\"Sync N reviews\", or on the next background sync."
+            "The watch sends stored grades to the phone when a session finishes, when you tap " +
+              "\"Sync N Reviews\", and on the next background sync."
           ),
           bullet(
-            "The phone writes them into AnkiDroid's scheduler (the same as answering in " +
-              "AnkiDroid), then tells the watch to clear its buffer."
+            "The phone writes them into AnkiDroid's scheduler, as if you had answered in " +
+              "AnkiDroid, then tells the watch to clear its stored grades."
           ),
         ),
       "Read-only mode" to
         listOf(
           bullet(
-            "When enabled (Settings), the phone accepts the watch's reviews and clears the " +
-              "buffer but does not change AnkiDroid, useful for testing without affecting your " +
-              "scheduling."
+            "When this is on in Settings, the phone accepts the watch's reviews and clears the " +
+              "watch's stored grades but leaves AnkiDroid unchanged. Use it to test without " +
+              "affecting your schedule."
           )
         ),
     )
@@ -225,7 +225,7 @@ private fun SettingsDialog(vm: PhoneViewModel) {
         modifier = Modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        SettingSwitchRow("Force Mock Mode (Demo / Testing)", draft.forceMock) {
+        SettingSwitchRow("Force mock mode (demo and testing)", draft.forceMock) {
           edit { copy(forceMock = it) }
         }
         SettingSwitchRow("Read-only mode (don't write reviews back)", draft.readOnly) {

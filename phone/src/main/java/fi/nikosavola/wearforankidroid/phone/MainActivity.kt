@@ -55,7 +55,7 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
             shouldShowRequestPermissionRationale(ANKIDROID_PERMISSION) -> CardAccess.DENIED
             else -> CardAccess.BLOCKED
           }
-        vm.setStatus("Permission denied — can't read cards", StatusTone.ERROR)
+        vm.setStatus("Permission denied, can't read cards", StatusTone.ERROR)
       }
     }
 
@@ -216,7 +216,7 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
   /** Copy the debug report to the clipboard so it can be pasted into a bug report. */
   private fun copyDebugInfo(text: String) {
     val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    clipboard.setPrimaryClip(ClipData.newPlainText("AnkiDroid Wear debug info", text))
+    clipboard.setPrimaryClip(ClipData.newPlainText("Wear for AnkiDroid debug info", text))
     Toast.makeText(this, "Copied debug info", Toast.LENGTH_SHORT).show()
   }
 }
