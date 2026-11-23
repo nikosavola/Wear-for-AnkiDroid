@@ -90,8 +90,8 @@ abstract class BasePhoneAppFunctionService : AppFunctionService() {
     }
 
   /**
-   * Copy the synced decks' due cards from AnkiDroid to the watch now, instead of waiting for the
-   * next automatic sync.
+   * Copy the synced decks' due cards from AnkiDroid to the watch now, without waiting for the next
+   * automatic sync.
    *
    * The copy runs in the background and takes up to a minute.
    *

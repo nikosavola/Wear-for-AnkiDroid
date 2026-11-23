@@ -70,7 +70,7 @@ fn test_review_session_state_machine() {
     let c2 = session.get_current_card().unwrap();
     assert_eq!(c2.front, "Q2");
 
-    // Easy on the 3-button card2 is "4d" -> graduates; queue now empty.
+    // Easy on the 3-button card2 is "4d", so it graduates and the queue is empty.
     let _ = session.answer_card(4, 2000).unwrap();
     assert_eq!(session.get_progress_string(), "2/2");
     assert!(session.get_current_card().is_none());
@@ -118,8 +118,8 @@ fn test_review_session_undo() {
     assert!(!session.can_undo(), "nothing answered yet");
     assert!(session.undo_last_answer().unwrap().is_none());
 
-    session.answer_card(3, 1000).unwrap(); // Good "4d" -> graduate c1
-    session.answer_card(3, 2000).unwrap(); // Good "4d" -> graduate c2
+    session.answer_card(3, 1000).unwrap(); // Good "4d" graduates c1
+    session.answer_card(3, 2000).unwrap(); // Good "4d" graduates c2
     assert_eq!(session.get_progress_string(), "2/2");
     assert!(session.get_current_card().is_none());
     assert_eq!(get_buffered_answers().unwrap().len(), 2);
@@ -207,7 +207,7 @@ fn test_progress_fraction_tracks_graduated_over_initial() {
     });
     assert!(session.get_progress_fraction().abs() < f32::EPSILON);
 
-    // Good = "4d" (day+) graduates one of four cards -> 1/4.
+    // Good = "4d" (day+) graduates one of four cards, so progress is 1/4.
     session.answer_card(3, 0).unwrap();
     assert!((session.get_progress_fraction() - 0.25).abs() < f32::EPSILON);
 
@@ -301,7 +301,7 @@ fn test_interval_index_maps_ease_for_3_and_4_buttons() {
     s4.answer_card(3, 0).unwrap();
     assert_eq!(s4.get_progress_string(), "1/1", "4-button Good must map to slot 2 (4d)");
 
-    // 3-button (Again/Good/Easy): Good is slot 1 ("4d") -> graduate; Easy slot 2 ("10m").
+    // 3-button (Again/Good/Easy): Good is slot 1 ("4d") and graduates; Easy is slot 2 ("10m").
     let three = WearosCard {
         id: 2,
         note_id: 2,
@@ -563,7 +563,7 @@ fn test_session_without_schedule_config_keeps_shipped_labels() {
 #[test]
 fn test_requeue_cap_follows_the_deck_step_count() {
     let _guard = no_db_guard();
-    // A four-step ladder must not be cut short by the old fixed cap of 3: the card should
+    // A four-step ladder must not be cut short by a fixed cap of 3: the card should
     // advance step by step (Good each time) until the last step, then graduate.
     let config = parse_deck_schedule_config(
         serde_json::json!({ "new": { "delays": [1.0, 10.0, 60.0, 240.0], "ints": [1, 4] } })

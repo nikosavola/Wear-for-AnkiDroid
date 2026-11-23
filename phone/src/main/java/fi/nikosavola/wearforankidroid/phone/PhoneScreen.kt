@@ -289,7 +289,7 @@ private fun SyncFab(vm: PhoneViewModel, actions: PhoneActions, expanded: Boolean
   ExtendedFloatingActionButton(
     text = { Text(if (syncing) "Syncing…" else vm.syncLabel()) },
     icon = { Icon(painterResource(R.drawable.ic_sync), contentDescription = null) },
-    // FABs have no disabled state; a tap mid-sync is simply ignored.
+    // FABs have no disabled state, so a tap mid-sync is ignored here.
     onClick = { if (vm.syncEnabled) actions.onSync() },
     expanded = expanded,
     modifier = Modifier.testTag(SYNC_FAB_TAG),
@@ -487,7 +487,7 @@ private fun StatusChip(vm: PhoneViewModel, modifier: Modifier = Modifier) {
   }
 }
 
-/** Explains the AnkiDroid permission and offers the next step that can actually grant it. */
+/** Explains the AnkiDroid permission and offers the next step that can grant it. */
 @Composable
 private fun CardAccessCard(vm: PhoneViewModel, actions: PhoneActions, modifier: Modifier = Modifier) {
   val access = vm.cardAccess

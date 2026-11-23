@@ -1,11 +1,11 @@
 //! Offline per-grade interval previews from the deck's own scheduling config.
 //!
 //! The phone ships AnkiDroid's real per-button interval labels with the due batch, and those are
-//! exact. They go stale the moment a card is graded and requeued inside the session, though: the
-//! requeued entry keeps the labels fetched before the grade, so a card that advanced a learning
-//! step or graduated still shows its pre-grade numbers. AnkiDroid's own scheduler is not reachable
-//! from the watch, so this module recomputes those labels from what the deck config exposes
-//! (`new.delays`, `lapse.delays`, `new.ints`, `rev.*`, and the FSRS weights + desired retention).
+//! exact. They go stale once a card is graded and requeued in the session: the requeued entry keeps
+//! the labels fetched before the grade, so a card that advanced a learning step or graduated would
+//! show its pre-grade numbers. AnkiDroid's scheduler is not reachable from the watch, so this module
+//! recomputes the labels from what the deck config exposes (`new.delays`, `lapse.delays`,
+//! `new.ints`, `rev.*`, and the FSRS weights and desired retention).
 //!
 //! The scheduling itself is Anki's: rslib's `scheduler/states` (vendored verbatim from Anki 26.05
 //! under `core/vendor/anki`, compiled by the `anki-states` crate) decides every interval. This module
@@ -181,10 +181,9 @@ pub struct CardScheduleState {
 
 /// Parse AnkiDroid's deck `OPTIONS` JSON (rslib's legacy schema11 dict) into a schedule config.
 ///
-/// Keys are read individually rather than deserialized into a strict struct, so a missing or
-/// malformed key falls back to Anki's default instead of failing the whole sync. AnkiDroid writes
-/// the FSRS keys in camelCase (`fsrsParams6`, `desiredRetention`); the snake_case spellings are
-/// still accepted.
+/// Keys are read individually, not deserialized into a strict struct, so a missing or malformed key
+/// falls back to Anki's default instead of failing the whole sync. AnkiDroid writes the FSRS keys in
+/// camelCase (`fsrsParams6`, `desiredRetention`). The snake_case spellings are accepted too.
 #[uniffi::export]
 pub fn parse_deck_schedule_config(options_json: String) -> Result<DeckScheduleConfig, CoreError> {
     let root: Value =

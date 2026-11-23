@@ -1,5 +1,4 @@
-//! Per-topic tests for the crate, split out of lib.rs. Everything resolves through the crate
-//! root's re-exports, exactly as the old flat module did.
+//! Per-topic tests for the crate. Everything resolves through the crate root's re-exports.
 
 mod common;
 mod db;

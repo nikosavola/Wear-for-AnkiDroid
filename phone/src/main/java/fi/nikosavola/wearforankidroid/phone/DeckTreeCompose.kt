@@ -52,8 +52,8 @@ class DeckRowMenu(
 )
 
 /**
- * The deck tree as lazy items, so it scrolls with the rest of the page instead of fighting a nested
- * scroller for height. Folder rows spring-rotate their chevron; rows animate in and out with
+ * The deck tree as lazy items, so it scrolls with the rest of the page and needs no nested
+ * scroller. Folder rows spring-rotate their chevron; rows animate in and out with
  * [LazyItemScope.animateItem]. A long-press opens the row's [DeckRowMenu].
  */
 fun LazyListScope.deckTreeItems(

@@ -1,13 +1,13 @@
 //! Card HTML sanitizing for on-device rendering and TTS. The watch has no WebView, so these turn
-//! AnkiDroid's compiled card HTML into either plain text (TTS) or a HtmlCompat-safe subset (display).
+//! AnkiDroid's compiled card HTML into plain text for TTS or a HtmlCompat-safe subset for display.
 
 use std::fmt::Write as _;
 
 use crate::css::{BASE_PX, VOID_ELEMENTS};
 use crate::util::attr_value;
 
-/// Consume a tag from `chars` (which sits just past `<`) up to and including `>`: returns the raw
-/// tag inside, whether it's a closing tag, and its ASCII-lowercased name. An unterminated tag
+/// Consume a tag from `chars`, which sits just past `<`, up to and including `>`. Returns the raw
+/// tag inside, whether it is a closing tag, and its ASCII-lowercased name. An unterminated tag
 /// consumes the rest of the input.
 fn scan_tag(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> (String, bool, String) {
     let mut tag = String::new();
@@ -30,9 +30,9 @@ fn scan_tag(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> (String, bo
 
 #[uniffi::export]
 pub fn clean_html(raw_html: String) -> String {
-    // 1. Drop <script>/<style> blocks, HTML comments (Anki templates hide fields like
-    //    {{Pitch Accent}} in them) and [sound:...] media refs before anything else, so none of
-    //    their raw source leaks as text (some note types embed a <script> for click behaviour).
+    // 1. Drop <script> and <style> blocks, HTML comments (Anki templates hide fields like
+    //    {{Pitch Accent}} in them) and [sound:...] refs first, so none of their source leaks as text.
+    //    Some note types embed a <script> for click behaviour.
     let without_scripts = strip_tag_blocks(&raw_html, "script");
     let without_styles = strip_tag_blocks(&without_scripts, "style");
     let without_comments = strip_delimited(&without_styles, "<!--", "-->");
@@ -59,11 +59,11 @@ pub fn clean_html(raw_html: String) -> String {
             match name.as_str() {
                 "rt" => clean.push(if closing { ')' } else { '(' }),
                 "rp" => in_rp = !closing,
-                // Table cells: separate with a space so a two-column vocab row reads "語 reading",
-                // not "語reading". The row itself breaks on </tr> below.
+                // Table cells get a space so a two-column vocab row reads "語 reading", not
+                // "語reading". The row itself breaks on </tr> below.
                 "td" | "th" if closing => clean.push(' '),
-                // Block-level elements Anki uses to lay out lines (it wraps most content in <div>s):
-                // break the line when they close so text/TTS doesn't run together.
+                // Anki wraps most content in <div>s. Break the line when block elements close so
+                // text and TTS do not run together.
                 "div" | "li" | "tr" | "blockquote" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
                     if closing =>
                 {
@@ -76,8 +76,8 @@ pub fn clean_html(raw_html: String) -> String {
         }
     }
 
-    // 4. Decode HTML entities (named + numeric) now that all tags are gone, so TTS doesn't read
-    //    "&#39;" aloud and apostrophes/dashes come through.
+    // 4. Decode HTML entities, named and numeric, once all tags are gone. TTS then does not read
+    //    "&#39;" aloud, and apostrophes and dashes come through.
     let decoded = decode_entities(&clean);
 
     collapse_blank_lines(&decoded).trim().to_string()
@@ -85,7 +85,7 @@ pub fn clean_html(raw_html: String) -> String {
 
 /// Decode HTML character references in `s`: named and numeric.
 ///
-/// Single-pass — an already-escaped `&amp;lt;` decodes to `&lt;`, not `<`. Unknown or unterminated
+/// Single pass, so an already-escaped `&amp;lt;` decodes to `&lt;`, not `<`. Unknown or unterminated
 /// references are left verbatim.
 pub fn decode_entities(s: &str) -> String {
     let mut out = String::new();
@@ -95,7 +95,7 @@ pub fn decode_entities(s: &str) -> String {
             out.push(c);
             continue;
         }
-        // Collect the reference body up to ';' (bounded, so a lone '&' can't scan the whole string).
+        // Collect the reference body up to ';'. The bound stops a lone '&' scanning the whole string.
         let mut ent = String::new();
         let mut terminated = false;
         for _ in 0..12 {
@@ -115,7 +115,7 @@ pub fn decode_entities(s: &str) -> String {
         if let Some(decoded) = decode_entity(&ent).filter(|_| terminated) {
             out.push_str(&decoded);
         } else {
-            // Not a reference we recognize: emit it back untouched (with the ';' if present).
+            // Not a reference we recognize: emit it untouched, with the ';' if present.
             out.push('&');
             out.push_str(&ent);
             if terminated {
@@ -152,9 +152,9 @@ fn decode_entity(ent: &str) -> Option<String> {
 
 /// Sanitize card HTML for on-device rendering (e.g. HtmlCompat).
 ///
-/// Keeps formatting tags like <b>/<div>/<font> but removes what a watch can't render: HTML comments
-/// (which hide fields like {{Pitch Accent}}), [sound:...] refs, and <img> (media isn't shipped to
-/// the watch). Furigana <ruby>base<rt>reading</rt></ruby> becomes base(reading).
+/// Keeps formatting tags like <b>, <div> and <font> but removes what a watch cannot render: HTML
+/// comments (which hide fields like {{Pitch Accent}}), [sound:...] refs, and <img>, since media is
+/// not shipped to the watch. Furigana <ruby>base<rt>reading</rt></ruby> becomes base(reading).
 #[uniffi::export]
 pub fn html_for_display(raw_html: String) -> String {
     let without_scripts = strip_tag_blocks(&raw_html, "script");
@@ -167,13 +167,13 @@ pub fn html_for_display(raw_html: String) -> String {
 
 /// Extract just the answer portion of a card's back.
 ///
-/// Anki emits question + `<hr id=answer>` + the answer, so return everything after that marker tag
-/// (or the whole string if it isn't present), which the watch then feeds through
-/// [`html_for_display`] / [`clean_html`].
+/// Anki emits the question, then `<hr id=answer>`, then the answer. This returns everything after
+/// that marker, or the whole string if it is absent. The watch feeds the result through
+/// [`html_for_display`] or [`clean_html`].
 ///
-/// The marker is usually unquoted (`id=answer`) but some emitters/templates quote it
-/// (`id="answer"` / `id='answer'`); accept all three so a quoted marker doesn't silently leave the
-/// whole back (question + answer) showing on the watch. Splits at the earliest marker found.
+/// The marker is usually unquoted (`id=answer`) but some templates quote it (`id="answer"` or
+/// `id='answer'`). All three are accepted, so a quoted marker does not leave the question and the
+/// answer both showing on the watch. It splits at the earliest marker found.
 #[uniffi::export]
 pub fn answer_html(back: String) -> String {
     let marker =
@@ -269,7 +269,7 @@ fn open_annotation(out: &mut String, open: &mut Option<f32>, effective: f32) {
     let _ = write!(out, "<annotation fs=\"{}\">", format_scale(effective));
 }
 
-/// A scale factor without trailing zeros: 2.0 -> "2", 2.2222 -> "2.222".
+/// A scale factor without trailing zeros: 2.0 gives "2" and 2.2222 gives "2.222".
 fn format_scale(v: f32) -> String {
     format!("{v:.3}").trim_end_matches('0').trim_end_matches('.').to_string()
 }
@@ -518,9 +518,9 @@ fn normalize_ruby(s: &str) -> String {
     out
 }
 
-/// Remove `<tag ...>...</tag>` blocks (inclusive, case-insensitive), e.g. `<script>`/`<style>`
-/// whose raw source must never render as card text. ASCII-lowercasing preserves byte offsets (only
-/// ASCII bytes change), so indices into `lower` map straight onto `s`.
+/// Remove `<tag ...>...</tag>` blocks, inclusive and case-insensitive, such as `<script>` and
+/// `<style>`, whose source must never render as card text. ASCII-lowercasing keeps byte offsets
+/// because only ASCII bytes change, so indices into `lower` map straight onto `s`.
 fn strip_tag_blocks(s: &str, tag: &str) -> String {
     let lower = s.to_ascii_lowercase();
     let open_lc = format!("<{}", tag.to_ascii_lowercase());

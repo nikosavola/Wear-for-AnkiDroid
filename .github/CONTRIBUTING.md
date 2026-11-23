@@ -1,18 +1,18 @@
 # Contributing
 
-Build, format, and test instructions are summarized here; see `../README.md` for the architecture
+This file covers building, formatting and testing. See `../README.md` for the architecture
 overview and `../AGENTS.md` for the deeper conventions.
 
-## Build & test
+## Build and test
 
-`JAVA_HOME` must point at a JDK below. JDK 21 is the default (what CI uses, and the apps'
-bytecode target). Linux `/usr/lib/jvm/java-21-openjdk-amd64`, macOS
+`JAVA_HOME` must point at a JDK. JDK 21 is the default, because CI uses it and it is the apps'
+bytecode target. On Linux use `/usr/lib/jvm/java-21-openjdk-amd64`, and on macOS
 `/opt/homebrew/opt/openjdk@21` (`brew install openjdk@21`). Any JDK 17-26 also works as
-the Gradle launcher JVM (Gradle 9.4 supports up to Java 26); the foojay toolchain resolver
-auto-provisions what the build itself needs.
+the Gradle launcher JVM (Gradle 9.4 supports up to Java 26), and the foojay toolchain resolver
+auto-provisions whatever the build itself needs.
 
 ```bash
-# Cross-compile the Rust core for all ABIs + generate the UniFFI Kotlin bindings
+# Cross-compile the Rust core for all ABIs and generate the UniFFI Kotlin bindings
 JAVA_HOME=<jdk21> ./gradlew generateBindings
 # Compile both apps
 JAVA_HOME=<jdk21> ./gradlew compileDebugKotlin
@@ -20,27 +20,27 @@ JAVA_HOME=<jdk21> ./gradlew compileDebugKotlin
 cargo test --manifest-path core/Cargo.toml
 # JVM (Robolectric/MockK) unit tests
 JAVA_HOME=<jdk21> ./gradlew testDebugUnitTest
-# Format + lint everything (ktfmt, ktlint, detekt, cargo fmt/clippy, yaml, actions)
+# Format and lint everything (ktfmt, ktlint, detekt, cargo fmt/clippy, yaml, actions)
 uv run prek run --all-files
 ```
 
-CI runs the Rust tests, the JVM unit tests, Android lint, an unsigned release build, a 16 KB
-page-size check, and the workflow/config security hooks on every push. The same commands, plus
-device and emulator helpers, are in the `Justfile`: run `just` to list them. The **instrumented**
-tests (`./gradlew :phone:connectedDebugAndroidTest`) are not in CI, they need a real AnkiDroid
-install, and every test in them skips unless one is present, so they are safe to run anywhere.
-`AnkiDroidProviderLiveTest` documents the two emulator setup traps (the runtime permission is
-dropped by each reinstall; AnkiDroid answers every provider query with a null cursor until it can
-create its collection directory). What CI cannot cover is the GMS Data Layer hop, rotary input,
-tiles, TTS and battery behavior, which need a real paired phone and watch.
+On every push, CI runs the Rust tests, the JVM unit tests, Android lint, an unsigned release build,
+a 16 KB page-size check, and the workflow and config security hooks. The same commands, plus
+device and emulator helpers, are in the `Justfile`: run `just` to list them. The instrumented
+tests (`./gradlew :phone:connectedDebugAndroidTest`) are not in CI because they need a real
+AnkiDroid install. Each of them skips unless AnkiDroid is present, so they are safe to run anywhere.
+`AnkiDroidProviderLiveTest` documents the two emulator setup traps: each reinstall drops the
+runtime permission, and AnkiDroid answers every provider query with a null cursor until it can
+create its collection directory. CI cannot cover the GMS Data Layer hop, rotary input, tiles, TTS
+and battery behavior. Those need a real paired phone and watch.
 
 ## Local Android emulator (native AVDs, macOS)
 
-**redroid does not work on macOS**: Docker Desktop's LinuxKit kernel ships with neither
+redroid does not work on macOS. Docker Desktop's LinuxKit kernel ships with neither
 the `binder_linux` module nor built-in binder support (`CONFIG_ANDROID_BINDER_IPC is not
 set`), and there is no root access to that VM's kernel to load one. Use the native
-emulator instead — on Apple Silicon it runs at near-native speed via Hypervisor.framework
-(no KVM/AVD-in-VM needed), and it is also the only option that can run the Wear OS side
+emulator instead. On Apple Silicon it runs at near-native speed via Hypervisor.framework
+(no KVM/AVD-in-VM needed), and it is the only option that can run the Wear OS side
 (redroid is phone AOSP without GMS, so the Data Layer never works there anyway).
 
 ### One-time setup
@@ -65,7 +65,7 @@ rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-and
 cargo install cargo-ndk
 ```
 
-### Run & connect
+### Run and connect
 
 ```bash
 ~/Library/Android/sdk/emulator/emulator -avd wear_api36 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect &
@@ -76,9 +76,9 @@ adb -s emulator-5554 emu avd name
 adb -s emulator-5554 shell getprop sys.boot_completed
 ```
 
-Drop `-no-window` to get the normal emulator windows — recommended for watch-UI work.
+Drop `-no-window` to get the normal emulator windows, which is recommended for watch UI work.
 
-### Install & inspect the app
+### Install and inspect the app
 
 ```bash
 ./gradlew :phone:assembleDebug :wear:assembleDebug
@@ -89,34 +89,34 @@ adb -s emulator-5556 shell am start -n fi.nikosavola.wearforankidroid/.phone.Mai
 adb -s emulator-5554 exec-out screencap -p > watch.png  # visual check
 ```
 
-Both apps share the `fi.nikosavola.wearforankidroid` application id; the launcher activities are
-`.wear.MainActivity` and `.phone.MainActivity` respectively. Without AnkiDroid installed on
+Both apps share the `fi.nikosavola.wearforankidroid` application id. The launcher activities are
+`.wear.MainActivity` and `.phone.MainActivity`. Without AnkiDroid installed on
 the phone emulator, debug builds fall back to mock cards (see the README), so the full
-review flow is testable with just the two AVDs; release builds need the Force Mock Mode
-settings toggle enabled explicitly. The phone<->watch GMS Data Layer hop needs
-both AVDs' Play Services to settle after first boot; if syncing does not start, let the
+review flow is testable with just the two AVDs. Release builds need the "Force mock mode"
+settings toggle enabled explicitly. The GMS Data Layer hop between phone and watch needs
+both AVDs' Play Services to settle after first boot. If syncing does not start, let the
 emulators sit for a few minutes after a fresh cold boot.
 
 ## Local Android emulator (redroid, via Docker)
 
 For device verification without a physical phone, run Android in a container with
 [redroid](https://github.com/remote-android/redroid-doc). redroid shares the host kernel (no
-KVM/AVD, lightweight and headless), which makes it well suited to CI boxes and remote dev VMs —
-**Linux hosts only** (see the native-AVD section above for macOS). This covers the **phone** side:
-the AnkiDroid `ContentProvider` write-back and phone-UI rendering.
+KVM/AVD, lightweight and headless), which suits CI boxes and remote dev VMs. It works on Linux
+hosts only (see the native-AVD section above for macOS) and covers the phone side: the AnkiDroid
+`ContentProvider` write-back and phone UI rendering.
 
 ### Prerequisites
 
 - Docker (the commands below use a privileged container).
-- The host kernel's `binder` module. It ships with most Ubuntu kernels as a module; load it once
-  (survives until reboot). If you have root:
+- The host kernel's `binder` module. Most Ubuntu kernels ship it as a module. Load it once, and it
+  stays loaded until reboot. If you have root:
 
   ```bash
   sudo modprobe binder_linux devices="binder,hwbinder,vndbinder"
   ```
 
-  If you only have Docker access (no root login), a privileged container can load it into the shared
-  host kernel:
+  If you only have Docker access and no root login, a privileged container can load it into the
+  shared host kernel:
 
   ```bash
   docker run --rm --privileged -v /lib/modules:/lib/modules:ro alpine \
@@ -125,7 +125,7 @@ the AnkiDroid `ContentProvider` write-back and phone-UI rendering.
 
   Verify: `lsmod | grep binder` shows `binder_linux`, and `grep binder /proc/filesystems` lists it.
 
-### Run & connect
+### Run and connect
 
 ```bash
 docker run -itd --privileged --name redroid \
@@ -141,7 +141,7 @@ adb -s localhost:5555 shell getprop sys.boot_completed
 
 `docker start redroid` resumes it later (Android state persists in `~/redroid-data`).
 
-### Install & inspect the app
+### Install and inspect the app
 
 ```bash
 ./gradlew :phone:assembleDebug
@@ -152,13 +152,13 @@ adb -s localhost:5555 exec-out screencap -p > shot.png   # visual check
 
 ### Caveats
 
-- The `redroid/redroid` image is AOSP with **no Google Play Services**, so the phone↔watch
-  Wearable Data Layer does not work here. Use it for the AnkiDroid write-back path and phone-UI
-  work; use a paired phone + Wear device (or a Wear AVD) for the sync transfer and the watch UI.
-- redroid is **phone Android, not Wear OS** — the watch app installs but its round-display Compose
+- The `redroid/redroid` image is AOSP with no Google Play Services, so the Wearable Data Layer
+  between phone and watch does not work here. Use it for the AnkiDroid write-back path and phone UI
+  work. Use a paired phone and Wear device (or a Wear AVD) for the sync transfer and the watch UI.
+- redroid is phone Android, not Wear OS. The watch app installs, but its round-display Compose
   is meant for a Wear device.
-- Benign noise: the container's Bluetooth HAL logs `SIGABRT` in `logcat` (no BT hardware); ignore it.
-- To exercise write-back, also install an **x86_64** AnkiDroid build, open it once to create a
+- The container's Bluetooth HAL logs `SIGABRT` in `logcat` because there is no BT hardware. Ignore it.
+- To exercise write-back, also install an x86_64 AnkiDroid build, open it once to create a
   collection, then grant the companion the `com.ichi2.anki.permission.READ_WRITE_DATABASE`
   permission.
 
@@ -176,9 +176,9 @@ adb -s localhost:5555 exec-out screencap -p > shot.png   # visual check
 Using AI tools to speed up design, tests or documentation is encouraged, and much of this project
 was built with them. You remain fully responsible for what you submit:
 
-1. **No unreviewed output.** Do not submit low-quality or redundant generated code, tests or docs.
-2. **Verify and test.** Every generated change must be reviewed and must actually work.
-3. **Keep it maintainable.** The result has to be clear and idiomatic for a human to own.
+1. No unreviewed output. Do not submit low-quality or redundant generated code, tests or docs.
+2. Verify and test. Review every generated change and make sure it works.
+3. Keep it maintainable. A human has to be able to own the result, so keep it clear and idiomatic.
 
 ## Reporting security issues
 

@@ -95,7 +95,7 @@ class FinishedScreenTest {
 
     composeRule.onNodeWithText("Nice Job! 🎉").assertIsDisplayed()
     composeRule.onNodeWithText("Outstanding reviews: 0").assertIsDisplayed()
-    // No reviews this session -> no recap card and no streak line.
+    // No reviews this session means no recap card and no streak line.
     composeRule.onNodeWithText("REVIEWS").assertDoesNotExist()
     composeRule.onNodeWithText("Today: 0 🔥").assertDoesNotExist()
   }

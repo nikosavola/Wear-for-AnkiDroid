@@ -10,8 +10,8 @@ import uniffi.wearos_core.typeAnswerExpected
 /**
  * The per-card strings the review screen renders: the Rust HTML passes (answer split, display HTML,
  * plain text) for one card, parsed once. Upcoming cards are parsed in the background so the frame
- * that shows a card only swaps already-built strings; a cache miss parses inline, the way the
- * screen did before. The Rust functions are pure, so a background thread is safe.
+ * that shows a card only swaps already-built strings; a cache miss parses inline. The Rust
+ * functions are pure, so a background thread is safe.
  */
 internal object ParsedCards {
   // The current card plus the next couple, mirroring the bitmap cache.

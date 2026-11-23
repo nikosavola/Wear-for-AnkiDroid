@@ -3,9 +3,9 @@ package fi.nikosavola.wearforankidroid.wear
 import android.content.Context
 
 /**
- * User-adjustable watch settings, persisted in SharedPreferences. Deliberately tiny and
- * synchronous: [MainActivity] mirrors these into Compose state on start and re-reads on each change
- * rather than pulling in a reactive store.
+ * User-adjustable watch settings, persisted in SharedPreferences. Tiny and synchronous:
+ * [MainActivity] mirrors these into Compose state on start and re-reads on each change, so no
+ * reactive store is needed.
  */
 object WatchSettings {
   private const val PREFS = "watch_settings"

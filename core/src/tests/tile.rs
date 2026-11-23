@@ -14,7 +14,7 @@ fn test_format_queue_eta() {
     // A zero/negative average is ignored in favour of the fallback.
     assert_eq!(format_queue_eta(3, Some(0)), "~30s to finish");
 
-    // Real pace: 20 cards at 8s each = 160s -> rounds up to 3 min.
+    // Real pace: 20 cards at 8s each is 160s, which rounds up to 3 min.
     assert_eq!(format_queue_eta(20, Some(8000)), "~3 min to finish");
     // 4 cards at 12.5s each = 50s.
     assert_eq!(format_queue_eta(4, Some(12500)), "~50s to finish");

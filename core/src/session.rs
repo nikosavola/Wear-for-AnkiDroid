@@ -1,16 +1,15 @@
 //! In-progress review session.
 //!
-//! The queue is Anki-faithful rather than a one-shot list: grading a card whose chosen button lands
-//! on a learning step (a sub-day interval like "1m"/"10m") sends the card back into the session so
-//! you have to relearn it before the deck is finished, instead of silently marching past a lapse.
-//! Cards whose chosen interval is a day or more graduate and leave the session.
+//! The queue follows Anki, not a one-shot list. Grading a card whose button lands on a learning step
+//! (a sub-day interval like "1m" or "10m") sends it back into the session, so a lapse is relearned
+//! before the deck is finished. Cards whose chosen interval is a day or more graduate and leave.
 //!
-//! This is an offline-first approximation: every grade is still buffered and later written back to
-//! AnkiDroid, which owns the real SM-2/FSRS schedule. When the phone shipped the deck's scheduling
-//! config, a requeued card's state is advanced and its interval previews are recomputed locally
-//! (see `sched`), so the card reappears with the numbers for the state it is actually in rather than
-//! the ones fetched before the grade. Without that config the labels stay as fetched, and a per-card
-//! cap still forces graduation so the session terminates either way.
+//! This is an offline-first approximation. Every grade is buffered and later written back to
+//! AnkiDroid, which owns the real SM-2 or FSRS schedule. When the phone shipped the deck's
+//! scheduling config, a requeued card's state is advanced and its interval previews are recomputed
+//! locally (see `sched`), so the card shows the numbers for its actual state, not the ones fetched
+//! before the grade. Without that config the labels stay as fetched, and a per-card cap still forces
+//! graduation so the session always ends.
 
 use crate::day::day_index;
 use crate::db::{get_db_connection, remove_buffered_answers, save_answer};
@@ -29,19 +28,18 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Process-lifetime sequence appended to every answer id. `unix_millis` alone collides when two
-/// grades land in the same millisecond or the watch's clock steps backward (they resync constantly);
-/// a colliding id would `INSERT OR REPLACE` an earlier buffered review out of existence.
+/// grades land in the same millisecond or the watch's clock steps backward, which happens often
+/// after resyncs. A colliding id would `INSERT OR REPLACE` an earlier buffered review away.
 static ANSWER_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Force a card to graduate after this many learning-step reappearances (excluding Again, which the
 /// user is actively failing and may repeat freely).
 ///
 /// Anki has no such cap: a card stays in learning until the user answers it out of the ladder. On a
-/// watch that would let a session run forever (pressing Hard at the last step repeats it, and Again
-/// always repeats), so the session keeps a bound. Without the deck's step list this constant *is*
-/// the ladder; with it, the bound is set past the step count ([`ReviewSession::requeue_cap`]) and
-/// only bites when a user repeats Hard indefinitely - a deliberate deviation from Anki in favour of
-/// a session that always ends.
+/// watch that would let a session run forever, because Hard at the last step repeats it and Again
+/// always repeats. Without the deck's step list this constant is the ladder. With it, the bound is
+/// set past the step count ([`ReviewSession::requeue_cap`]) and only bites when a user repeats Hard
+/// indefinitely. The deviation from Anki is deliberate, so that a session always ends.
 const MAX_LEARN_REQUEUES: u32 = 3;
 
 /// End-of-session tally shown on the finished screen.
@@ -67,8 +65,8 @@ struct QueuedCard {
 }
 
 /// What a pool-backed session needs to reschedule grades offline: the day boundary the pool was
-/// built with. Present only for [`ReviewSession::from_pool`]; a batch-built session leaves it None
-/// and keeps the old label-driven behaviour.
+/// built with. Present only for [`ReviewSession::from_pool`]. A batch-built session leaves it None
+/// and uses the shipped labels.
 struct PoolContext {
     utc_offset_secs: i32,
     rollover_hour: i32,
@@ -141,9 +139,9 @@ pub struct ReviewSession {
     graduated: Mutex<usize>,
     /// Every grade so far, newest last. Backs undo and the end-of-session summary.
     history: Mutex<Vec<GradeEvent>>,
-    /// Serializes the two multi-step mutations (`answer_card` / `undo_last_answer`). They each touch
-    /// `queue`, `history` and `graduated` under separate locks, so without this a grade+undo
-    /// double-tap could interleave and pop the wrong tail entry. Always acquired first, released last.
+    /// Serializes `answer_card` and `undo_last_answer`. Each touches `queue`, `history` and
+    /// `graduated` under separate locks, so without this a grade and undo double-tap could interleave
+    /// and pop the wrong tail entry. Always acquired first and released last.
     op_lock: Mutex<()>,
 }
 
@@ -274,18 +272,18 @@ impl ReviewSession {
             deck_id: self.deck_id,
         };
 
-        // Buffer locally if a DB is configured (the answer still reaches AnkiDroid on sync). A grade
-        // that can't be persisted must fail loudly, not vanish: put the card back at the front and
-        // surface the error so the user re-grades, instead of the review silently never syncing.
+        // Buffer locally if a DB is configured. The answer reaches AnkiDroid on sync. A grade that
+        // cannot be persisted must fail loudly: put the card back at the front and surface the error
+        // so the user re-grades, instead of the review silently never syncing.
         let has_db = get_db_connection().is_ok();
         if has_db && let Err(e) = save_answer(answer.clone()) {
             self.restore_front(front);
             return Err(e);
         }
 
-        // Pool mode additionally reschedules the card offline and logs the grade for the daily
-        // limits. That write shares save_answer's loud-failure contract: a failure rolls the buffered
-        // answer back and re-fronts the card rather than leaving the pool and the session disagreeing.
+        // Pool mode also reschedules the card offline and logs the grade for the daily limits. That
+        // write has the same loud-failure contract as save_answer: a failure rolls the buffered answer
+        // back and re-fronts the card, so the pool and the session do not disagree.
         let pool_grade = match &self.pool {
             Some(pool) => match self.reschedule_in_pool(card, ease, pool) {
                 Ok(outcome) => Some(outcome),
@@ -462,8 +460,8 @@ impl ReviewSession {
     /// How many learning-step reappearances this session tolerates before forcing graduation.
     ///
     /// With the deck's step list, walking the ladder with Good graduates the card at the last step
-    /// without ever reaching this bound - it is the count of steps plus one only so that a card
-    /// repeating a single step (Hard) still terminates.
+    /// before this bound. The bound is the step count plus one, so a card repeating a single step
+    /// (Hard) still terminates.
     fn requeue_cap(&self) -> u32 {
         self.schedule_config.as_ref().map_or(MAX_LEARN_REQUEUES, |c| c.learn_steps.len() as u32 + 1)
     }
@@ -538,10 +536,10 @@ impl ReviewSession {
             return Ok(None);
         };
 
-        // Drop the buffered answer first. If it can't be removed it may still sync to AnkiDroid and
-        // reschedule the card, so fail loudly and leave the session exactly as it was (event back on
-        // history, queue untouched) rather than showing an undo that didn't really take. Symmetric
-        // with answer_card's loud-failure contract.
+        // Drop the buffered answer first. If it cannot be removed it may still sync to AnkiDroid and
+        // reschedule the card, so fail loudly and leave the session as it was, with the event back on
+        // history and the queue untouched. An undo that did not take must not look like it did. This
+        // mirrors answer_card's loud-failure contract.
         if get_db_connection().is_ok()
             && let Err(e) = remove_buffered_answers(vec![event.answer.id.clone()])
         {

@@ -1,11 +1,11 @@
 //! Anki-style day numbering, shared by the phone and the watch so both agree on when "today"
-//! starts. Anki rolls the day over at a configurable hour (default 4am local time), not at midnight,
-//! and elapsed time for FSRS/SM-2 is counted in those day numbers rather than wall-clock fractions.
+//! starts. Anki rolls the day over at a configurable hour, 4am local time by default, not at
+//! midnight. FSRS and SM-2 count elapsed time in these day numbers, not wall-clock fractions.
 
 /// Anki's default "next day starts at" hour (4am local time).
 pub const DEFAULT_ROLLOVER_HOUR: i32 = 4;
 
-/// Anki's default rollover hour. UniFFI cannot export consts, so this shim carries it across.
+/// Anki's default rollover hour. UniFFI cannot export consts, so this function carries it.
 #[uniffi::export]
 pub fn default_rollover_hour() -> i32 {
     DEFAULT_ROLLOVER_HOUR
@@ -15,8 +15,8 @@ pub fn default_rollover_hour() -> i32 {
 /// `rollover_hour`.
 ///
 /// `unix_ms` is shifted into local time by `utc_offset_secs`, then back by the rollover hour, and
-/// floored to whole days. `div_euclid` keeps the floor correct for times before the epoch and for
-/// negative offsets, where truncating division would round toward zero.
+/// floored to whole days. `div_euclid` floors correctly before the epoch and for negative offsets,
+/// where truncating division would round toward zero.
 #[uniffi::export]
 pub fn day_index(unix_ms: i64, utc_offset_secs: i32, rollover_hour: i32) -> i64 {
     let local_secs = unix_ms.div_euclid(1_000) + i64::from(utc_offset_secs)
@@ -24,8 +24,8 @@ pub fn day_index(unix_ms: i64, utc_offset_secs: i32, rollover_hour: i32) -> i64 
     local_secs.div_euclid(86_400)
 }
 
-/// Whole Anki days between the card's last review and now, counted in the same rollover-based day
-/// numbers. Never negative: a clock that is behind the last review reads as zero elapsed days.
+/// Whole Anki days between the card's last review and now, in the same rollover-based day numbers.
+/// Never negative: a clock behind the last review reads as zero elapsed days.
 #[uniffi::export]
 pub fn elapsed_days_between(
     last_review_secs: i64,
@@ -57,7 +57,7 @@ mod tests {
 
     #[test]
     fn test_day_index_rolls_over_at_the_configured_hour() {
-        // 03:59 local is still the previous Anki day; 04:00 starts the new one, for every offset.
+        // 03:59 local is still the previous Anki day and 04:00 starts the new one, for every offset.
         for offset in [0, HELSINKI_SUMMER_OFFSET, PACIFIC_OFFSET] {
             let just_before = local_ms(OCT_7_2026_UTC_SECS, offset, 3, 59);
             let at_rollover = local_ms(OCT_7_2026_UTC_SECS, offset, 4, 0);
@@ -76,7 +76,7 @@ mod tests {
 
     #[test]
     fn test_midnight_rollover_matches_the_plain_local_date() {
-        // With a rollover of 0 the Anki day is just the local calendar date.
+        // With a rollover of 0 the Anki day is the local calendar date.
         let ms = local_ms(OCT_7_2026_UTC_SECS, HELSINKI_SUMMER_OFFSET, 0, 30);
         assert_eq!(day_index(ms, HELSINKI_SUMMER_OFFSET, 0), OCT_7_2026_ANKI_DAY);
     }

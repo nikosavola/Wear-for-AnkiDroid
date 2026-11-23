@@ -37,7 +37,7 @@ internal fun allowedRange(oursSecs: Double, shipped: String): ClosedFloatingPoin
   return (lower * SECS_PER_DAY - slack)..(upper * SECS_PER_DAY + slack)
 }
 
-/** Half the last shown digit of a label, in seconds: "6m" -> 30, "2.2mo" -> ~1.5 days. */
+/** Half the last shown digit of a label, in seconds: "6m" is 30, "2.2mo" is about 1.5 days. */
 internal fun labelSlackSeconds(label: String): Double {
   val unit = label.takeLastWhile { it.isLetter() }
   val number = label.dropLast(unit.length)

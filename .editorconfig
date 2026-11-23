@@ -1,26 +1,26 @@
 root = true
 
 # What reads this file:
-#   - ktlint (Kotlin): fully driven by .editorconfig — the standard-rule toggles below live here.
+#   - ktlint (Kotlin): fully driven by .editorconfig, so the standard-rule toggles below live here.
 #   - editors / IDEs: indentation, line length, final newline.
-# What does NOT (their config stays put, by design):
-#   - ktfmt: the sole formatting authority; its style (googleStyle) is set in build.gradle.kts. The
-#     ncorti plugin (0.26) doesn't consume .editorconfig, so indent_size/max_line_length below just
-#     MIRROR googleStyle (2-space, 100 cols) to keep editors agreeing with the formatter.
+# What does not (their config stays where it is, by design):
+#   - ktfmt: the sole formatting authority, with googleStyle set in build.gradle.kts. The ncorti
+#     plugin (0.26) doesn't read .editorconfig, so indent_size and max_line_length below mirror
+#     googleStyle (2 spaces, 100 columns) to keep editors agreeing with the formatter.
 #   - detekt: core rules are YAML only (config/detekt/detekt.yml).
 
 [*.{kt,kts}]
 indent_size = 2
 max_line_length = 100
 insert_final_newline = true
-# ktfmt owns formatting, so ktlint's formatting/layout rules are disabled to avoid fighting it.
+# ktfmt owns formatting, so ktlint's formatting and layout rules are disabled to avoid a clash.
 ktlint_standard_indent = disabled
 ktlint_standard_max-line-length = disabled
 ktlint_standard_wrapping = disabled
 ktlint_standard_argument-list-wrapping = disabled
 ktlint_standard_parameter-list-wrapping = disabled
-# New layout rules in ktlint 14.x that ktfmt already owns (code is ktfmt-clean); disabled so the two
-# don't fight, same as the wrapping family above.
+# New layout rules in ktlint 14.x that ktfmt already owns. They are disabled so the two don't
+# clash, like the wrapping family above.
 ktlint_standard_multiline-expression-wrapping = disabled
 ktlint_standard_chain-method-continuation = disabled
 ktlint_standard_class-signature = disabled

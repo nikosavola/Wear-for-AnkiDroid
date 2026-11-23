@@ -152,8 +152,8 @@ fn test_empty_answers_round_trip() {
 
 #[test]
 fn test_decks_round_trip_via_proto() {
-    // Decks go over the wire as protobuf (not the old ad-hoc "id:name" text): a name containing
-    // a colon or newline must survive, which is exactly what broke the text format.
+    // Decks go over the wire as protobuf, not ad-hoc "id:name" text: a name containing
+    // a colon or newline must survive.
     let decks = vec![
         DeckInfo { id: 1, full_name: "Japani::文法".to_string() },
         DeckInfo { id: 2, full_name: "Weird: Deck\nName".to_string() },

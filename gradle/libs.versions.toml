@@ -1,7 +1,7 @@
 [versions]
-# Alpha: AppFunctions is a preview API; alpha13 renamed @AppFunction to @AppFunctionDeclaration.
+# Alpha: AppFunctions is a preview API, and alpha13 uses @AppFunctionDeclaration.
 appfunctions = "1.0.0-alpha13"
-# KSP2 versions are no longer tied to the Kotlin version.
+# KSP2 versions are not tied to the Kotlin version.
 ksp = "2.3.12"
 agp = "9.5.0-alpha08"
 kotlin = "2.4.20"
@@ -47,7 +47,7 @@ material = { group = "com.google.android.material", name = "material", version =
 # Play Services Wearable
 play-services-wearable = { group = "com.google.android.gms", name = "play-services-wearable", version = "18.2.0" }
 
-# WorkManager — periodic background deck sync on the phone
+# WorkManager for the periodic background deck sync on the phone
 androidx-work-runtime = { group = "androidx.work", name = "work-runtime-ktx", version = "2.12.0" }
 androidx-work-testing = { group = "androidx.work", name = "work-testing", version = "2.12.0" }
 
@@ -56,7 +56,7 @@ wear-compose-material3 = { group = "androidx.wear.compose", name = "compose-mate
 wear-compose-foundation = { group = "androidx.wear.compose", name = "compose-foundation", version.ref = "wear-compose" }
 wear-compose-navigation3 = { group = "androidx.wear.compose", name = "compose-navigation3", version.ref = "wear-compose" }
 # compose-navigation3 declares these two runtime-scope only, so they are not on the compile
-# classpath transitively; NavDisplay/entryProvider need them declared explicitly.
+# classpath transitively. NavDisplay and entryProvider need them declared explicitly.
 navigation3-runtime = { group = "androidx.navigation3", name = "navigation3-runtime", version = "1.0.0" }
 navigation3-ui = { group = "androidx.navigation3", name = "navigation3-ui", version = "1.0.0" }
 wear-ongoing = { group = "androidx.wear", name = "wear-ongoing", version = "1.1.0" }
@@ -65,8 +65,8 @@ wear-phone-interactions = { group = "androidx.wear", name = "wear-phone-interact
 androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscreen", version = "1.2.0" }
 wear-tiles = { group = "androidx.wear.tiles", name = "tiles", version = "1.6.2" }
 wear-watchface-complications-data-source = { group = "androidx.wear.watchface", name = "watchface-complications-data-source-ktx", version = "1.3.0" }
-# protolayout-material3 = the M3 Expressive tile components; it pins protolayout core to a strict
-# [1.4.2], so pin the core explicitly to keep resolution unambiguous against tiles' own core dep.
+# protolayout-material3 has the M3 Expressive tile components and pins protolayout core to a strict
+# [1.4.2]. Pin the core explicitly so resolution stays unambiguous against tiles' own core dep.
 wear-protolayout = { group = "androidx.wear.protolayout", name = "protolayout-material3", version = "1.4.2" }
 wear-protolayout-core = { group = "androidx.wear.protolayout", name = "protolayout", version = "1.4.2" }
 glance-wear = { group = "androidx.glance.wear", name = "wear", version.ref = "glance-wear" }
@@ -80,17 +80,17 @@ wear-compose-remote-material3 = { group = "androidx.wear.compose.remote", name =
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
-# Plain desktop JNA jar (the app uses the @aar with Android .so's; host JVM tests need the jar).
+# Plain desktop JNA jar for host JVM tests. The app itself uses the @aar with Android .so files.
 jna-jvm = { group = "net.java.dev.jna", name = "jna", version.ref = "jna" }
 androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidx-test-core" }
-# The instrumented-test runner itself; ext:junit does not pull it in.
+# The instrumented-test runner itself, which ext:junit does not pull in.
 androidx-test-runner = { group = "androidx.test", name = "runner", version = "1.7.0" }
 androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidx-test-ext-junit" }
 compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4", version.ref = "compose" }
 compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest", version.ref = "compose" }
 
-# Phone (non-Wear) Compose — for the Material 3 Expressive UI migration (starting with the animated
-# deck tree). material3 tracks its own version; foundation/ui/animation ride the `compose` version.
+# Phone (non-Wear) Compose, for the Material 3 Expressive UI migration that starts with the animated
+# deck tree. material3 tracks its own version, and foundation, ui and animation use `compose`.
 compose-foundation = { group = "androidx.compose.foundation", name = "foundation", version.ref = "compose" }
 compose-ui = { group = "androidx.compose.ui", name = "ui", version.ref = "compose" }
 compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview", version.ref = "compose" }

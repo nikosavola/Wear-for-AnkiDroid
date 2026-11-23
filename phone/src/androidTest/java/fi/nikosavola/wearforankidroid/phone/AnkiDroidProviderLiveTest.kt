@@ -21,7 +21,7 @@ import uniffi.wearos_core.previewIntervalSecs
  *
  * Requires the AnkiDroid app installed and `com.ichi2.anki.permission.READ_WRITE_DATABASE` granted
  * to this app; every test assumes that and skips otherwise, so the suite is safe to run anywhere.
- * These are the checks that cannot run in CI (no GMS/AnkiDroid there) — see issue #23.
+ * These checks cannot run in CI because there is no GMS or AnkiDroid there (issue #23).
  *
  * Emulator recipe (both steps are needed, and both are easy to get wrong):
  *  1. Installing the test APK reinstalls the app under test, which drops the runtime grant. Grant it
@@ -30,7 +30,7 @@ import uniffi.wearos_core.previewIntervalSecs
  *     `adb shell am instrument -w -e class <this class> fi.nikosavola.wearforankidroid.test/androidx.test.runner.AndroidJUnitRunner`
  *  2. AnkiDroid must be able to create its collection directory. On a fresh emulator it fails with
  *     `StorageAccessException: Failed to create AnkiDroid directory /storage/emulated/0/AnkiDroid`
- *     and then answers EVERY provider query with a null cursor (not an exception), so grant storage
+ *     and then answers every provider query with a null cursor (not an exception), so grant storage
  *     and relaunch it first:
  *     `adb shell appops set com.ichi2.anki MANAGE_EXTERNAL_STORAGE allow`
  */
@@ -67,8 +67,8 @@ class AnkiDroidProviderLiveTest {
       assertTrue("FSRS weights look truncated: ${config.fsrsWeights.size}", config.fsrsWeights.size >= 17)
     }
 
-    // Values are logged rather than asserted exactly: a collection may legitimately use custom
-    // steps, but AnkiDroid's stock config is 1m/10m learning steps and 1d/4d graduations.
+    // Values are logged, not asserted: a collection may use custom steps, though AnkiDroid's stock
+    // config is 1m/10m learning steps and 1d/4d graduations.
     Log.i(
       TAG,
       "AnkiDroid deck $deckId: steps=${config.learnSteps} relearn=${config.relearnSteps} " +
@@ -121,8 +121,8 @@ class AnkiDroidProviderLiveTest {
    *
    * Answering needs a card, and a fresh collection has none, so this inserts a note into the deck,
    * waits for it to appear in the due batch, compares every button label, and deletes the note again
-   * (in a `finally`). It temporarily adds a card to the collection under test — on a device holding
-   * a personal collection, expect a short-lived test note.
+   * (in a `finally`). It briefly adds a card to the collection under test, so on a device holding a
+   * personal collection expect a short-lived test note.
    */
   @Test
   fun previewsAgreeWithAnkiDroidForAFreshlyAddedCard() {
@@ -450,19 +450,18 @@ class AnkiDroidProviderLiveTest {
 
   /**
    * Walk one card through a real review session and compare our previews against AnkiDroid's own
-   * labels at each state the watch can actually see: new, then learning after a Good. Answering goes
-   * through the app's real write-back path (prime-then-answer), so this exercises the same code the
-   * watch uses.
+   * labels at each state the watch can see: new, then learning after a Good. Answering goes through
+   * the app's real write-back path (prime-then-answer), the same code the watch uses.
    *
    * Only due cards expose `NEXT_REVIEW_TIMES`, so a card that graduates or lapses out of today's
-   * queue disappears from the comparison (that is Anki's scheduling working, not a gap in this
-   * test). Those states are covered by the unit tests in `core/src/lib.rs` instead
+   * queue disappears from the comparison, which is Anki's scheduling working and not a gap here.
+   * The unit tests in `core/src/lib.rs` cover those states
    * (`test_relearning_graduation_returns_to_the_interval_the_lapse_left`,
    * `test_sm2_late_review_grows_faster_and_stays_ordered`).
    *
    * The tolerance is for Anki's load balancer, which can move a fuzzed interval to a less busy day
-   * the watch can't know about. Everything else - the learning ladder, graduation, Hard's average,
-   * and the fuzz itself - matches exactly.
+   * the watch cannot know about. Everything else matches exactly: the learning ladder, graduation,
+   * Hard's average and the fuzz itself.
    */
   @Test
   fun previewsTrackAnkiDroidThroughAReviewSession() {
@@ -501,10 +500,10 @@ class AnkiDroidProviderLiveTest {
   }
 
   /**
-   * Compare previews for a card in the REVIEW queue, and then for the same card after a lapse.
+   * Compare previews for a card in the review queue, then for the same card after a lapse.
    *
-   * A graduated card is scheduled for tomorrow, so it only becomes due - and only then exposes labels
-   * at all - on a later day. This test therefore works across two runs, a day apart:
+   * A graduated card is scheduled for tomorrow, so it becomes due, and only then exposes labels, on
+   * a later day. This test therefore works across two runs, a day apart:
    *
    *   1. First run (no due fixture): it creates a card tagged [TEST_TAG], graduates it, and leaves it.
    *   2. Advance the emulator's clock a day so that card is due:
@@ -529,7 +528,7 @@ class AnkiDroidProviderLiveTest {
       val note = createTestNote(deckId)
       assumeTrue("AnkiDroid provider refused the test note", note != null)
       val (_, noteId) = note!!
-      // Skip rather than fail if the deck has other due cards in front of the fixture.
+      // Skip, not fail, if the deck has other due cards in front of the fixture.
       answerFirstCard(noteId, ease = 3, assumeSettle = true)
       answerFirstCard(noteId, ease = 3, assumeSettle = true)
       Log.i(TAG, "no due review fixture; graduated one for the next run (advance the clock a day)")
@@ -560,8 +559,8 @@ class AnkiDroidProviderLiveTest {
     // Everything from here on is the fixture's last act, so remove it however this ends.
     try {
       // Failing it should show the relearning steps and put the card back into today's queue. Anki
-      // keeps a lapsed card in the *learning* queue with type 3 (relearning), not queue 3 - queue 3
-      // is day-learning - so the type is what tells the two ladders apart.
+      // keeps a lapsed card in the *learning* queue with type 3 (relearning), not queue 3, which is
+      // day-learning. The type is what tells the two ladders apart.
       answerFirstCard(fixture.noteId, ease = 1)
       val lapsed = bridge.fetchDueBatch(deckId = DeckId(deckId), limit = 50)
       val lapsedCard = lapsed.cards.firstOrNull { it.noteId == fixture.noteId }
@@ -632,9 +631,8 @@ class AnkiDroidProviderLiveTest {
       )
     val settled = bridge.writeAnswersBack(listOf(answer)).settled
     if (assumeSettle) {
-      // Anki's write-back only answers the card the scheduler currently presents, so another due card
-      // in the deck can legitimately block ours. Callers that can wait for a quiet collection ask for
-      // this instead of failing.
+      // Write-back only answers the card the scheduler presents, so another due card in the deck can
+      // block ours. Callers that can wait for a quiet collection ask for this, not a failure.
       assumeTrue(
         "another card is ahead of the fixture in this deck; run against a quiet collection",
         settled.contains(answer.id),

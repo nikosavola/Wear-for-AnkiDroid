@@ -10,10 +10,10 @@ import uniffi.wearos_core.WearosAnswer
 /**
  * Guards the decision [WearSyncService] makes on a received answer batch: which ids settle (clear
  * from the watch buffer) and which the phone reports unplaced (so the watch counts only real failed
- * placements against the orphan cap). The GMS send itself (node/message clients) is thin glue, but the
- * "when to settle" choice is safety-critical - clearing a grade that didn't actually apply silently
- * loses the user's review. [writeBackOutcome] isolates that choice so it's testable without the Data
- * Layer.
+ * placements against the orphan cap). The GMS send itself (node and message clients) is thin glue,
+ * but the "when to settle" choice is safety-critical, because clearing a grade that was not applied
+ * silently loses the user's review. [writeBackOutcome] isolates that choice so it is testable
+ * without the Data Layer.
  */
 @RunWith(RobolectricTestRunner::class)
 class WearSyncServiceTest {
@@ -57,7 +57,7 @@ class WearSyncServiceTest {
 
   @Test
   fun partialSettle_clearsOnlyTheSettledIds() {
-    // a1 applied, a2 kept for retry -> only a1 is cleared; a2 stays buffered for the next sync.
+    // a1 is applied and a2 kept for retry, so only a1 is cleared and a2 stays buffered.
     val outcome =
       writeBackOutcome(listOf(answer("a1"), answer("a2")), readOnly = false) { answers, _ ->
         WriteBackOutcome(

@@ -63,8 +63,8 @@ pub struct WearosAnswer {
     pub ease: i32,
     pub time_taken_ms: i64,
     /// Deck this card was reviewed in, so the phone can select the right deck before answering when a
-    /// buffer spans multiple decks (reviewed offline, synced together). 0 = unknown (older buffers /
-    /// cross-version wire): the phone falls back to whatever deck AnkiDroid currently has selected.
+    /// buffer spans several decks reviewed offline and synced together. 0 means unknown, for older
+    /// buffers and cross-version wire data: the phone uses the deck AnkiDroid has selected.
     pub deck_id: i64,
 }
 
@@ -108,9 +108,8 @@ pub enum CoreError {
     StateError { error_message: String },
 }
 
-// `?`-conversions so the db/proto/sync layers propagate their native errors as the right CoreError
-// variant instead of hand-writing `.map_err(|e| CoreError::..)` at every call site. The message is
-// preserved verbatim via `to_string()`, matching what those closures produced.
+// `?` conversions let the db, proto and sync layers propagate their native errors as the right
+// CoreError variant. The message is kept verbatim via `to_string()`.
 impl From<rusqlite::Error> for CoreError {
     fn from(e: rusqlite::Error) -> Self {
         Self::DatabaseError { error_message: e.to_string() }
@@ -123,8 +122,8 @@ impl From<prost::DecodeError> for CoreError {
     }
 }
 
-// zstd (de)compression surfaces failures as std::io::Error; the core has no other raw io::Error
-// source, so mapping it to SerializationError can't mis-classify anything else.
+// zstd compression failures surface as std::io::Error. The core has no other raw io::Error source,
+// so mapping it to SerializationError cannot mislabel anything else.
 impl From<std::io::Error> for CoreError {
     fn from(e: std::io::Error) -> Self {
         Self::SerializationError { error_message: e.to_string() }

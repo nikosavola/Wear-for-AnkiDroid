@@ -34,10 +34,10 @@ fun Modifier.rotaryScroll(state: ScrollableState): Modifier {
 }
 
 /**
- * The M3 Expressive edge-morph spec for our lists. Same as the default TransformingLazyColumn
- * transform but with a higher container/content alpha floor at the bezel (0.75 instead of the
- * default 0.5), so cards, switches and buttons stay legible near the top/bottom edges rather than
- * fading half-out. targetValue stays 1.0 (fully opaque at the vertical center).
+ * The M3 Expressive edge-morph spec for our lists. It matches the default TransformingLazyColumn
+ * transform except for a higher container and content alpha floor at the bezel (0.75, default 0.5),
+ * so cards, switches and buttons stay legible near the top and bottom edges. targetValue stays 1.0
+ * (fully opaque at the vertical center).
  */
 @Composable
 fun rememberEdgeMorphSpec(): TransformationSpec {
@@ -51,6 +51,6 @@ fun rememberEdgeMorphSpec(): TransformationSpec {
 /**
  * Draw static chrome (arcs, curved text) from its own offscreen GPU layer. The layer is only
  * re-rendered when the chrome itself changes; while the content under it scrolls, each frame just
- * composites the cached texture instead of re-rasterizing every arc and rotated glyph.
+ * composites the cached texture, with no re-rasterizing of arcs and rotated glyphs.
  */
 fun Modifier.cachedLayer(): Modifier = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)

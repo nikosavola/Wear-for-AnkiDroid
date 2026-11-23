@@ -4,16 +4,16 @@
 
 use std::sync::{Mutex, MutexGuard};
 
-// The buffer tests all drive the single global DB_CONN, so serialize them; cargo runs tests in
-// parallel by default. Recover from poisoning so one failing test doesn't cascade into the rest.
+// The buffer tests all drive the single global DB_CONN, so they run one at a time while cargo runs
+// tests in parallel. Recover from poisoning so one failing test does not cascade.
 static DB_TEST_LOCK: Mutex<()> = Mutex::new(());
 pub fn db_test_guard() -> MutexGuard<'static, ()> {
     DB_TEST_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Guard for pure state-machine tests: locks the DB mutex AND clears the global path, so
-/// answer_card skips buffering instead of inheriting (and now failing on) whatever stale DB a
-/// previously-run test left in DB_CONN. save_answer failures are fatal since the durability fix.
+/// answer_card skips buffering instead of inheriting a stale DB an earlier test left in DB_CONN.
+/// save_answer failures are fatal, so a stale DB would fail the test.
 pub fn no_db_guard() -> MutexGuard<'static, ()> {
     let guard = db_test_guard();
     *crate::db::DB_CONN.lock().unwrap() = None;

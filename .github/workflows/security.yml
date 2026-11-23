@@ -25,8 +25,8 @@ jobs:
           persist-credentials: false
       - name: Install prek
         run: pipx install prek
-      # The gradle/cargo format-and-lint hooks already run in the CI "test"/"verify" jobs;
-      # this job only re-runs the workflow/config hooks (actionlint, zizmor, yamlfmt, yamllint)
+      # The Gradle and Cargo format and lint hooks already run in the CI "test" and "verify" jobs.
+      # This job only re-runs the workflow and config hooks (actionlint, zizmor, yamlfmt, yamllint)
       # so PRs from contributors who skip the local prek hook still get checked.
       - name: Run Workflow and Config Lint Hooks
         run: prek run actionlint zizmor yamlfmt yamllint --all-files

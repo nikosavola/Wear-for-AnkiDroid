@@ -1,7 +1,7 @@
 package fi.nikosavola.wearforankidroid.wear
 
-// Pure, side-effect-free formatting used by the review UI. Kept out of MainActivity so it can be
-// unit-tested directly (no Activity/Compose instance) — the Activity just calls into these.
+// Pure formatting for the review UI, kept out of MainActivity so tests need no Activity or Compose
+// instance.
 
 /** Compact "5s"/"12m"/"3h"/"2d" age for the oldest un-synced review. */
 fun humanAge(secs: Long): String =

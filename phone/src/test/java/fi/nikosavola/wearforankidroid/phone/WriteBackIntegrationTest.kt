@@ -19,16 +19,16 @@ import uniffi.wearos_core.deserializeAnswers
 import uniffi.wearos_core.serializeAnswers
 
 /**
- * Integration test of the phone write-back path against a REAL ContentResolver routed to a fake
- * AnkiDroid scheduler ContentProvider - the heaviest slice of the sync that can run with no emulator
- * at all (pure JVM via Robolectric, so it runs in any `./gradlew test` container). It exercises the
- * real Rust deserialization + the real [AnkiDroidBridge.writeAnswersBack] loop against genuine
- * ContentResolver.query/update dispatch, so it catches integration wiring the MockK unit tests stub
- * away: the URI/authority, the exact cursor column + ContentValues keys, drain ordering, and the
- * deck-toggle handshake that drops rslib's study queues before a run of answers.
+ * Integration test of the phone write-back path against a real ContentResolver routed to a fake
+ * AnkiDroid scheduler ContentProvider. It is the heaviest slice of the sync that runs without an
+ * emulator (pure JVM via Robolectric, so it runs in any `./gradlew test` container). It exercises
+ * the real Rust deserialization and the real [AnkiDroidBridge.writeAnswersBack] loop against genuine
+ * ContentResolver.query and update dispatch, so it catches wiring that the MockK unit tests stub
+ * away: the URI and authority, the exact cursor columns and ContentValues keys, drain ordering, and
+ * the deck-toggle handshake that drops rslib's study queues before a run of answers.
  *
- * The watch<->phone Data Layer leg is deliberately out of scope: it needs Google Play Services + two
- * paired devices and cannot run on a headless/Docker emulator, so it can't be covered in CI at all.
+ * The Data Layer leg between watch and phone is out of scope. It needs Google Play Services and two
+ * paired devices, so CI cannot cover it.
  */
 @RunWith(RobolectricTestRunner::class)
 class WriteBackIntegrationTest {
@@ -50,7 +50,7 @@ class WriteBackIntegrationTest {
   private fun answer(id: String, noteId: Long, ord: Int, ease: Int, deckId: Long = 0L) =
     WearosAnswer(id = id, noteId = noteId, ord = ord, ease = ease, timeTakenMs = 3000L, deckId = deckId)
 
-  /** Serialize on the watch side, deserialize on the phone side - the real Bluetooth payload. */
+  /** Serialize on the watch side, deserialize on the phone side, as the Bluetooth payload does. */
   private fun overTheWire(answers: List<WearosAnswer>): List<WearosAnswer> =
     deserializeAnswers(serializeAnswers(answers))
 
@@ -170,7 +170,7 @@ class WriteBackIntegrationTest {
     assertEquals("the single deck was never toggled", 10L, provider.selectedDeckId())
   }
 
-  // --- head-gated fallback (echoes of the old contract) ---------------------------------------
+  // --- head-gated fallback --------------------------------------------------------------------
 
   @Test
   fun `a single-deck buffer drains in scheduler order`() {
@@ -199,7 +199,7 @@ class WriteBackIntegrationTest {
   @Test
   fun `the fallback never answers a card the scheduler isnt presenting`() {
     // The scheduler head is 999, but we only have a buffered answer for 111. writeAnswersBack must
-    // NOT answer 999 (that'd be a mis-grade); it reports 111 unplaced and leaves it buffered.
+    // not answer 999, which would be a mis-grade; it reports 111 unplaced and leaves it buffered.
     provider.seedDecks(mapOf(10L to listOf(999L to 0)))
     val outcome = writeBack(listOf(answer("a1", 111L, 0, 3)))
 
@@ -235,7 +235,7 @@ class WriteBackIntegrationTest {
 
   @Test
   fun unknownDeckId_fallsBackToTheSelectedDeck() {
-    // deck_id 0 (legacy/cross-version answer) must still apply against whatever deck is selected.
+    // deck_id 0 (an answer from another version) must still apply against whatever deck is selected.
     provider.seedDecks(mapOf(1783L to listOf(111L to 0)))
     val settled = writeBack(listOf(answer("a1", 111L, 0, 3, deckId = 0L)))
 
@@ -285,7 +285,7 @@ class WriteBackIntegrationTest {
   }
 }
 
-/** An answer the fake scheduler actually applied: which card, which ease. */
+/** An answer the fake scheduler applied: which card, which ease. */
 data class Applied(val noteId: Long, val ord: Int, val ease: Int)
 
 /** A transient ContentProvider failure, thrown by the fake to exercise the retry/abort paths. */
@@ -307,7 +307,7 @@ class FakeAnkiSchedulerProvider : ContentProvider() {
   private val reps = mutableMapOf<Pair<Long, Int>, Long>()
   private var currentDeck: Long = 0
   // Set by any schedule query (rslib building its study queues), dropped when the selected deck
-  // actually changes. While built, only the head answers; while dropped, any card does.
+  // changes. While built, only the head answers; while dropped, any card does.
   private var queuesBuilt = false
   private var updateCount = 0
   val applied = mutableListOf<Applied>()
@@ -418,7 +418,7 @@ class FakeAnkiSchedulerProvider : ContentProvider() {
       else -> 0
     }
 
-  /** Drop the queues when the selected deck actually changes; re-selecting the current deck keeps them. */
+  /** Drop the queues when the selected deck changes; re-selecting the current deck keeps them. */
   private fun selectDeck(values: ContentValues?): Int {
     val deckId = values?.getAsLong("deck_id") ?: return 0
     if (!decks.containsKey(deckId)) return 0

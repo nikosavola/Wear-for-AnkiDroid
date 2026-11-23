@@ -64,7 +64,7 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSession, card: WearosC
   val cleanFront = parsed.cleanFront
   val cleanBack = parsed.cleanBack
 
-  // TTS voice effects triggered dynamically via state change
+  // TTS speaks when the card or reveal state changes.
   LaunchedEffect(card.id, card.ord) { speak(cleanFront) }
   LaunchedEffect(isRevealed) {
     if (isRevealed) {
@@ -137,7 +137,7 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSession, card: WearosC
       ) { ease, duration ->
         if (!isAnswering) {
           isAnswering = true
-          // Confirm the grade with a short haptic tick (eyes-free / glanceable feedback).
+          // A short haptic tick confirms the grade without looking.
           haptics.performHapticFeedback(HapticFeedbackType.LongPress)
           // Answers just buffer locally here; they sync on the Finished screen, the deck-screen
           // "Sync N reviews" action, or background sync, not after every grade (too noisy).

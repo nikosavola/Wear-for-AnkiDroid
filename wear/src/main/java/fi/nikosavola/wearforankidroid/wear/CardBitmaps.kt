@@ -10,9 +10,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 
 /**
- * Decoded card-side images, kept so a side is decoded once off the main thread rather than inside
- * composition. Bitmaps are decoded straight into [Bitmap.Config.HARDWARE] so the pixels are
- * uploaded to a GPU texture on the decoding thread, not on the RenderThread at first draw.
+ * Decoded card-side images, kept so a side is decoded once off the main thread, not in composition.
+ * Bitmaps decode straight into [Bitmap.Config.HARDWARE], so the pixels reach a GPU texture on the
+ * decoding thread, not on the RenderThread at first draw.
  */
 internal object CardBitmaps {
   private const val TAG = "CardBitmaps"

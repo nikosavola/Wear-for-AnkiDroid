@@ -327,7 +327,7 @@ fn test_buffer_migration_adds_deck_id_to_legacy_db() {
     let db_path = std::env::temp_dir().join("test_wearos_legacy.db").to_string_lossy().to_string();
     let _ = std::fs::remove_file(&db_path);
 
-    // Simulate a buffer created before deck_id existed: the old schema + a queued row.
+    // Simulate a buffer created before deck_id existed: the old schema plus a queued row.
     {
         let conn = rusqlite::Connection::open(&db_path).unwrap();
         conn.execute(

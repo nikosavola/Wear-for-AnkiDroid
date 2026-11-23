@@ -19,10 +19,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Render tests for the deck-picker rows extracted out of MainActivity. They now take state + an
- * onClick, so we can assert what the user sees (deck name, cached vs "Tap to download", the folder
- * subtitle, the stat label/number) and that a tap invokes the callback the Activity wires to
- * navigation - none of which was testable while these lived as Activity methods.
+ * Render tests for the deck-picker rows. They take state and an onClick, so the tests can assert
+ * what the user sees (deck name, cached vs "Tap to download", the folder subtitle, the stat label
+ * and number) and that a tap invokes the callback the Activity wires to navigation.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

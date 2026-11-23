@@ -6,7 +6,7 @@ class DeckSelector(deckIds: Collection<Long>) {
     require(deckIds.isNotEmpty()) { "DeckSelector needs at least one deck id" }
   }
 
-  // Kept last and parenthesized: on AnkiDroid 2.25.1 a search that starts with did: ignores every
+  // Kept last and parenthesized. On AnkiDroid 2.25.1 a search that starts with did: ignores every
   // term after it (verified on-device).
   private val term = "(did:${deckIds.joinToString(",")})"
 

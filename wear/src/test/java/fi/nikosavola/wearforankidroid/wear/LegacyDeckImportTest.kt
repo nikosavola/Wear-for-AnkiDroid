@@ -17,7 +17,7 @@ import uniffi.wearos_core.serializeDueBatch
 
 /**
  * The migration runs against the real Rust pool (host-built lib), so it proves the json snapshots
- * actually land as pooled decks rather than just that a file was deleted.
+ * land as pooled decks, not just that a file was deleted.
  */
 @RunWith(RobolectricTestRunner::class)
 class LegacyDeckImportTest {

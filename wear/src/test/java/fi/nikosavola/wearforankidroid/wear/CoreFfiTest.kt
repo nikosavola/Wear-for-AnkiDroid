@@ -129,9 +129,9 @@ class CoreFfiTest {
   fun formatQueueEta_usesPaceWhenKnownElseFallback() {
     // An empty/clear queue reads as caught up regardless of pace.
     assertEquals("All caught up 🎉", formatQueueEta(0, null))
-    // No observed pace -> flat 10s/card estimate (Long? maps Rust Option<i64>).
+    // No observed pace gives a flat 10s/card estimate (Long? maps Rust Option<i64>).
     assertEquals("~30s to finish", formatQueueEta(3, null))
-    // Real average answer time (8s/card) drives the estimate: 20 cards -> 160s -> ~3 min.
+    // A real average answer time of 8s/card drives the estimate: 20 cards take 160s, about 3 min.
     assertEquals("~3 min to finish", formatQueueEta(20, 8000L))
   }
 

@@ -56,10 +56,10 @@ import uniffi.wearos_core.WearosCard
  */
 @Composable
 internal fun ReviewProgress(session: ReviewSession, progressTrigger: Int, style: CurvedTextStyle) {
-  // Native calls once per grade rather than on every draw of the ring.
+  // Native calls once per grade, not on every draw of the ring.
   val fraction = remember(session, progressTrigger) { session.getProgressFraction() }
   val label = remember(session, progressTrigger) { session.getProgressString() }
-  // Card text scrolled up fades out under the label rather than running through it.
+  // Card text scrolled up fades out under the label.
   val background = MaterialTheme.colorScheme.background
   Box(
     modifier =
@@ -262,7 +262,7 @@ internal fun BoxScope.ReviewAnswer(
 /**
  * Renders the phone-rendered bitmap for a card side if the watch has one, else the HTML. The
  * bitmap is decoded off the main thread; until it is ready (only on a cache miss, prefetching
- * usually covers it) the side draws nothing rather than flashing the HTML fallback. [spokenText]
+ * usually covers it) the side draws nothing, so the HTML fallback does not flash. [spokenText]
  * is the side's plain text, which TalkBack reads for the image.
  */
 @Composable
@@ -278,9 +278,9 @@ internal fun CardSideContent(
 ) {
   val context = LocalContext.current
   val widthPx = decodeWidthPx()
-  // Keyed state rather than produceState, which would keep showing the previous card's image
-  // until the new decode lands. forceNative skips a stale bitmap entirely: the typed-answer diff
-  // replaces the back's nothing-typed image, and the HTML in front of it is the real content.
+  // Keyed state, because produceState would keep showing the previous card's image until the new
+  // decode lands. forceNative skips a stale bitmap: the typed-answer diff supersedes the back's
+  // nothing-typed image, and the HTML in front of it is the real content.
   var image by
     remember(cardId, side, forceNative) {
       mutableStateOf<SideImage>(

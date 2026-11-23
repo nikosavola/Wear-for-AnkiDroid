@@ -1,15 +1,14 @@
-//! Glanceable Tile helpers: turning the due-card count plus the user's observed answer pace into a
-//! human "time to clear the queue" string. Kept in Rust so the Tile and any future complication
-//! share one estimate, per the crate's logic-in-Rust convention.
+//! Tile helpers that turn the due-card count and the user's observed answer pace into a "time to
+//! clear the queue" string. It lives in Rust so the Tile and any complication share one estimate.
 
-/// Flat fallback used before we have any observed answer times to average.
+/// Fallback until there are observed answer times to average.
 const DEFAULT_SECS_PER_CARD: f64 = 10.0;
 
 /// Format the Tile's ETA line.
 ///
 /// `avg_ms_per_card` is the mean answer time from the local buffer (see
-/// [`crate::average_answer_time_ms`]) when known; a missing or non-positive value falls back to a
-/// flat [`DEFAULT_SECS_PER_CARD`] estimate. `card_count` <= 0 means the queue is clear.
+/// [`crate::average_answer_time_ms`]). A missing or non-positive value falls back to
+/// [`DEFAULT_SECS_PER_CARD`]. A `card_count` of 0 or less means the queue is clear.
 #[uniffi::export]
 pub fn format_queue_eta(card_count: i32, avg_ms_per_card: Option<i64>) -> String {
     if card_count <= 0 {
@@ -23,7 +22,7 @@ pub fn format_queue_eta(card_count: i32, avg_ms_per_card: Option<i64>) -> String
     if total_secs < 60 {
         format!("~{total_secs}s to finish")
     } else {
-        // Round up to whole minutes so a queue that needs 61s doesn't read as "~1 min" too rosily.
+        // Round up so a queue that needs 61s does not read as "~1 min".
         format!("~{} min to finish", (total_secs + 59) / 60)
     }
 }

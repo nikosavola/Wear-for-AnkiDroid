@@ -62,7 +62,7 @@ internal const val PILL_FILL_ALPHA = 0.2f
  * ([CurvedModifier.background]) with centered [curvedText], one per grade.
  *
  * wear-compose has no clickable curved modifier, so taps are handled by a single pointerInput strip
- * over the bottom arc that maps the tap's x-position to a button (the pills are ordered left->right
+ * over the bottom arc that maps the tap's x-position to a button (the pills run left to right
  * along the arc, matching [gradeSpecs]). This reliably receives taps and leaves the card area above
  * untouched. Each pill shows the grade name with what that grade would schedule beneath it (from
  * [WearosCard.nextReviewTimes]), so the intervals are visible without scrolling.
@@ -87,7 +87,7 @@ fun GradeEdgeButtons(
   // Segments are opaque (the tint blended over the background) so the answer scrolling underneath
   // never shows through the labels.
   val background = MaterialTheme.colorScheme.background
-  // Taps on the bottom strip map x -> button (grades.size is 3 or 4, Anki's ease scheme). The
+  // Taps on the bottom strip map the x-position to a button (3 or 4 grades, Anki's ease scheme). The
   // handler sits on this root Box because Compose only shares a gesture with the node's direct
   // siblings, here the scrolling answer. It never consumes the down, so everything else on the
   // screen sees the gesture as before; a drag that scrolls consumes the moves and cancels the tap.
@@ -113,8 +113,8 @@ fun GradeEdgeButtons(
     // curvedText would otherwise expose each label as its own node, duplicating the accessible
     // overlay below, which is the single labelled + activatable representation.
     Box(modifier = Modifier.fillMaxSize().cachedLayer()) {
-      // Fades a long answer out before it reaches the pills, instead of letting lines show through
-      // the gaps between them. Scrolling still brings every line up into the clear.
+      // Fades a long answer out before it reaches the pills, so no lines show through the gaps
+      // between them. Scrolling still brings every line up into the clear.
       Box(
         modifier =
           Modifier.align(Alignment.BottomCenter)
@@ -132,8 +132,8 @@ fun GradeEdgeButtons(
         grades.forEachIndexed { i, g ->
           if (i > 0) curvedRow(modifier = CurvedModifier.angularSize(GAP_SWEEP_DEG)) {}
           val pill = if (colored) g.color else neutral
-          // Name and interval stack radially inside one pill, so showing the interval makes the pill
-          // thicker rather than longer and four of them still fit the bottom arc.
+          // Name and interval stack radially inside one pill, so the interval makes the pill thicker,
+          // not longer, and four still fit the bottom arc.
           curvedColumn(
             angularAlignment = CurvedAlignment.Angular.Center,
             modifier =
@@ -153,7 +153,7 @@ fun GradeEdgeButtons(
     }
     if (enabled) {
       // Accessibility: the pointerInput strip is invisible to TalkBack, so overlay one focusable,
-      // activatable element per grade zone (same left->right order + equal widths as the tap
+      // activatable element per grade zone (same left-to-right order and equal widths as the tap
       // mapping). They carry no pointer input, so sighted taps still reach the handler on the root.
       Row(
         modifier =

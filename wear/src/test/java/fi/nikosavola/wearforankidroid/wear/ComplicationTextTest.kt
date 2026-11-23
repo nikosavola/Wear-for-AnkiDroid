@@ -3,7 +3,7 @@ package fi.nikosavola.wearforankidroid.wear
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Pure checks of the due-count -> complication text mapping — no complications framework needed. */
+/** Pure checks of the due-count to complication text mapping, with no complications framework. */
 class ComplicationTextTest {
   @Test
   fun zeroDue_showsCheckmarkAndCaughtUpDescription() {

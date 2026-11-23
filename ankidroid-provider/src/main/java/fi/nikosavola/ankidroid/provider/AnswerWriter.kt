@@ -33,22 +33,21 @@ internal class AnswerWriter(
 
   fun write(answers: List<ReviewAnswer>): WriteBackOutcome {
     if (!provider.isAvailable()) {
-      // Provider unreachable (not installed, disabled, mid-update, or the read/write permission
-      // not yet granted - all normal first-run states). This is transient, NOT a terminal outcome:
-      // settling here would make the caller drop the buffered reviews for good.
+      // Not installed, disabled, mid-update or permission not yet granted. These are normal
+      // first-run states and transient, so settling here would drop the buffered reviews for good.
       Log.w(TAG, "AnkiDroid unavailable; keeping ${answers.size} answers buffered for retry.")
       return WriteBackOutcome.NONE
     }
 
-    // IDs to clear from the buffer = terminal outcomes: applied, or the card no longer exists
-    // (0 rows). A thrown exception is transient and keeps everything buffered for a later retry.
+    // Ids to clear from the buffer: applied, or the card no longer exists (0 rows). A thrown
+    // exception is transient and keeps everything buffered for a later retry.
     val settledIds = mutableListOf<String>()
     var applied = 0
     var transientFailure = false
 
     // An answer id already applied must never be applied again, even if it is re-sent while its
-    // card happens to be presented again (a relearn re-presented this session). Settle those up
-    // front; the drain below only sees not-yet-applied answers.
+    // card is presented again, as a relearn can be. Settle those first so the drain only sees new
+    // answers.
     val alreadyApplied = store.appliedIds()
     val remaining = mutableListOf<ReviewAnswer>()
     for (a in answers) {
@@ -61,16 +60,15 @@ internal class AnswerWriter(
     }
 
     // rslib rejects a ReviewInfo update only while its study queues are built ("not at top of
-    // queue"), and the provider swallows that rejection: it still reports a row while rslib logs and
-    // spends seconds sending a crash report, so failures are avoided rather than retried blindly.
-    // AnkiDroid drops those queues when the selected deck actually changes (selecting the deck that
-    // is already selected does nothing), and any schedule query rebuilds them. So one toggle - select
-    // another deck, select ours back - before the first answer frees the whole pass to apply in any
-    // order, learning chains included. Answers are addressed by (note_id, ord), so the deck no
-    // longer matters for placement.
+    // queue"). The provider swallows that rejection and still reports a row, while rslib spends
+    // seconds sending a crash report, so failures are avoided rather than retried.
+    // AnkiDroid drops the queues when the selected deck changes, and any schedule query rebuilds
+    // them. Selecting another deck and then ours back before the first answer lets the whole pass
+    // apply in any order, learning chains included. Answers are addressed by note_id and ord, so
+    // the deck no longer matters.
     //
-    // A single-deck collection has nothing to toggle to, so it falls back to priming the scheduler
-    // per deck and answering only the head card it presents (see primeAndDrain).
+    // A single-deck collection has nothing to toggle to. It falls back to priming the scheduler per
+    // deck and answering only the head card it presents (see primeAndDrain).
     val selectedDeckId = readSelectedDeckId()
     val toggleDeckId =
       selectedDeckId?.let { selected -> toggleCandidates().firstOrNull { it != selected } }
@@ -85,7 +83,7 @@ internal class AnswerWriter(
       val fallback = primeAndDrain(remaining, settledIds)
       applied += fallback.applied
       transientFailure = fallback.transientFailure
-      // A half-done toggle (the second select failed) must not leave the user on the toggle deck.
+      // A failed second select must not leave the user on the toggle deck.
       if (toggleDeckId != null) selectDeck(selectedDeckId)
     } else {
       val result = drainToggled(remaining, settledIds, togglePlan)
@@ -94,7 +92,7 @@ internal class AnswerWriter(
     }
 
     Log.i(TAG, "Write-back: $applied applied, ${remaining.size} kept for retry/later.")
-    // A transient exception says nothing about whether the leftovers are placeable, so report them
+    // After a transient exception we don't know if the leftovers are placeable, so report them
     // unplaced only when the drain finished normally.
     val unplaced = if (transientFailure) emptyList() else remaining.map { it.id }
     return WriteBackOutcome(settledIds, unplaced)
@@ -118,8 +116,8 @@ internal class AnswerWriter(
     val (toggleDeck, originalDeck) = togglePlan
     var applied = 0
     var transientFailure = false
-    // Cards whose chain is already broken: once one grade for a (note_id, ord) can't be placed,
-    // every later grade for it is skipped (a learning chain must not apply out of order).
+    // Once one grade for a card can't be placed, every later grade for it is skipped, because a
+    // learning chain must not apply out of order.
     val blockedCards = mutableSetOf<Pair<Long, Int>>()
     try {
       var i = 0
@@ -130,8 +128,8 @@ internal class AnswerWriter(
           continue
         }
         var result = applyOneAnswer(answer)
-        // Something rebuilt the queues mid-pass (e.g. AnkiDroid's own UI): drop them again and
-        // retry this one answer exactly once.
+        // If something rebuilt the queues mid-pass, such as AnkiDroid's own UI, drop them again and
+        // retry this answer once.
         if (result == ApplyResult.NOT_APPLIED && dropStudyQueues(toggleDeck, originalDeck)) {
           result = applyOneAnswer(answer)
         }
@@ -139,7 +137,7 @@ internal class AnswerWriter(
           ApplyResult.APPLIED -> {
             applied++
             settledIds.add(answer.id)
-            // removeAt shifts the following answers down, so i stays for the next one.
+            // removeAt shifts the rest down, so i stays.
             remaining.removeAt(i)
             continue
           }
@@ -159,7 +157,7 @@ internal class AnswerWriter(
       Log.e(TAG, "Transient failure writing back; keeping the rest for retry: ${e.message}", e)
       transientFailure = true
     } finally {
-      // Leave the collection on the deck the user had selected before the pass.
+      // Put the user's selected deck back.
       selectDeck(originalDeck)
     }
     return DrainResult(applied, transientFailure)
@@ -222,12 +220,12 @@ internal class AnswerWriter(
     selectDeck(toggleDeckId) && selectDeck(selectedDeckId)
 
   /**
-   * Answer one card via ReviewInfo (fields in ContentValues, null selection) and confirm it landed
-   * by re-reading reps. Zero rows is terminal (already answered / removed); a row with no reps bump
-   * stays unplaced. Provider errors from the update propagate as transient.
+   * Answer one card through ReviewInfo (fields in ContentValues, null selection) and confirm it
+   * landed by re-reading reps. Zero rows is terminal (already answered or removed). A row with no
+   * reps bump stays unplaced. Provider errors from the update propagate as transient.
    */
   private fun applyOneAnswer(answer: ReviewAnswer): ApplyResult {
-    // Clamp ease to the 1..4 the scheduler accepts; a corrupt/out-of-range value must never reach
+    // Clamp ease to the 1..4 the scheduler accepts, so a corrupt value never reaches
     // col.sched.answerCard.
     val values =
       ContentValues().apply {
@@ -253,16 +251,15 @@ internal class AnswerWriter(
       )
       return ApplyResult.NOT_APPLIED
     }
-    // Recorded per apply: if the process dies mid-drain, an applied-but-unrecorded id would be
-    // re-applied on the next pass.
+    // Record per apply, or a process death mid-drain would re-apply an unrecorded id next pass.
     store.markApplied(answer.id)
     return ApplyResult.APPLIED
   }
 
   /**
    * Single-deck fallback: prime the scheduler per deck and answer only the head card it presents.
-   * Kept so a collection with one deck (nothing to toggle to) never does worse. deck_id 0 = unknown:
-   * primed with a null selection = whatever deck is current. See [primeScheduler].
+   * A collection with one deck has nothing to toggle to. A deck id of 0 means unknown and is primed
+   * with a null selection, which uses the current deck. See [primeScheduler].
    */
   private fun primeAndDrain(
     remaining: MutableList<ReviewAnswer>,
@@ -276,8 +273,8 @@ internal class AnswerWriter(
         val current = primeScheduler(deckId) ?: break
         val idx = remaining.indexOfFirst { it.noteId == current.first && it.ord == current.second }
         if (idx < 0) {
-          // Scheduler presenting a card we have no answer for: applying any of ours now would grade
-          // the wrong card. Move on to the next deck (its answers stay buffered for retry).
+          // The scheduler shows a card we have no answer for, so applying ours would grade the
+          // wrong card. Move on; these answers stay buffered for retry.
           Log.i(TAG, "Scheduler on note ${current.first}/${current.second} (not buffered); next deck.")
           break
         }
@@ -315,9 +312,9 @@ internal class AnswerWriter(
 
   /**
    * Fallback path only (see [primeAndDrain]): prime [deckId]'s scheduler and return the card it now
-   * presents as (note_id, ord), or null if none is due / the query failed. The deckID= selection
-   * presents THIS deck's head so the following update grades it; a null-selection query would
-   * revert to the collection's current deck. deckId 0 (unknown) uses a null selection.
+   * presents as (note_id, ord), or null if none is due or the query failed. The deckID selection
+   * presents this deck's head so the following update grades it, where a null selection would
+   * revert to the collection's current deck. A deckId of 0 (unknown) uses a null selection.
    */
   private fun primeScheduler(deckId: Long): Pair<Long, Int>? {
     val selection = if (deckId != 0L) "limit=?,deckID=?" else null

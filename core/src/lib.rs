@@ -19,12 +19,10 @@ mod tile;
 mod typeanswer;
 mod util;
 
-// Flatten the crate's Rust surface so tests and any internal callers see everything at the root.
-// (UniFFI records each #[uniffi::export] at its definition site, so the module layout doesn't
-// affect the generated Kotlin API.)
-// db is re-exported by name rather than with `*` so its crate-internal DB_CONN/get_db_connection
-// stay unexported (reached via `crate::db::...`) — that keeps them plain `pub` in a private module
-// without tripping `redundant_pub_crate`.
+// Re-exports put the whole Rust surface at the crate root. UniFFI records each export at its
+// definition site, so the module layout does not change the generated Kotlin API.
+// db is re-exported by name so DB_CONN and get_db_connection stay reachable only as `crate::db::...`.
+// That keeps them plain `pub` in a private module without tripping `redundant_pub_crate`.
 pub use css::*;
 pub use day::*;
 pub use db::{

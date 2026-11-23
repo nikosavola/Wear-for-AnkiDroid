@@ -1,24 +1,24 @@
 # Detekt configuration.
 #
-# `allRules = true` is set in the root build.gradle.kts (the Kotlin analog of enabling clippy's
-# pedantic/nursery/cargo groups). This file re-disables ONLY the rules that genuinely conflict with
-# deliberate project choices — Jetpack Compose, ktfmt as the sole formatting authority, and the
-# Android ContentProvider / Wearable / FFI style — mirroring the FFI `allow`s kept in
-# core/Cargo.toml. Everything else detekt offers is left on.
+# `allRules = true` is set in the root build.gradle.kts, like enabling clippy's pedantic, nursery
+# and cargo groups. This file turns off only the rules that conflict with deliberate project
+# choices: Jetpack Compose, ktfmt as the sole formatting authority, and the Android ContentProvider,
+# Wearable and FFI style. The FFI `allow`s in core/Cargo.toml mirror them. Everything else detekt
+# offers stays on.
 #
-# detekt 2.0 removed the top-level `build:` block (maxIssues/excludeCorrectable). The Gradle plugin
-# now fails on any finding by default (ignoreFailures=false), which is the maxIssues=0 we relied on.
+# detekt 2.0 has no top-level `build:` block. The Gradle plugin fails on any finding by default
+# (ignoreFailures=false), which is the same as maxIssues=0.
 comments:
   active: true
-  # Public API is documented where it aids understanding, not exhaustively; don't require KDoc on
-  # every public declaration (Composables, data classes, simple helpers).
+  # Public API is documented where it helps, not exhaustively, so KDoc is not required on every
+  # public declaration (composables, data classes, simple helpers).
   UndocumentedPublicClass:
     active: false
   UndocumentedPublicFunction:
     active: false
   UndocumentedPublicProperty:
     active: false
-  # detekt 2.0 renamed CommentOverPrivate{Function,Property} -> DocumentationOverPrivate{...}.
+  # These are detekt 2.0's DocumentationOverPrivate rules, formerly CommentOverPrivate.
   DocumentationOverPrivateFunction:
     active: false
   DocumentationOverPrivateProperty:
@@ -36,8 +36,8 @@ complexity:
   NestedBlockDepth:
     active: true
     allowedDepth: 8
-  # Compose composables legitimately take many parameters (hoisted state + event callbacks), e.g.
-  # ReviewAnswer / DeckSelectionTree.
+  # Composables legitimately take many parameters (hoisted state and event callbacks), for example
+  # ReviewAnswer and DeckSelectionTree.
   LongParameterList:
     active: true
     allowedFunctionParameters: 11
@@ -47,16 +47,16 @@ complexity:
     active: false
   TooManyFunctions:
     active: false
-  # detekt 2.0 (under allRules) adds a second complexity metric on top of CyclomaticComplexMethod and
-  # LongMethod, which we already tune; it re-flags the same deliberately-dense ContentProvider/Compose
-  # methods (fetchDueBatch, addDeckNodeViews, ...). One complexity gate is enough.
+  # Under allRules, detekt 2.0 adds a second complexity metric on top of CyclomaticComplexMethod and
+  # LongMethod, which we already tune. It flags the same deliberately dense ContentProvider and
+  # Compose methods, such as fetchDueBatch and addDeckNodeViews. One complexity gate is enough.
   CognitiveComplexMethod:
     active: false
-  # The duplicated literals are short ContentProvider path segments / column keys; hoisting each into
-  # a constant adds more noise than it removes.
+  # The duplicated literals are short ContentProvider path segments and column keys. Hoisting each
+  # into a constant adds more noise than it removes.
   StringLiteralDuplication:
     active: false
-  # Labels are used only where genuinely needed (breaking out of nested loops).
+  # Labels are used only to break out of nested loops.
   LabeledExpression:
     active: false
 naming:
@@ -65,8 +65,8 @@ naming:
   FunctionNaming:
     active: true
     functionPattern: '[a-zA-Z][a-zA-Z0-9]*'
-  # Descriptive test names (writeAnswersBack_perAnswerOutcomes_areIndependent) exceed 30 chars by
-  # design; that readability is the point of the convention.
+  # Descriptive test names such as writeAnswersBack_perAnswerOutcomes_areIndependent exceed 30
+  # characters by design.
   FunctionNameMaxLength:
     active: false
 style:
@@ -79,39 +79,38 @@ style:
     active: false
   WildcardImport:
     active: false
-  # We use explanatory NOTE:/TODO-style comments deliberately (e.g. hand-off markers).
+  # NOTE: and TODO-style comments are deliberate, for example as hand-off markers.
   ForbiddenComment:
     active: false
-  # detekt 2.0 split UnusedPrivateMember into UnusedPrivateFunction/Property/Parameter. @Preview
-  # composables are entry points for the IDE/screenshot tooling, not dead code.
+  # @Preview composables are entry points for the IDE and screenshot tooling, not dead code.
   UnusedPrivateFunction:
     active: true
     ignoreAnnotated: ['Preview']
-  # The rules below are new-in-2.0 or off-by-default rules that allRules switched on, each conflicting
-  # with a deliberate choice (mirroring the ktlint disables in .editorconfig):
-  # ktfmt owns formatting, including multiline raw-string indentation (the CardBitmapRenderer HTML).
+  # The rules below are new in 2.0 or off by default and allRules switched them on. Each conflicts
+  # with a deliberate choice, like the ktlint disables in .editorconfig.
+  # ktfmt owns formatting, including multiline raw-string indentation in the CardBitmapRenderer HTML.
   MultilineRawStringIndentation:
     active: false
-  # Companion-object-at-top is our convention; ClassOrdering wants companions/props after methods.
+  # We put the companion object at the top, but ClassOrdering wants it after the methods.
   ClassOrdering:
     active: false
-  # Converting the base64/regex escaped strings to raw strings isn't clearer.
+  # Raw strings would not make the escaped base64 and regex strings clearer.
   StringShouldBeRawString:
     active: false
-  # SyncSummary is a small data class with a computed message(); deliberate and fine here.
+  # SyncSummary is a small data class with a computed message(), which is deliberate.
   DataClassContainsFunctions:
     active: false
 exceptions:
   active: true
-  # Android ContentProvider / Wearable Data Layer calls throw broad exceptions that we intentionally
-  # catch-and-log (offline-first: a failure is retried later, not propagated).
+  # ContentProvider and Wearable Data Layer calls throw broad exceptions that we catch and log on
+  # purpose. The app is offline-first, so a failure is retried later, not propagated.
   TooGenericExceptionCaught:
     active: false
   SwallowedException:
     active: false
 potential-bugs:
   active: true
-  # lateinit is idiomatic for Android views/services initialized in onCreate/onBind (off by default;
-  # allRules turned it on).
+  # lateinit is idiomatic for Android views and services set up in onCreate or onBind. It is off by
+  # default and allRules turned it on.
   LateinitUsage:
     active: false

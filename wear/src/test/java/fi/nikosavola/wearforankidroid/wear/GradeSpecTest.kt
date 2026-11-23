@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import uniffi.wearos_core.WearosCard
 
-/** Pure checks of the Anki 3-vs-4-button ease mapping — no Compose or Android needed. */
+/** Pure checks of the Anki 3-vs-4-button ease mapping, with no Compose or Android. */
 class GradeSpecTest {
   private fun card(buttonCount: Int) =
     WearosCard(

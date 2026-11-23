@@ -36,8 +36,8 @@ import uniffi.wearos_core.SessionSummary
 /**
  * The "you finished the queue" screen: a congrats header, an optional session recap (reviews/ease
  * split/time/streak), the outstanding-answers count, optional learn-new-cards controls, and an edge
- * button that syncs + returns to the deck list. Top-level and stateless - all state and actions are
- * passed in - so it renders in tests. The thin [MainActivity.FinishedScreen] wrapper at the bottom
+ * button that syncs and returns to the deck list. Top-level and stateless, with all state and
+ * actions passed in, so it renders in tests. The thin [MainActivity.FinishedScreen] wrapper at the bottom
  * of this file computes the summary and wires the callbacks.
  *
  * [newCardControls] lets the Activity inject its learn-new-cards list items (which need the

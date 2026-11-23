@@ -13,8 +13,11 @@ An offline-first Wear OS smartwatch companion for
 answer and grade it from your wrist. The companion phone app writes each grade back into your real
 AnkiDroid collection, so AnkiDroid keeps owning the schedule.
 
-The project is pre-release: the review loop works end to end, but there is no published app release
-yet.
+[![Get it on Google Play](https://img.shields.io/badge/Google_Play-Get_it_now-34A853?style=for-the-badge&logo=googleplay&logoColor=white)](https://play.google.com/store/apps/details?id=fi.nikosavola.wearforankidroid)
+
+Install it from [Google Play](https://play.google.com/store/apps/details?id=fi.nikosavola.wearforankidroid)
+on your phone, then install the watch app from the same listing. See
+[Requirements](#1-requirements) for what you need first.
 
 Anki and the Anki logo are trademarks of Anki Software, LLC. AnkiDroid is a trademark of the AnkiDroid Open Source Team. Wear for AnkiDroid is an unofficial third-party companion and is not affiliated with or endorsed by Anki Software, LLC or the AnkiDroid Open Source Team. The privacy policy is at <https://nikosavola.github.io/Wear-for-AnkiDroid/privacy.html>.
 
@@ -40,9 +43,9 @@ without it.
 
 ---
 
-## 2. Architecture Overview
+## 2. Architecture overview
 
-This project uses a unified **Kotlin + Rust (via UniFFI)** hybrid architecture:
+This project uses a unified Kotlin + Rust (via UniFFI) hybrid architecture:
 
 ```mermaid
 flowchart LR
@@ -62,38 +65,38 @@ flowchart LR
     Bridge <-->|"DataClient (Bluetooth)"| Core
 ```
 
-- **Core logic in Rust (`core/`):** the review session state machine, the SQLite offline answer
+- Core logic in Rust (`core/`): the review session state machine, the SQLite offline answer
   buffer, JSON serialization, the offline scheduler previews and the HTML
   tag-stripping/sanitizing parser. It is compiled to native libraries (`.so`) with `cargo-ndk` and
-  exported to Kotlin via **UniFFI** and **JNA**.
-- **Platform layers in Kotlin (`phone/` and `wear/`):** UI (Jetpack Compose), background
+  exported to Kotlin via UniFFI and JNA.
+- Platform layers in Kotlin (`phone/` and `wear/`): UI (Jetpack Compose), background
   synchronization (`WearSyncService`), text-to-speech, and system integrations such as the Wear OS
   tile, complication and widget.
-- **Communication layer:** Google Play Services `DataClient` syncs card batches and buffered
+- Communication layer: Google Play Services `DataClient` syncs card batches and buffered
   reviews over the phone/wear Bluetooth link, and keeps unsent answers on the watch if the phone
   is away.
 
 ---
 
-## 3. Key Features
+## 3. Key features
 
-- **Offline-first review buffer:** the watch keeps its own SQLite database. Reviews made while
+- Offline-first review buffer: the watch keeps its own SQLite database. Reviews made while
   disconnected are stored locally and pushed to the phone companion on reconnection.
-- **Responsive Wear OS Compose UI:** a circular-safe layout built with Wear OS Compose.
-- **Dynamic grading grid:** adapts to 3-button or 4-button templates depending on the card's deck
+- Wear OS Compose UI: a layout that fits round screens.
+- Grading grid: adapts to 3-button or 4-button templates depending on the card's deck
   configuration, with a scheduled interval preview on each grade.
-- **Text-to-speech:** an optional voice review mode reads the front on load and the answer on
+- Text-to-speech: an optional voice review mode reads the front on load and the answer on
   reveal.
-- **Native surfaces:** a tile, a watch-face complication and a Wear OS 7 widget show the cards due
+- Native surfaces: a tile, a watch-face complication and a Wear OS 7 widget show the cards due
   today.
-- **Rich card rendering:** cards that need CSS or images are rendered on the phone and cached on
+- Rich card rendering: cards that need CSS or images are rendered on the phone and cached on
   the watch as bitmaps, because most watches have no WebView. Plain text cards render natively.
-- **Mock fallback:** debug builds generate virtual cards when AnkiDroid is not installed, so the
-  full review flow is testable on emulators. Release builds need the Force Mock Mode toggle.
+- Mock fallback: debug builds generate virtual cards when AnkiDroid is not installed, so the
+  full review flow is testable on emulators. Release builds need the "Force mock mode" toggle.
 
 ---
 
-## 4. Directory Layout
+## 4. Directory layout
 
 ```
 ├── core/                # Rust shared core: state machine, local buffer, and serializers
@@ -109,12 +112,12 @@ flowchart LR
 
 ### Prerequisites
 
-1. **Java JDK 21:** set as the Gradle compiler JVM (`JAVA_HOME`). macOS: `brew install openjdk@21`
+1. Java JDK 21: set as the Gradle compiler JVM (`JAVA_HOME`). macOS: `brew install openjdk@21`
    then `JAVA_HOME=/opt/homebrew/opt/openjdk@21`. Linux: `/usr/lib/jvm/java-21-openjdk-amd64`.
    Any JDK 17-26 also works. See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for the full setup.
-2. **Android SDK** platform 37.2 and build tools 37.x.
-3. **Android NDK** 27.0.12077973, the version pinned by both app modules.
-4. **Rust Android targets:**
+2. Android SDK platform 37.2 and build tools 37.x.
+3. Android NDK 27.0.12077973, the version pinned by both app modules.
+4. Rust Android targets:
    ```bash
    rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
    cargo install cargo-ndk
@@ -216,7 +219,7 @@ AnkiDroid's own API library, so apps of any license can use it.
 See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for build, test and emulator setup, and
 [CODE_OF_CONDUCT.md](.github/CODE_OF_CONDUCT.md) for community expectations. Found a security
 issue? See [SECURITY.md](.github/SECURITY.md) instead of opening a public issue. Release steps,
-including the library publish on tags, are in [docs/RELEASING.md](docs/RELEASING.md); the Play
+including the library publish on tags, are in [docs/RELEASING.md](docs/RELEASING.md). The Play
 submission checklist is in [docs/PLAY_STORE.md](docs/PLAY_STORE.md).
 
 ---

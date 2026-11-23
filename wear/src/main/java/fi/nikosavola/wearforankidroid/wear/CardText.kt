@@ -21,7 +21,7 @@ import androidx.wear.compose.material3.Text
 /**
  * Renders sanitized card HTML (bold, colors, sizes, line breaks, etc.) as Compose text. Wear OS has
  * no WebView, and a Compose [Text] keeps the card in the same render pipeline as the rest of the
- * screen instead of an interop View. Text color follows the theme's onSurface; [fontScale] and
+ * screen, with no interop View. Text color follows the theme's onSurface; [fontScale] and
  * [cardFont] come from the user's settings. Top-level (state passed in) so it's reusable and
  * testable outside the Activity.
  */

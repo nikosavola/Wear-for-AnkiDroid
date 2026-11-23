@@ -22,15 +22,15 @@ import uniffi.wearos_core.deserializeAnswers
 import uniffi.wearos_core.serializeAnswers
 
 /**
- * End-to-end coverage of the answer-sync path that writes reviews back into AnkiDroid - the one place
- * we touch the user's real collection, so a regression here is exactly the "syncing problem we might
- * accidentally cause". A real two-device Data Layer round-trip can't run in JUnit, so this exercises
- * everything either side of the Bluetooth hop: the watch's Rust serialization
- * ([serializeAnswers]) -> the phone's Rust deserialization ([deserializeAnswers]) -> the real
- * [AnkiDroidBridge.writeAnswersBack] gating, with the ContentProvider faked via MockK.
+ * End-to-end coverage of the answer-sync path that writes reviews back into AnkiDroid. It is the one
+ * place we touch the user's real collection, so a regression here could corrupt a user's reviews.
+ * A real two-device Data Layer round-trip cannot run in JUnit, so this exercises everything either
+ * side of the Bluetooth hop: the watch's Rust serialization ([serializeAnswers]), the phone's Rust
+ * deserialization ([deserializeAnswers]) and the real [AnkiDroidBridge.writeAnswersBack] gating,
+ * with the ContentProvider faked via MockK.
  *
  * The invariants pinned here are the safety-critical ones: the wire format is loss-free, read-only
- * mode never writes, and only the card the scheduler is actually presenting is ever answered.
+ * mode never writes, and only the card the scheduler is presenting is ever answered.
  */
 @RunWith(RobolectricTestRunner::class)
 class AnswerSyncE2ETest {
@@ -67,7 +67,7 @@ class AnswerSyncE2ETest {
 
   /**
    * Route only the schedule URI to [cursors] in order; deck-selection queries return nothing, so
-   * write-back takes its single-deck head-gated fallback - the contract these tests pin.
+   * write-back takes its single-deck head-gated fallback, which is the contract these tests pin.
    */
   private fun ContentResolver.scheduleQueriesReturn(vararg cursors: Cursor) {
     val queue = ArrayDeque(cursors.toList())
@@ -81,7 +81,7 @@ class AnswerSyncE2ETest {
       }
   }
 
-  /** Serialize on the watch side, deserialize on the phone side - the actual Bluetooth payload. */
+  /** Serialize on the watch side, deserialize on the phone side, as the Bluetooth payload does. */
   private fun overTheWire(answers: List<WearosAnswer>): List<WearosAnswer> =
     deserializeAnswers(serializeAnswers(answers))
 
@@ -96,8 +96,8 @@ class AnswerSyncE2ETest {
 
     val received = overTheWire(buffered)
 
-    // A lossy wire (dropped/reordered/mangled ids or eases) is how a grade lands on the wrong card
-    // or with the wrong ease in the real collection - assert exact fidelity.
+    // A lossy wire (dropped, reordered or mangled ids or eases) is how a grade lands on the wrong
+    // card or with the wrong ease in the real collection, so assert exact fidelity.
     assertEquals(buffered, received)
   }
 
@@ -142,10 +142,9 @@ class AnswerSyncE2ETest {
 
   @Test
   fun fullSync_onlyThePresentedCardIsAnswered_theRestStayBuffered() {
-    // Three grades are buffered but the scheduler is presenting note 222 first, then has nothing more
-    // this pass. Only 222 may be written; 111 and 333 must stay buffered (not settled) rather than be
-    // force-applied to whatever card is up - that force-apply is exactly a mis-grade of the real
-    // collection.
+    // Three grades are buffered but the scheduler presents note 222 first, then has nothing more
+    // this pass. Only 222 may be written. 111 and 333 must stay buffered, not settled, because
+    // force-applying them to whatever card is up would mis-grade the real collection.
     val update = slot<ContentValues>()
     val resolver =
       availableResolver {
@@ -173,11 +172,11 @@ class AnswerSyncE2ETest {
 
   @Test
   fun resend_afterSchedulerMovedOn_doesNotDoubleApply() {
-    // The failure we most want to prevent: a clear_answers is missed, the watch re-sends the same
-    // grade, and it gets applied twice to the real collection. First sync answers card 111; by the
-    // re-send the scheduler has moved to 222 (nothing buffered for it), so the re-sent 111 grade
-    // matches no presented card and is NOT applied again. The current-card gating - not any id
-    // bookkeeping - is what makes the handshake safe to retry.
+    // The failure to prevent: a clear_answers is missed, the watch re-sends the same grade, and it
+    // is applied twice to the real collection. The first sync answers card 111. By the re-send the
+    // scheduler has moved to 222 (nothing buffered for it), so the re-sent 111 grade matches no
+    // presented card and is not applied again. The current-card gating, not any id bookkeeping,
+    // makes the handshake safe to retry.
     val a1 = answer("a1", noteId = 111L, ord = 0, ease = 3)
 
     val firstResolver =

@@ -33,8 +33,8 @@ class AnkiDroidProvider(private val resolver: ContentResolver) {
     }
 
   /**
-   * Every deck AnkiDroid lists, or null when the listing failed (no cursor, or the provider threw;
-   * e.g. AnkiDroid not set up yet). Never substitutes a stand-in deck.
+   * Every deck AnkiDroid lists, or null when the listing failed, for example because AnkiDroid is
+   * not set up yet. Never substitutes a stand-in deck.
    */
   fun listDecks(): List<Deck>? =
     try {
@@ -115,7 +115,7 @@ class AnkiDroidProvider(private val resolver: ContentResolver) {
         while (c.moveToNext()) {
           val id = c.getLong(idIdx)
           val raw = c.getString(countsIdx) ?: continue
-          // Tolerant of the exact bracket/format the AnkiDroid version uses.
+          // Tolerant of the bracket format each AnkiDroid version uses.
           val nums = Regex("\\d+").findAll(raw).map { it.value.toIntOrNull() ?: 0 }.toList()
           if (nums.isNotEmpty()) out[id] = nums.sum()
         }
@@ -256,7 +256,7 @@ class AnkiDroidProvider(private val resolver: ContentResolver) {
     val found = mutableListOf<CardPosition>()
     var below = after
     var window = NEW_POSITION_WINDOW
-    // Growth is capped so one window can't swallow a large part of the deck at once.
+    // Cap the growth so one window can't swallow much of the deck.
     val maxWindow = 4L * wanted + NEW_POSITION_WINDOW
     while (found.size < wanted && below < MAX_NEW_POSITION) {
       val upTo = below + window
@@ -266,8 +266,8 @@ class AnkiDroidProvider(private val resolver: ContentResolver) {
         )
       found += rows
       below = upTo
-      // Empty stretches (cards already studied) double the window; once new cards turn up, ask for
-      // about what is still missing.
+      // Empty stretches of already studied cards double the window. Once new cards turn up, ask
+      // for about what is still missing.
       window =
         if (rows.isEmpty()) {
           minOf(window * 2, maxWindow)
@@ -342,7 +342,7 @@ class AnkiDroidProvider(private val resolver: ContentResolver) {
     private const val NEW_POSITION_WINDOW = 64L
     private const val MAX_NEW_POSITION = 100_000_000L
 
-    // Explicit, because the provider's default Card projection carries no scheduler columns.
+    // Explicit, as the provider's default Card projection has no scheduler columns.
     private val SCHEDULING_COLUMNS =
       arrayOf(
         CardColumns.NOTE_ID,
@@ -373,8 +373,8 @@ class AnkiDroidProvider(private val resolver: ContentResolver) {
         .toTypedArray()
 
     /**
-     * One card row. note_id/ord come from the cursor only when it actually carries them; otherwise
-     * the caller's [fallbackNoteId]/[fallbackOrd] are used.
+     * One card row. The note id and ord come from the cursor when it carries them, and otherwise
+     * from [fallbackNoteId] and [fallbackOrd].
      */
     fun readCard(cursor: Cursor, fallbackNoteId: Long, fallbackOrd: Int): ProviderCard {
       fun present(name: String): Int? =

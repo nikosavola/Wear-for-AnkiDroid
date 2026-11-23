@@ -284,7 +284,7 @@ fn test_fsrs6_weights_enable_fsrs_and_schedule_review_cards() {
 fn test_fsrs_review_intervals_apply_ankis_floors() {
     // rslib's passing_fsrs_review_intervals floors each button so a longer-than-current FSRS
     // interval cannot round back below the card's own interval; on a tiny-stability card that
-    // lifts every passing button to strict days rather than the flat 1d we used to show.
+    // lifts every passing button to strict days, not a flat 1d.
     let config = parse_deck_schedule_config(fsrs_floors_deck_options()).unwrap();
     let secs = preview_interval_secs(&config, &tiny_stability_review_state(), 0);
 

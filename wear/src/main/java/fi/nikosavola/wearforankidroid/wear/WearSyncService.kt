@@ -31,10 +31,9 @@ class WearSyncService : WearableListenerService() {
     private const val PATH_UNPLACED_ANSWERS = "/unplaced_answers"
     private const val PATH_DECKS = "/decks"
     private const val PATH_CARD_IMAGE = "/card_image/"
-    // Legacy "id:name" text key. A phone built from this commit onward only sends
-    // KEY_DECKS_PROTO_BYTES (dual-writing both roughly doubles the DataMap size, and this codebase
-    // has already hit DATA_ITEM_TOO_LARGE once); this key is read only in case an older-built phone
-    // is still paired.
+    // Legacy "id:name" text key. Current phones send only KEY_DECKS_PROTO_BYTES, since both together
+    // would roughly double the DataMap and risk DATA_ITEM_TOO_LARGE. This key is read only for an
+    // older phone that is still paired.
     private const val KEY_DECKS_BYTES = "decks_bytes"
     private const val KEY_DECKS_PROTO_BYTES = "decks_proto_bytes"
 
@@ -102,7 +101,7 @@ class WearSyncService : WearableListenerService() {
         }
       } else if (event.type == DataEvent.TYPE_DELETED) {
         // The phone withdraws a side's image once it stops needing rich rendering; drop the cached
-        // PNG so the card falls back to the native text path instead of a stale bitmap.
+        // PNG, so the card falls back to the native text path, not a stale bitmap.
         val path = event.dataItem.uri.path
         val target = cardImageTarget(path)
         if (target != null) {
@@ -136,9 +135,9 @@ class WearSyncService : WearableListenerService() {
       if (ids.isNotEmpty()) {
         runBlocking {
           try {
-            // Count one failed placement against exactly these ids; the phone only reports answers it
-            // examined and couldn't place, so a watch pushing while the phone is away no longer
-            // counts against the orphan cap.
+            // Count one failed placement against exactly these ids. The phone reports only answers it
+            // examined and could not place, so a watch pushing while the phone is away does not
+            // count against the orphan cap.
             val discarded = recordUnplacedAnswers(ids)
             if (discarded > 0u) {
               Log.w(TAG, "Discarded $discarded stuck review(s) that never settled.")
@@ -204,9 +203,9 @@ class WearSyncService : WearableListenerService() {
       poolStoreBatch(batch)
       Log.i(TAG, "Stored deck ${batch.deckId} ('${batch.deckName}') into the pool.")
 
-      // Drop cached bitmaps for cards no longer in the pool (fresh ones for current cards are kept).
-      // The phone no longer re-sends unchanged images, so pull back any still-pooled card's image
-      // we may have pruned earlier or lost. Runs after storing so the new cards count as valid.
+      // Drop cached bitmaps for cards that left the pool. The phone does not re-send unchanged
+      // images, so pull back the image of any still-pooled card that was pruned or lost. Runs after
+      // storing so the new cards count as valid.
       val ids = poolCardIds().toSet()
       CardImageCache.pruneImages(this, ids)
       CardImageCache.restoreMissingImages(this, ids)
@@ -242,7 +241,7 @@ class WearSyncService : WearableListenerService() {
     }
   }
 
-  /** Fallback for a not-yet-updated phone that only sends the legacy "id:name" text format. */
+  /** Fallback for a phone that only sends the legacy "id:name" text format. */
   private fun saveDecksCacheLegacyText(bytes: ByteArray) {
     try {
       writeDecksCacheLegacyText(filesDir, bytes)
@@ -263,7 +262,7 @@ class WearSyncService : WearableListenerService() {
     }
   }
 
-  /** Drop pooled decks (and their card images) no longer in [validIds]. */
+  /** Drop pooled decks, and their card images, that are not in [validIds]. */
   private fun pruneOrphanDecks(validIds: Set<Long>) {
     poolForgetDecks(validIds.toList())
     val ids = poolCardIds().toSet()

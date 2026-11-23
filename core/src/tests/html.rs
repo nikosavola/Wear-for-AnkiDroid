@@ -127,7 +127,7 @@ fn test_clean_html_font_and_color_tags_drop_to_text() {
 
 #[test]
 fn test_full_back_answer_then_clean_pipeline() {
-    // The real watch pipeline for a card back: answer_html (split at the marker) -> clean_html.
+    // The real watch pipeline for a card back: answer_html (split at the marker), then clean_html.
     let back = "質問<hr id=answer><div><ruby>答<rt>こた</rt></ruby>え</div>\
                 [sound:answer.mp3]"
         .to_string();
@@ -177,8 +177,8 @@ fn test_answer_html() {
 
 #[test]
 fn test_strips_script_and_style() {
-    // A note type embeds a <script> for click behaviour and a <style> block; neither's source
-    // may leak as card text (this was showing "function ClickCard() {...}" on the watch).
+    // A note type embeds a <script> for click behaviour and a <style> block. Neither source may
+    // leak as card text, such as "function ClickCard() {...}".
     let html = "想像<script>function ClickCard() { const x = document.getElementById(\"click\"); \
                 }</script><style>.card { color: red; }</style><b>answer</b>"
         .to_string();
@@ -244,8 +244,8 @@ fn test_html_for_display_malformed() {
 
 #[test]
 fn test_answer_html_no_false_marker() {
-    // A literal "id=answer" appearing inside text (not a tag) still splits at the next '>',
-    // documenting the current behaviour so a future change is a conscious one.
+    // A literal "id=answer" inside text, not a tag, still splits at the next '>'. This pins the
+    // behaviour so a change is deliberate.
     assert_eq!(answer_html("front<hr id=answer>".to_string()), "");
     // Multiple markers: split at the first.
     assert_eq!(answer_html("Q<hr id=answer>A1<hr id=answer>A2".to_string()), "A1<hr id=answer>A2");

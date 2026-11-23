@@ -29,9 +29,9 @@ internal fun isCompleteQueue(fetched: Int, requested: Int, dueToday: List<Int>?)
  * The deck's real daily new-card limit. The provider only exposes the preset's `new.perDay`, not a
  * deck-level override, but AnkiDroid's count of new cards queued today already reflects it: when
  * more new cards are available than were queued, the limit is what was queued plus what was
- * introduced earlier today. Otherwise the limit isn't binding and can't be read off; keep the
- * preset unless today shows more. A day whose reviews filled the review limit can't be read either:
- * by default Anki then holds back new cards too (`newCardsIgnoreReviewLimit` off).
+ * introduced earlier today. Otherwise the limit is not binding and cannot be read off, so keep the
+ * preset unless today shows more. A day whose reviews filled the review limit cannot be read
+ * either, because Anki then holds back new cards too by default (`newCardsIgnoreReviewLimit` off).
  */
 internal fun effectiveNewPerDay(
   presetNewPerDay: Int,

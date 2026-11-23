@@ -77,8 +77,8 @@ still builds unsigned APKs as an R8 check.
 `.github/workflows/release.yml` runs on a `v*` tag. It builds both bundles and both release APKs,
 checks that the tag matches both `versionName`s and that the version codes follow the
 `release * 10 + form factor` scheme, verifies all four artifacts carry the same certificate, and
-attaches them plus the R8 `mapping.txt` files to a GitHub Release. It does not upload to Play; that
-stays a manual step.
+attaches them plus the R8 `mapping.txt` files to a GitHub Release. It does not upload to Play, so
+that stays a manual step.
 
 The workflow reads the upload key from repository secrets:
 
@@ -89,11 +89,10 @@ The workflow reads the upload key from repository secrets:
 
 Set or rotate them with `gh secret set NAME < file`, which keeps the values out of shell history.
 
-
 ## Version numbers
 
 - Application id: `fi.nikosavola.wearforankidroid`, shared by both apps.
 - `versionCode` is `release * 10 + form factor`, where the phone is 0 and the watch is 1. Bump the
   release number in both build files at the same time.
 - `versionName` is an independent literal in each app module. Bump both by hand.
-- A release workflow should fail the tag push if either `versionName` does not match the tag.
+- The release workflow fails if either `versionName` does not match the tag.

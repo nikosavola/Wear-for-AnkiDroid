@@ -47,8 +47,8 @@ object CardImageCache {
   }
 
   /**
-   * Drop a cached side image the phone has withdrawn (it no longer needs rich rendering). Without
-   * this the watch would keep showing the stale PNG forever, since the phone only ever re-sends
+   * Drop a cached side image the phone has withdrawn because the side no longer needs rich
+   * rendering. Otherwise the watch would show the stale PNG forever, since the phone only re-sends
    * changed images.
    */
   fun deleteImage(context: Context, cardId: Long, side: String) {
@@ -63,9 +63,8 @@ object CardImageCache {
   }
 
   /**
-   * Delete cached card-side images whose card id is no longer present in any cached deck. Additive
-   * cleanup that keeps the img_<id>_<side>.png filename contract with the phone intact (no key
-   * change). Fresh images for still-present cards are untouched. Unchanged images are not re-sent
+   * Delete cached card-side images whose card id is in no cached deck. The img_<id>_<side>.png
+   * filename contract with the phone is unchanged, and images for cards still present are kept. Unchanged images are not re-sent
    * by the phone, so a card that leaves the pool and later returns is recovered by
    * [restoreMissingImages] from the Data Item the phone still holds.
    */
@@ -84,8 +83,8 @@ object CardImageCache {
   }
 
   /**
-   * Re-download any missing side image for [cardIds] from the Data Layer, since the phone no longer
-   * re-sends unchanged bitmaps. One prefix query covers every card. Never throws.
+   * Re-download any missing side image for [cardIds] from the Data Layer, because the phone does not
+   * re-send unchanged bitmaps. One prefix query covers every card. Never throws.
    */
   suspend fun restoreMissingImages(context: Context, cardIds: Set<Long>) {
     var restored = 0

@@ -59,7 +59,7 @@ internal fun MainActivity.DeckScreen(session: ReviewSession) {
         )
       }
       item {
-        // Leaf name only, capped: a long path at a large font size pushed the stats off screen.
+        // Leaf name only and capped, so a long path cannot push the stats off screen.
         Text(
           text = deckLeafName(session.getDeckName()),
           style = MaterialTheme.typography.titleMedium,

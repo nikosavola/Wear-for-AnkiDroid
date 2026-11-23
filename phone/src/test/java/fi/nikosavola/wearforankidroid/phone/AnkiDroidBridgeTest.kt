@@ -113,17 +113,17 @@ class AnkiDroidBridgeTest {
       }
     val context = mockk<Context>(relaxed = true) { every { contentResolver } returns resolver }
 
-    // Unavailable provider must NOT synthesize phantom decks: mock decks would overwrite the
+    // An unavailable provider must not synthesize phantom decks: mock decks would overwrite the
     // user's real cached decks and offer non-existent decks to sync.
     val decks = AnkiDroidBridge(context).fetchAllDecks()
     assertTrue("expected no decks when provider unavailable", decks.isEmpty())
   }
 
-  // --- write-back (watch grades -> AnkiDroid) contract ---------------------------------------
-  // These pin AnkiDroidBridge.writeAnswersBack's behavior toward the ContentProvider. They do NOT
-  // (and cannot) prove AnkiDroid actually persists the review, which only a real collection shows,
-  // they guard our side of the contract: the right ContentValues, read-only skipping, and which
-  // answers are reported "settled" (safe to clear from the watch buffer) vs kept for retry.
+  // --- write-back contract (watch grades to AnkiDroid) ---------------------------------------
+  // These pin AnkiDroidBridge.writeAnswersBack's behavior toward the ContentProvider. They cannot
+  // prove AnkiDroid persists the review, which only a real collection shows. They guard our side
+  // of the contract: the right ContentValues, read-only skipping, and which answers are reported
+  // "settled" (safe to clear from the watch buffer) vs kept for retry.
 
   private fun answer(id: String, ease: Int, noteId: Long = 111L, ord: Int = 0) =
     WearosAnswer(id = id, noteId = noteId, ord = ord, ease = ease, timeTakenMs = 4200L, deckId = 0L)
@@ -159,7 +159,7 @@ class AnkiDroidBridgeTest {
 
   /**
    * Route only the schedule URI to [cursor]; deck-selection queries return nothing, so write-back
-   * takes its single-deck head-gated fallback - the contract these tests pin.
+   * takes its single-deck head-gated fallback, which is the contract these tests pin.
    */
   private fun ContentResolver.onlyScheduleQueriesReturn(cursor: Cursor) {
     every { query(any(), any(), any(), any(), any()) } answers
@@ -232,7 +232,7 @@ class AnkiDroidBridgeTest {
   @Test
   fun writeAnswersBack_settlesNoMatchAsTerminal_notRetried() {
     // The scheduler presents the card, but the update writes 0 rows (already answered / removed):
-    // terminal, so it's reported settled and cleared from the buffer rather than piling up.
+    // terminal, so it is reported settled and cleared from the buffer, not left to pile up.
     val resolver = availableResolver {
       onlyScheduleQueriesReturn(scheduleCursor(111L, 0))
       every { update(any(), any(), any(), any()) } returns 0
@@ -272,7 +272,7 @@ class AnkiDroidBridgeTest {
   @Test
   fun writeAnswersBack_reportsUnplacedSeparatelyFromSettled() {
     // The scheduler presents 111 (buffered) and applies it, then has nothing more this pass; the
-    // buffered 222 has no presented card, so it comes back unplaced rather than silently settled.
+    // buffered 222 has no presented card, so it comes back unplaced, not silently settled.
     val resolver =
       writeBackResolver(scheduleCursors = listOf(scheduleCursor(111L, 0), noCardCursor()))
 
@@ -312,7 +312,7 @@ class AnkiDroidBridgeTest {
   @Test
   fun writeAnswersBack_sameCardRelearn_appliesBothWhenRepresented() {
     // A card graded Again-then-Good in one session: two buffered answers for note 111. The scheduler
-    // presents 111, then re-presents it (relearn step), so both land - no grade is dropped.
+    // presents 111, then re-presents it (relearn step), so both land and no grade is dropped.
     val eases = mutableListOf<ContentValues>()
     val resolver =
       writeBackResolver(
@@ -331,8 +331,9 @@ class AnkiDroidBridgeTest {
   @Test
   fun writeAnswersBack_primesSchedulerBeforeAnswering() {
     // The rslib/v3 backend silently no-ops a bare ReviewInfo update; writeAnswersBack must first
-    // query the schedule to reset the scheduler so the answer persists (verified on the emulator:
-    // bare update -> reps 0/no revlog; query-then-update -> reps++/revlog row). Pin that ordering.
+    // query the schedule to reset the scheduler so the answer persists (verified on the emulator: a
+    // bare update leaves reps at 0 with no revlog, query-then-update bumps reps and adds a revlog
+    // row). Pin that ordering.
     val resolver =
       availableResolver {
         onlyScheduleQueriesReturn(scheduleCursor(111L, 0))
@@ -345,7 +346,7 @@ class AnkiDroidBridgeTest {
     }
   }
 
-  // --- fetchDueBatch (AnkiDroid schedule/card cursors -> WearosCard) --------------------------
+  // --- fetchDueBatch (AnkiDroid schedule and card cursors to WearosCard) ----------------------
   // The primary data path the watch studies from. These drive it with fake cursors for the three
   // query shapes it issues (decks list, schedule rows, per-card front/back).
 
@@ -434,7 +435,8 @@ class AnkiDroidBridgeTest {
 
   @Test
   fun fetchDueBatch_defaultsWhenScheduleColumnsMissing() {
-    // Older/leaner providers may omit button_count and next_review_times; fall back rather than crash.
+    // Older or leaner providers may omit button_count and next_review_times, so fall back to
+    // defaults.
     val schedule =
       mockk<Cursor>(relaxed = true) {
         every { getColumnIndex("note_id") } returns 0
@@ -467,11 +469,11 @@ class AnkiDroidBridgeTest {
     // `left / 1000` (reps completable today) must not affect the step.
     assertEquals(1, AnkiDroidBridge.learningStepFor(left = 2001, stepCount = 2, queue = 1))
     // A new card has left 0 because it has never been answered: it is on the first step, not out of
-    // steps. (Reading it as "no reps left" made Good graduate instead of advancing a step.)
+    // steps, so Good advances a step instead of graduating.
     assertEquals(0, AnkiDroidBridge.learningStepFor(left = 0, stepCount = 2, queue = 0))
     // Defensive: no step list means no position to report.
     assertEquals(-1, AnkiDroidBridge.learningStepFor(left = 1, stepCount = 0, queue = 1))
-    // A stale/oversized counter clamps into the ladder rather than going negative.
+    // A stale or oversized counter clamps into the ladder, never below zero.
     assertEquals(0, AnkiDroidBridge.learningStepFor(left = 99, stepCount = 3, queue = 1))
   }
 

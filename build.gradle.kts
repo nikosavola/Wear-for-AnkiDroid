@@ -1,11 +1,11 @@
 import org.gradle.internal.os.OperatingSystem
 
 // AGP 9 built-in Kotlin would otherwise pull its bundled Kotlin (2.3.10 for AGP 9.2). Force our
-// Kotlin (2.4.10) onto the buildscript classpath so built-in Kotlin compiles with it and the
-// compose-compiler plugin (which must match the Kotlin version exactly) stays aligned.
+// Kotlin (2.4.10) onto the buildscript classpath so built-in Kotlin compiles with it and stays
+// aligned with the compose-compiler plugin, which must match the Kotlin version exactly.
 buildscript {
-    // Literal (not libs.versions.kotlin): the version-catalog accessor isn't available this early in
-    // buildscript{} evaluation. Keep in sync with `kotlin` in gradle/libs.versions.toml.
+    // A literal, because the version-catalog accessor isn't available this early in buildscript{}
+    // evaluation. Keep in sync with `kotlin` in gradle/libs.versions.toml.
     dependencies {
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.10")
     }
@@ -14,8 +14,8 @@ buildscript {
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.library) apply false
-    // kotlin.android removed: AGP 9 provides built-in Kotlin (applying it errors on a duplicate
-    // `kotlin` extension). Version is pinned via the buildscript classpath above.
+    // No kotlin.android plugin: AGP 9 provides built-in Kotlin, and applying it errors on a
+    // duplicate `kotlin` extension. The version is pinned through the buildscript classpath above.
     alias(libs.plugins.compose.compiler) apply false
     alias(libs.plugins.ktfmt) apply false
     alias(libs.plugins.ktlint) apply false
@@ -26,13 +26,13 @@ plugins {
 subprojects {
     apply(plugin = "com.ncorti.ktfmt.gradle")
     apply(plugin = "org.jlleitschuh.gradle.ktlint")
-    // detekt 2.0 (dev.detekt) is the first line compatible with Gradle 9; it's a pre-release.
+    // detekt 2.0 (dev.detekt) is the first line compatible with Gradle 9, and it is a pre-release.
     apply(plugin = "dev.detekt")
 
     configure<dev.detekt.gradle.extensions.DetektExtension> {
         buildUponDefaultConfig = true
-        // Enable detekt's off-by-default rules too (the Kotlin analog of clippy pedantic/nursery);
-        // config/detekt/detekt.yml re-disables only the ones that conflict with our conventions.
+        // Enable detekt's off-by-default rules too, like clippy pedantic and nursery.
+        // config/detekt/detekt.yml turns off only the ones that conflict with our conventions.
         allRules = true
         parallel = true
         config.setFrom(rootProject.file("config/detekt/detekt.yml"))
@@ -78,7 +78,7 @@ tasks.register("clean", Delete::class) {
     delete(file("bindings"))
 }
 
-// Helper to determine compiled library file name on the host system
+// Shared library extension on the host system
 val libExtension = when {
     OperatingSystem.current().isMacOsX -> "dylib"
     OperatingSystem.current().isWindows -> "dll"

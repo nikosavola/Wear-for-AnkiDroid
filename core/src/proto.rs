@@ -1,6 +1,6 @@
-//! Protobuf wire format for the due batch. The schema is defined as `prost`-annotated Rust structs
-//! and the codec is derived — no `protoc` and no `build.rs`, so it builds anywhere the crate does.
-//! `sync.rs` wraps [`encode_due_batch`]/[`decode_due_batch`] in zstd for the actual transfer.
+//! Protobuf wire format for the due batch. The schema is `prost`-annotated Rust structs with a
+//! derived codec, so there is no `protoc` or `build.rs` and it builds anywhere the crate does.
+//! `sync.rs` wraps [`encode_due_batch`] and [`decode_due_batch`] in zstd for the transfer.
 
 use crate::day::DEFAULT_ROLLOVER_HOUR;
 use crate::models::{CoreError, DeckInfo, WearosAnswer, WearosCard, WearosDueBatch};
@@ -27,7 +27,7 @@ struct CardPb {
     // did not send state", which callers must distinguish from a genuinely new card's zeros.
     #[prost(message, optional, tag = "8")]
     state: Option<CardStatePb>,
-    // Additive: `optional` so an older encoder that omits them decodes to `None` rather than 0.
+    // Additive: `optional`, so an older encoder that omits them decodes to `None`, not 0.
     #[prost(int64, optional, tag = "9")]
     due_day: Option<i64>,
     #[prost(int64, optional, tag = "10")]
@@ -331,8 +331,9 @@ struct AnswerPb {
     ease: i32,
     #[prost(int64, tag = "5")]
     time_taken_ms: i64,
-    // Additive field: an old encoder omits it (decodes to 0), an old decoder ignores it, so watch and
-    // phone stay wire-compatible across versions. 0 => unknown deck (phone falls back to selected).
+    // Additive field: an old encoder omits it (decodes to 0) and an old decoder ignores it, so watch
+    // and phone stay wire-compatible across versions. 0 means unknown deck, and the phone uses the
+    // selected one.
     #[prost(int64, tag = "6")]
     deck_id: i64,
 }

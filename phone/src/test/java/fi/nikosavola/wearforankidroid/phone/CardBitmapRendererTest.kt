@@ -93,8 +93,8 @@ class CardBitmapRendererTest {
 
   @Test
   fun furiganaAlone_usesTheTextPath_sinceCleanHtmlHandlesRuby() {
-    // <ruby> without any inline style renders fine natively (html_for_display -> base(reading)),
-    // so it must NOT be forced through the expensive bitmap path.
+    // <ruby> without any inline style renders fine natively (html_for_display gives base(reading)),
+    // so it must not be forced through the expensive bitmap path.
     assertFalse(renderer.needsRichRendering("<ruby>答<rt>こた</rt></ruby>える"))
   }
 

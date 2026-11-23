@@ -1,16 +1,15 @@
 # justfile for Wear-for-AnkiDroid. Run `just` or `just --list` to see all recipes.
 #
-# Every gradle recipe caps parallelism via max_workers (default 2, override with JUST_MAX_WORKERS):
-# a workstation preference, not a project requirement, so it lives here rather than in
-# gradle.properties, which is committed and shared across machines.
+# Every gradle recipe caps parallelism with max_workers (default 2, override with JUST_MAX_WORKERS).
+# That is a workstation preference, so it lives here and not in the shared gradle.properties.
 
 max_workers := env('JUST_MAX_WORKERS', '2')
 sdk := env('ANDROID_HOME', env('ANDROID_SDK_ROOT', if os() == 'macos' { env('HOME') + '/Library/Android/sdk' } else { env('HOME') + '/Android/Sdk' }))
 gradle := 'ANDROID_HOME="' + sdk + '" ./gradlew --max-workers=' + max_workers
 adb := sdk + '/platform-tools/adb'
-# The phone and wear apps share one applicationId on purpose: the Wearable Data Layer only reaches
-# an app with the same package name on the other device. They never share a device, so it never
-# collides; the two activities differ.
+# The phone and wear apps share one applicationId on purpose, because the Wearable Data Layer only
+# reaches an app with the same package name on the other device. They never share a device, so the
+# ids never collide.
 package := 'fi.nikosavola.wearforankidroid'
 wear_activity := package + '/' + package + '.wear.MainActivity'
 phone_activity := package + '/' + package + '.phone.MainActivity'
@@ -54,7 +53,7 @@ bindings:
 assemble:
     {{ gradle }} :phone:assembleDebug :wear:assembleDebug
 
-# Build both release APKs and app bundles. Unsigned: there is no signing config in this repo
+# Build both release APKs and app bundles. They are signed only when keystore.properties exists
 [group('build')]
 assemble-release:
     {{ gradle }} :phone:assembleRelease :phone:bundleRelease :wear:assembleRelease :wear:bundleRelease
@@ -135,8 +134,8 @@ connect:
 pair ip_port code:
     {{ adb }} pair {{ ip_port }} {{ code }}
 
-# Rationale for the serials: both apps share one applicationId, so installing on the wrong device
-# silently replaces the app that is already there.
+# The serials are required because both apps share one applicationId, so installing on the wrong
+# device silently replaces the app already there.
 
 # Build and install the debug APK on the watch
 [group('device')]
@@ -168,7 +167,7 @@ logcat-wear serial='emulator-5554':
 logcat-phone serial='emulator-5556':
     {{ adb }} -s "{{ serial }}" logcat -s AndroidRuntime System.err {{ package }}.phone
 
-# Remove both apps from a device. One uninstall covers both, they share an applicationId
+# Remove both apps from a device. One uninstall covers both because they share an applicationId
 [group('device')]
 uninstall serial='emulator-5554':
     {{ adb }} -s "{{ serial }}" uninstall {{ package }}
@@ -181,7 +180,7 @@ seed-decks serial='emulator-5554': install-wear
         -e class {{ package }}.wear.DemoDeckSeeder \
         {{ package }}.test/androidx.test.runner.AndroidJUnitRunner
 
-# Boot a Wear OS emulator; plain `-avd` alone segfaults on GPU/display init here, hence the flags
+# Boot a Wear OS emulator. Plain `-avd` segfaults on GPU and display init here, so the flags stay
 [group('emulator')]
 emulator avd='wearos7_large_round':
     {{ sdk }}/emulator/emulator -avd {{ avd }} -no-window -no-audio -no-boot-anim \

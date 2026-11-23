@@ -58,12 +58,12 @@ Everything the apps store is on your devices, and you can remove it yourself:
 
 ## Permissions and why they are asked for
 
-- **AnkiDroid database access** (`com.ichi2.anki.permission.READ_WRITE_DATABASE`). Reads decks and
+- AnkiDroid database access (`com.ichi2.anki.permission.READ_WRITE_DATABASE`). Reads decks and
   cards from AnkiDroid and writes grades back. Required. AnkiDroid shows the grant prompt, and you
   can revoke the permission in AnkiDroid's settings.
-- **Notifications**. On the phone, shows sync progress. On the watch, shows the ongoing review.
+- Notifications. On the phone, shows sync progress. On the watch, shows the ongoing review.
   Optional. Refusing it hides those notifications only.
-- **Foreground service (data sync)**. Lets the phone finish a sync while you use other apps.
+- Foreground service (data sync). Lets the phone finish a sync while you use other apps.
   Required for background sync.
 
 ## Children

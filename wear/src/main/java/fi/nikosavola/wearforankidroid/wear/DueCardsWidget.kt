@@ -92,8 +92,8 @@ class DueCardsWidget : GlanceWearWidget() {
       } catch (
         @Suppress("TooGenericExceptionCaught") e: Throwable,
       ) {
-        // Looking up active widgets needs the optional wear-sdk library; without it (older
-        // watches, Robolectric) this is a NoClassDefFoundError rather than an Exception.
+        // Looking up active widgets needs the optional wear-sdk library. Without it (older watches,
+        // Robolectric) the failure is a NoClassDefFoundError, not an Exception.
         Log.w(TAG, "Widget update request failed: ${e.message}")
       }
     }
@@ -192,7 +192,7 @@ private fun SmallDueContent(snapshot: DueWidgetSnapshot, later: String?) {
 @Composable
 private fun ReviewPill() {
   val colors = RemoteMaterialTheme.colorScheme
-  // Drawn rather than clip()+background(): the 1.6 widget renderer ignores rounded clips.
+  // Drawn directly, because the 1.6 widget renderer ignores rounded clips.
   val pill = RemotePaint().apply { color = colors.primary }
   RemoteBox(
     modifier =

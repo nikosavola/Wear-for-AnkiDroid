@@ -16,9 +16,9 @@ import uniffi.wearos_core.compareTypedAnswer
 import uniffi.wearos_core.htmlForDisplay
 
 /**
- * The card renderer's drawn pixels, not just its AnnotatedString: the typed diff's wrong/missing
- * runs and the font-size annotation both live entirely in span styling, so a pipeline that dropped
- * spans would still pass every string-level assertion while rendering a plain white card.
+ * The card renderer's drawn pixels, not just its AnnotatedString. The typed diff's wrong and
+ * missing runs and the font-size annotation live entirely in span styling, so a pipeline that
+ * dropped spans would pass every string-level assertion while rendering a plain white card.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

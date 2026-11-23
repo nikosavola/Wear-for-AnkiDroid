@@ -1,6 +1,6 @@
-# Security Policy
+# Security policy
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
 Please do not report security vulnerabilities through public GitHub issues.
 
@@ -11,13 +11,13 @@ contact @nikosavola directly.
 ### Scope
 
 This project runs on your own phone and watch, and talks to AnkiDroid through its public
-ContentProvider. Reports that matter here include:
+ContentProvider. Relevant reports include:
 
 - Another app on either device reading, changing or deleting flashcard data through this app.
 - A crafted Data Layer message corrupting the watch's local buffer or injecting grades into
   AnkiDroid.
 - Card content leaking into logs, backups or rendered images.
-- Data leaving the paired devices, or the offline promise being broken in any way.
+- Data leaving the paired devices, or any other break in the offline guarantee.
 
 Problems in AnkiDroid itself, including its ContentProvider, belong to the
 [AnkiDroid project](https://github.com/ankidroid/Anki-Android/security/policy).

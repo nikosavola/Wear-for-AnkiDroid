@@ -87,7 +87,7 @@ class AnkiDroidBridge(
     }
   }
 
-  // Resolved lazily, like the per-call context.contentResolver it replaces.
+  // Lazy so the content resolver is looked up on first use.
   private val provider by lazy { AnkiDroidProvider(context.contentResolver) }
 
   /**
@@ -172,8 +172,7 @@ class AnkiDroidBridge(
 
   /**
    * Deck OPTIONS payloads captured while listing decks, keyed by deck id (null = that deck row has
-   * none). Replaced wholesale after each listing, so readers see either the previous map or the new
-   * one, never a half-updated one.
+   * none). Swapped whole after each listing, so readers never see a half-updated map.
    */
   @Volatile private var deckOptionsByDeck: Map<Long, String?> = emptyMap()
 
@@ -276,9 +275,9 @@ class AnkiDroidBridge(
 
   /**
    * Best-effort per-deck due counts from the Deck provider's counts column, when the installed
-   * AnkiDroid exposes one (`deck_count`, a JSON `[learn, review, new]`). Returns `deckId -> total`.
-   * Empty map when the column is absent, AnkiDroid is unavailable, or anything fails; callers MUST
-   * treat a missing entry as "unknown", never as zero. Call it off the main thread.
+   * AnkiDroid exposes one (`deck_count`, a JSON `[learn, review, new]`). Returns a map of deck id to
+   * total, empty when the column is absent, AnkiDroid is unavailable, or anything fails. Callers
+   * must treat a missing entry as unknown, never as zero. Call it off the main thread.
    */
   fun fetchDeckCounts(): Map<DeckId, Int> {
     if (!isAnkiDroidAvailable()) return emptyMap()
@@ -295,7 +294,7 @@ class AnkiDroidBridge(
       Log.i(TAG, "Mock mode forced. Returning mock due batch.")
       return getMockDueBatch(deckId)
     }
-    // Unavailable -> empty batch, never mocks: mock cards stamped with the real deck id would
+    // Unavailable gives an empty batch, never mocks: mock cards stamped with the real deck id would
     // clobber the cached deck and, if graded, enter the buffer as answers that never settle.
     if (!isAnkiDroidAvailable()) {
       Log.w(TAG, "AnkiDroid unavailable; returning empty batch for deck ${deckId.value}.")
@@ -306,7 +305,7 @@ class AnkiDroidBridge(
       val allDecks = fetchAllDecks()
       val matchedDeck = allDecks.find { it.first == deckId }
       if (matchedDeck == null) {
-        // Requested deck no longer exists (deleted / deselected).
+        // The requested deck was deleted or deselected.
         Log.w(TAG, "Requested deck ${deckId.value} not found; returning empty batch.")
         return emptyBatch(deckId)
       }
@@ -359,7 +358,7 @@ class AnkiDroidBridge(
   }
 
   /**
-   * An empty batch tagged with the REQUESTED id, never a substitute deck: the watch matches the
+   * An empty batch tagged with the requested id, never a substitute deck: the watch matches the
    * arrival on the id it asked for, so a different deck just leaves it waiting out the full download
    * timeout.
    */
@@ -650,9 +649,9 @@ class AnkiDroidBridge(
    */
   fun writeAnswersBack(answers: List<WearosAnswer>, readOnly: Boolean = false): WriteBackOutcome {
     if (readOnly) {
-      // Safe/read-only test mode: exercise the full sync round-trip (including the clear_answers
-      // handshake, which clears the watch buffer) without ever touching the real collection. The
-      // reviews are intentionally NOT applied, so they are discarded rather than scheduled.
+      // Read-only test mode runs the full sync round-trip, including the clear_answers handshake that
+      // empties the watch buffer, without touching the real collection. The reviews are discarded,
+      // not scheduled.
       Log.w(
         TAG,
         "Read-only mode ON: NOT writing ${answers.size} answers to AnkiDroid; reporting them " +

@@ -24,7 +24,7 @@ internal object ReviewOngoing {
   // Distinct from the complication's tap intent (request code 0); PendingIntent identity ignores
   // extras, so a shared code would let this one rewrite the complication's tap.
   private const val REQUEST_CODE = 7001
-  // A chip orphaned by process death shouldn't linger for the rest of the day.
+  // A chip orphaned by process death should not linger for the rest of the day.
   private val TIMEOUT_MS = TimeUnit.MINUTES.toMillis(45)
 
   // Covers both the API 33+ runtime permission and a user who turned the app's notifications off.

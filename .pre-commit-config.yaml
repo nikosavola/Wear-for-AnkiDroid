@@ -1,10 +1,10 @@
 # .pre-commit-config.yaml
-# Optimized pre-commit configuration utilizing prek parallel priority pipelines.
+# Pre-commit configuration that uses prek's parallel priority pipelines.
 # Ref: https://prek.j178.dev/proposals/concurrency/?h=parallel
 repos:
   - repo: local
     hooks:
-      # Priority 10: Auto-formatting stage. Runs concurrently.
+      # Priority 10: auto-formatting. Runs concurrently.
       - id: rust-format
         name: Rust Core Auto-Format (cargo fmt)
         entry: ./gradlew rustFmt --no-daemon
@@ -19,7 +19,7 @@ repos:
         files: \.kt$
         pass_filenames: false
         priority: 10
-      # Priority 20: Strict validation stage. Runs concurrently after Priority 10 completes.
+      # Priority 20: strict validation. Runs concurrently after priority 10 completes.
       - id: rust-clippy
         name: Rust Core Linter (cargo clippy)
         entry: ./gradlew rustLint --no-daemon

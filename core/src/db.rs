@@ -6,36 +6,36 @@ use rusqlite::{Connection, params};
 use std::sync::Mutex;
 use std::time::Duration;
 
-// `pub` within this private, un-re-exported module = crate-internal. Reached as `crate::db::DB_CONN`
-// (e.g. the tests reset it to simulate an uninitialized process); never part of the FFI surface.
+// Plain `pub` in this private, non-re-exported module means crate-internal. Reach it as
+// `crate::db::DB_CONN`; tests reset it to simulate an uninitialized process. Never part of the FFI.
 pub static DB_CONN: Mutex<Option<String>> = Mutex::new(None);
 
 /// How long a connection waits on a locked database before giving up. Every caller opens its own
-/// short-lived [`Connection`], and three components share the file (the Activity buffering grades,
-/// WearSyncService clearing them on sync, the Tile reading stats); SQLite's default is 0ms, so a
-/// collision would fail a write instantly with SQLITE_BUSY instead of just waiting its turn.
+/// short-lived [`Connection`], and three components share the file: the Activity buffering grades,
+/// WearSyncService clearing them on sync, and the Tile reading stats. SQLite's default is 0ms, so a
+/// collision would fail a write at once with SQLITE_BUSY instead of waiting its turn.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// How far back [`init_database`] keeps review_log rows (30 days). The counter only ever reports
-/// "since local midnight", so anything older is dead weight; a wide window is kept in case a
-/// weekly/monthly stat wants it later.
+/// How far back [`init_database`] keeps review_log rows, 30 days. The counter only reports "since
+/// local midnight", so older rows are dead weight. The wide window leaves room for weekly or
+/// monthly stats.
 const REVIEW_LOG_RETENTION_SECS: i64 = 30 * 24 * 60 * 60;
 
-/// How far back [`init_database`] keeps grade_log rows, in Anki days. The pool only consults today's
-/// counts, so older rows are dead weight. Rows carry an Anki day number (local, rollover-shifted),
-/// but init has no timezone, so the window is measured in UTC days: that can retain one day too
-/// many, never prune a current day.
+/// How far back [`init_database`] keeps grade_log rows, in Anki days. The pool only reads today's
+/// counts, so older rows are dead weight. Rows carry an Anki day number (local, rollover-shifted)
+/// but init has no timezone, so the window is measured in UTC days. That can keep one day too many
+/// and never prunes a current day.
 const GRADE_LOG_RETENTION_DAYS: i64 = 30;
 
-/// How many times the phone may report a buffered answer as examined-but-unplaceable before it is
-/// discarded. A genuinely applicable answer clears within a sync or two; one the phone keeps failing
-/// to place (card deleted / suspended / never reaching the deck head) would otherwise be re-sent
-/// forever. Crate-internal `pub` (like [`DB_CONN`]) so the DB tests can reference it.
+/// How many times the phone may report a buffered answer as examined but unplaceable before it is
+/// discarded. A valid answer clears within a sync or two. One the phone keeps failing to place (card
+/// deleted, suspended, or never reaching the deck head) would be re-sent forever. Crate-internal
+/// `pub`, like [`DB_CONN`], so the DB tests can reference it.
 pub const MAX_SEND_ATTEMPTS: i64 = 8;
 
-/// How long an unplaced answer must have been buffered before it is eligible for the orphan prune. A
-/// card behind a learning step can be legitimately unplaceable for a while (its step isn't due on the
-/// phone yet), and quick repeated syncs could otherwise burn through the attempt count in minutes.
+/// How long an unplaced answer must have been buffered before the orphan prune can drop it. A card
+/// behind a learning step can be unplaceable for a while because its step is not due on the phone
+/// yet, and quick repeated syncs would burn through the attempt count in minutes.
 pub const MIN_ORPHAN_AGE_SECS: i64 = 3 * 24 * 60 * 60;
 
 /// Open a connection with the crate's shared settings applied (see [`BUSY_TIMEOUT`]).
@@ -45,8 +45,8 @@ fn open_configured(path: &str) -> Result<Connection, CoreError> {
     Ok(conn)
 }
 
-/// Whether `table` already has `column`. Used to make `ADD COLUMN` migrations idempotent (a bare
-/// ALTER errors if the column exists, and fresh DBs get every column from CREATE TABLE).
+/// Whether `table` already has `column`, which makes `ADD COLUMN` migrations idempotent. A bare
+/// ALTER errors if the column exists, and fresh DBs get every column from CREATE TABLE.
 fn column_exists(conn: &Connection, table: &str, column: &str) -> Result<bool, CoreError> {
     Ok(conn
         .prepare(&format!("PRAGMA table_info({table})"))?
@@ -55,8 +55,8 @@ fn column_exists(conn: &Connection, table: &str, column: &str) -> Result<bool, C
         .any(|name| name == column))
 }
 
-/// Add `column` (with its `definition`) to `table` unless it's already there: fresh DBs get every
-/// column from CREATE TABLE, so the ALTER only fires for a DB created before the column existed.
+/// Add `column` with its `definition` to `table` unless it is already there. Fresh DBs get every
+/// column from CREATE TABLE, so the ALTER only runs for a DB created before the column existed.
 fn migrate_column(
     conn: &Connection,
     table: &str,
@@ -73,9 +73,9 @@ fn migrate_column(
 pub fn init_database(db_path: String) -> Result<(), CoreError> {
     let conn = open_configured(&db_path)?;
 
-    // WAL journaling (persisted in the DB file, so setting it once here covers every later
-    // connection): readers don't block the writer, which is the actual contention pattern here
-    // (Tile/UI stats reads vs. grade writes vs. the service's clear transaction).
+    // WAL is persisted in the DB file, so setting it once covers every later connection. Readers
+    // do not block the writer, which is the real contention: Tile and UI stats reads against grade
+    // writes and the service's clear transaction.
     let _mode: String = conn.query_row("PRAGMA journal_mode=WAL", [], |r| r.get(0))?;
 
     conn.execute(
@@ -92,25 +92,24 @@ pub fn init_database(db_path: String) -> Result<(), CoreError> {
         [],
     )?;
 
-    // Migrate older buffers by adding any missing columns (defaults keep already-queued rows valid).
-    // deck_id: 0 = unknown deck. send_attempts: the H4 orphan cap (see record_unplaced_answers).
+    // Migrate older buffers by adding missing columns. Defaults keep queued rows valid.
+    // deck_id 0 means unknown deck. send_attempts backs the H4 orphan cap (see record_unplaced_answers).
     migrate_column(&conn, "buffered_answers", "deck_id", "INTEGER NOT NULL DEFAULT 0")?;
     migrate_column(&conn, "buffered_answers", "send_attempts", "INTEGER NOT NULL DEFAULT 0")?;
 
-    // Append-only activity log for the "N reviewed today" counter. Independent of buffered_answers
-    // so it survives sync-back clearing (buffered_answers is drained once the phone applies them).
+    // Append-only activity log for the "N reviewed today" counter. It is separate from
+    // buffered_answers so it survives the clear that happens once the phone applies them.
     conn.execute("CREATE TABLE IF NOT EXISTS review_log (answered_at INTEGER NOT NULL)", [])?;
 
-    // The log only ever answers "how many since local midnight", so prune entries beyond a
-    // generous window on each init - otherwise it grows one row per review forever on a
-    // storage-constrained watch (years of reviews scanned by every COUNT).
+    // The log only answers "how many since local midnight". Pruning beyond a generous window on each
+    // init stops it growing one row per review forever on a watch with little storage.
     conn.execute(
         "DELETE FROM review_log WHERE answered_at < ?1",
         params![unix_secs() - REVIEW_LOG_RETENTION_SECS],
     )?;
 
-    // The multi-day card pool (see pool.rs): each deck's schedule config + fetch age, its cards, and
-    // an append-only log of grades per day backing the daily new/review limits.
+    // The multi-day card pool (see pool.rs): each deck's schedule config and fetch age, its cards, and
+    // an append-only log of grades per day for the daily new and review limits.
     conn.execute(
         "CREATE TABLE IF NOT EXISTS pool_decks (
             deck_id INTEGER PRIMARY KEY,
@@ -163,8 +162,8 @@ pub fn init_database(db_path: String) -> Result<(), CoreError> {
     Ok(())
 }
 
-// Crate-internal helper the session module shares (via `crate::db::get_db_connection`); `pub` in
-// this private, un-re-exported module keeps it off the FFI surface without a lint suppression.
+// Crate-internal helper the session module shares via `crate::db::get_db_connection`. `pub` in this
+// private module keeps it off the FFI surface without a lint suppression.
 pub fn get_db_connection() -> Result<Connection, CoreError> {
     // Clone the path out of the guard in one statement so the lock releases before the blocking open.
     let Some(path) = DB_CONN.lock().unwrap().clone() else {
@@ -181,8 +180,7 @@ pub fn save_answer(answer: WearosAnswer) -> Result<(), CoreError> {
     let mut conn = get_db_connection()?;
     let now = unix_secs();
 
-    // One transaction so the buffered answer and its daily-counter row land (or fail) together,
-    // instead of the counter drifting when the second insert hits an error.
+    // One transaction, so the buffered answer and its daily-counter row land or fail together.
     let tx = conn.transaction()?;
     tx.execute(
         "INSERT OR REPLACE INTO buffered_answers
@@ -198,7 +196,7 @@ pub fn save_answer(answer: WearosAnswer) -> Result<(), CoreError> {
             answer.deck_id
         ],
     )?;
-    // Log the activity for the daily counter (append-only; not undone/cleared).
+    // Log the activity for the daily counter. It is append-only and never undone or cleared.
     tx.execute("INSERT INTO review_log (answered_at) VALUES (?1)", params![now])?;
     tx.commit()?;
 
@@ -206,7 +204,7 @@ pub fn save_answer(answer: WearosAnswer) -> Result<(), CoreError> {
 }
 
 /// Number of reviews logged at or after `since_secs` (epoch seconds). The caller passes local
-/// midnight to get "reviewed today" — keeping timezone handling on the Kotlin side where it's known.
+/// midnight to get "reviewed today", which keeps timezone handling on the Kotlin side.
 #[uniffi::export]
 pub fn reviews_since(since_secs: i64) -> Result<i32, CoreError> {
     let conn = get_db_connection()?;
@@ -252,8 +250,8 @@ pub struct BufferStats {
     pub oldest_age_secs: i64,
 }
 
-/// Count + oldest age of the buffered (un-synced) answers, so the watch can nudge the user when
-/// reviews have been sitting un-synced for a while.
+/// Count and oldest age of the buffered, unsynced answers, so the watch can nudge the user when
+/// reviews have sat unsynced for a while.
 #[uniffi::export]
 pub fn buffered_answer_stats() -> Result<BufferStats, CoreError> {
     let conn = get_db_connection()?;
@@ -270,7 +268,7 @@ pub fn buffered_answer_stats() -> Result<BufferStats, CoreError> {
 #[uniffi::export]
 pub fn average_answer_time_ms() -> Result<Option<i64>, CoreError> {
     let conn = get_db_connection()?;
-    // AVG over no rows is SQL NULL, which maps cleanly to None via Option<f64>.
+    // AVG over no rows is SQL NULL, which maps to None through Option<f64>.
     let avg: Option<f64> =
         conn.query_row("SELECT AVG(time_taken_ms) FROM buffered_answers", [], |row| row.get(0))?;
     Ok(avg.map(|a| a.round() as i64))

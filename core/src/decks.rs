@@ -1,13 +1,13 @@
-//! Deck folder hierarchy (Anki `::` names) and review-time parsing — pure logic driving the watch UI.
+//! Deck folder hierarchy from Anki `::` names, and review-time parsing. Pure logic for the watch UI.
 
 use crate::models::{DeckInfo, DeckLevel, DeckNodeInfo};
 
 /// Resolve one level of the deck folder tree parsed from Anki `::`-separated names.
 ///
-/// `path` is the current folder ("" for the root, e.g. "Japani" or "Japani::文法" deeper in). A node
-/// can be both a folder and a studyable deck: entering it exposes an `own_deck` (study the folder
-/// itself) alongside its `children`. Folders are children that have anything nested below them; leaf
-/// decks are children with no descendants.
+/// `path` is the current folder: "" for the root, "Japani" or "Japani::文法" deeper in. A node can
+/// be both a folder and a studyable deck, so entering it exposes an `own_deck` (study the folder
+/// itself) next to its `children`. Folders are children with anything nested below them. Leaf decks
+/// are children with no descendants.
 #[uniffi::export]
 pub fn deck_children(decks: Vec<DeckInfo>, path: String) -> DeckLevel {
     use std::collections::BTreeMap;
@@ -21,10 +21,10 @@ pub fn deck_children(decks: Vec<DeckInfo>, path: String) -> DeckLevel {
         is_folder: false,
     });
 
-    // segment name -> (own deck id at that child path if any, has descendants)
+    // Maps a segment name to (own deck id at that child path, if any; has descendants).
     let mut seen: BTreeMap<String, (i64, bool)> = BTreeMap::new();
     for d in &decks {
-        // Only decks strictly below the current path are children; the own deck (== path) is skipped.
+        // Only decks strictly below the current path are children. The own deck (== path) is skipped.
         let rest = if path.is_empty() {
             d.full_name.as_str()
         } else if let Some(r) = d.full_name.strip_prefix(&prefix) {
@@ -53,7 +53,7 @@ pub fn deck_children(decks: Vec<DeckInfo>, path: String) -> DeckLevel {
             DeckNodeInfo { id, name, path: child_path, is_folder }
         })
         .collect();
-    // Folders first, then decks; alphabetical within each group (BTreeMap already sorted by name).
+    // Folders first, then decks, each group alphabetical (BTreeMap is already sorted by name).
     children.sort_by_key(|c| !c.is_folder);
 
     DeckLevel { own_deck, children }
@@ -61,12 +61,12 @@ pub fn deck_children(decks: Vec<DeckInfo>, path: String) -> DeckLevel {
 
 /// Parse AnkiDroid's NEXT_REVIEW_TIMES.
 ///
-/// It's a JSON-array string whose numbers are wrapped in Unicode bidi isolates (e.g.
-/// `["\u{2068}10\u{2069}m", ...]`). Returns clean values like "10m", falling back to a lenient
-/// bracket split when the input isn't valid JSON.
+/// It is a JSON-array string whose numbers are wrapped in Unicode bidi isolates, for example
+/// `["\u{2068}10\u{2069}m", ...]`. Returns clean values like "10m". Input that is not valid JSON
+/// gets a lenient bracket split.
 #[uniffi::export]
 pub fn parse_review_times(raw: String) -> Vec<String> {
-    // Drop bidi isolate controls (LRI/RLI/FSI/PDI) Anki wraps around the numbers.
+    // Drop the bidi isolate controls (LRI, RLI, FSI, PDI) that Anki wraps around the numbers.
     let cleaned: String = raw
         .chars()
         .filter(|c| !matches!(c, '\u{2066}' | '\u{2067}' | '\u{2068}' | '\u{2069}'))

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Verify 16 KB page-size compliance (Android 15+ / Wear OS 6): every PT_LOAD segment of the
-# 64-bit ABIs must have p_align >= 0x4000. 32-bit ABIs (armeabi-v7a) keep 4 KB pages.
+# Verify 16 KB page-size compliance for Android 15+ and Wear OS 6: every PT_LOAD segment of the
+# 64-bit ABIs must have p_align of at least 0x4000. The 32-bit armeabi-v7a keeps 4 KB pages.
 #
-# Resolves llvm-readelf from: $LLVM_READELF, PATH (incl. versioned llvm-readelf-N), or the
-# NDK's prebuilt toolchain (macOS has no system llvm-readelf; CI runners may only expose
-# versioned names).
+# Finds llvm-readelf in $LLVM_READELF, on PATH (including versioned names like llvm-readelf-N), or
+# in the NDK's prebuilt toolchain. macOS has no system llvm-readelf and CI runners may only expose
+# versioned names.
 set -euo pipefail
 
 READELF="${LLVM_READELF:-}"

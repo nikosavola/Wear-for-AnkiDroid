@@ -37,9 +37,9 @@ jobs:
           java-version: "21"
           distribution: "temurin"
           cache: "gradle"
-      # The Kotlin build compiles generated UniFFI bindings, which means cross-compiling the Rust
-      # core first, exactly like ci.yml's test job. rustup is preinstalled on the runner, so this
-      # uses it directly instead of pulling in another third-party action.
+      # The Kotlin build compiles generated UniFFI bindings, so the Rust core is cross-compiled
+      # first, as in ci.yml's test job. rustup is preinstalled on the runner, so use it directly
+      # and skip another third-party action.
       - name: Set up Rust Toolchain
         run: |
           rustup toolchain install stable --profile minimal

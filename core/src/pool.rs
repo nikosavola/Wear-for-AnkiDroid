@@ -18,7 +18,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use std::cmp::Ordering;
 
 /// Anki's learn-ahead window: a learning card due within this many seconds of `now` joins today's
-/// queue so the user can start it early rather than waiting for the exact step time.
+/// queue, so the user can start it early instead of waiting for the exact step time.
 pub const LEARN_AHEAD_SECS: i64 = 1_200;
 
 /// `grade_log.kind` values: the kind of card *before* the grade. 1 (learning/relearning) is written
@@ -158,9 +158,9 @@ const RECONCILE_INTERVAL_MS: i64 = 30 * 60 * 1_000;
 
 /// Whether a deck's pool is old enough to be worth refetching after a write-back.
 ///
-/// The pool already schedules offline, so the refetch only corrects drift against AnkiDroid; doing it after every
-/// upload would re-send the whole pool every few minutes of study. A deck that isn't pooled is
-/// never refetched this way.
+/// The pool already schedules offline, so the refetch only corrects drift against AnkiDroid. Doing
+/// it after every upload would re-send the whole pool every few minutes of study. A deck that is not
+/// pooled is never refetched this way.
 #[uniffi::export]
 pub fn pool_needs_reconcile(deck_id: i64, now_ms: i64) -> Result<bool, CoreError> {
     let conn = get_db_connection()?;

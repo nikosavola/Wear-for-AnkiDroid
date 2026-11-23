@@ -14,13 +14,13 @@ import uniffi.wearos_core.WearosAnswer
 import uniffi.wearos_core.deserializeAnswers
 
 /**
- * Decide the outcome of a received batch. Empty batch -> [WriteBackOutcome.NONE] without calling
- * [writeBack]. Otherwise the outcome from [writeBack]: `settled` ids (applied, or terminally
- * unmatched) are cleared from the watch buffer, and `unplaced` ids are reported back so the watch
- * counts a real failed placement. A transient write failure reports nothing settled, so the caller
- * sends NO clear_answers - clearing a grade that wasn't applied would silently drop the user's
- * review. Extracted from [WearSyncService.processAnswers] so this guard is unit-testable without the
- * GMS node/message clients.
+ * Decide the outcome of a received batch. An empty batch gives [WriteBackOutcome.NONE] without
+ * calling [writeBack]. Otherwise the outcome comes from [writeBack]: `settled` ids (applied, or
+ * terminally unmatched) are cleared from the watch buffer, and `unplaced` ids are reported back so
+ * the watch counts a real failed placement. A transient write failure settles nothing, so the caller
+ * sends no clear_answers, because clearing a grade that was not applied would silently drop the
+ * user's review. Split out of [WearSyncService.processAnswers] so this guard is unit-testable
+ * without the GMS node and message clients.
  */
 internal fun writeBackOutcome(
   answers: List<WearosAnswer>,
@@ -72,10 +72,10 @@ class WearSyncService : WearableListenerService() {
             // the phone then applied them twice.
             runBlocking {
               processAnswers(bytes)
-              // Delete the processed item. It's otherwise retained on the Data Layer and redelivered
-              // to a reinstalled/updated listener, whose dedupe store (SharedPreferences) was wiped
-              // with the reinstall - so stale answers would replay and re-apply. The watch keeps its
-              // own buffered copy until clear_answers, so nothing is lost if write-back deferred them.
+              // Delete the processed item. Otherwise the Data Layer keeps it and redelivers it to a
+              // reinstalled listener whose dedupe store (SharedPreferences) was wiped, so stale
+              // answers would replay and re-apply. The watch keeps its own buffered copy until
+              // clear_answers, so nothing is lost if write-back deferred them.
               try {
                 Wearable.getDataClient(this@WearSyncService).deleteDataItems(uri).await()
               } catch (e: Exception) {
@@ -184,8 +184,8 @@ class WearSyncService : WearableListenerService() {
         sendToConnectedNodes(PATH_CLEAR_ANSWERS, outcome.settled.joinToString(","))
       }
       if (outcome.unplaced.isNotEmpty()) {
-        // Report the ids the phone examined but couldn't place, so the watch counts these (and only
-        // these) against the orphan cap instead of every push.
+        // Report the ids the phone examined but could not place, so the watch counts only these
+        // against the orphan cap, not every push.
         sendToConnectedNodes(PATH_UNPLACED_ANSWERS, outcome.unplaced.joinToString(","))
       }
     } catch (e: Exception) {

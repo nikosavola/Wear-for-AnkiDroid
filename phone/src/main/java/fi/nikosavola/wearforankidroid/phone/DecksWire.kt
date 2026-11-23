@@ -5,11 +5,9 @@ import uniffi.wearos_core.serializeDecks
 
 /**
  * DataMap key for the protobuf-encoded `/decks` payload. The legacy "id:name" text key
- * (`decks_bytes`) is deliberately NOT also sent - dual-writing both would roughly double this
- * DataMap's size, and this codebase has already hit DATA_ITEM_TOO_LARGE once (see the batch Asset
- * comment in WearSyncService). A not-yet-updated watch simply keeps its last cached deck list until
- * it reads this key; only the watch's read side still tolerates the legacy key, for a phone that
- * hasn't been updated yet.
+ * (`decks_bytes`) is not sent too: both together would roughly double the DataMap and risk
+ * DATA_ITEM_TOO_LARGE (see the batch Asset comment in WearSyncService). A watch that has not been
+ * updated keeps its last cached deck list. Only the watch's read side still accepts the legacy key.
  */
 internal const val KEY_DECKS_PROTO_BYTES = "decks_proto_bytes"
 

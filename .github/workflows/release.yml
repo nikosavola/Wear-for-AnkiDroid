@@ -33,8 +33,8 @@ jobs:
           ref: ${{ inputs.version || github.ref }}
           persist-credentials: false
       - name: Set up Java JDK 21
-        # No Gradle or Cargo cache: this job publishes signed artifacts, and a cache restored from
-        # another ref is a poisoning surface. publish.yml skips its Gradle cache for the same reason.
+        # No Gradle or Cargo cache. This job publishes signed artifacts, and a cache restored from
+        # another ref can poison them. publish.yml skips its Gradle cache for the same reason.
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           java-version: '21'
@@ -49,7 +49,8 @@ jobs:
       - name: Resolve the version
         id: version
         env:
-          # Through the environment, not interpolated into run:, since the dispatch input is user text.
+          # Pass it through the environment, not run: interpolation, since the dispatch input is user
+          # text.
           DISPATCH_TAG: ${{ inputs.version }}
         run: |
           set -euo pipefail

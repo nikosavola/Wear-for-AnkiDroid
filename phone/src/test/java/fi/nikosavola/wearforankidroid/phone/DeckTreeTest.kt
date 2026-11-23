@@ -15,7 +15,7 @@ class DeckTreeTest {
           DeckId(4L) to "Fysiikka",
         )
       )
-    // Top level: Fysiikka, Japani (sortedMap => alphabetical).
+    // Top level is Fysiikka and Japani (sortedMap, so alphabetical).
     assertEquals(setOf("Fysiikka", "Japani"), root.children.keys)
     val japani = root.children["Japani"]!!
     assertEquals(DeckId(1L), japani.deckId) // parent deck keeps its own id

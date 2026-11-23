@@ -25,7 +25,7 @@ internal fun collectDeckIds(node: DeckNode, out: MutableList<DeckId>) {
   for (child in node.children.values) collectDeckIds(child, out)
 }
 
-/** Every real deck id at or below this node — an idiomatic `buildList` wrapper. */
+/** Every real deck id at or below this node. */
 internal fun DeckNode.deckIds(): List<DeckId> = buildList { collectDeckIds(this@deckIds, this) }
 
 /**

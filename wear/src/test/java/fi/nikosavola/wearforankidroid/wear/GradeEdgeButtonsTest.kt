@@ -32,12 +32,11 @@ import org.robolectric.annotation.GraphicsMode
 import uniffi.wearos_core.WearosCard
 
 /**
- * Drives the real [GradeEdgeButtons] composable under Robolectric to lock the tap-to-ease mapping -
- * the interaction that broke on device before (an overlay layer that never received the synthetic
- * taps). The buttons have no per-pill click targets; a single pointerInput strip over the bottom of
- * the screen maps the tap's x-position to a grade left->right, so these tests click at known
- * horizontal fractions and assert the ease that fires. [GradeSpecTest] covers the pure ease mapping;
- * this covers the touch wiring on top of it.
+ * Drives the real [GradeEdgeButtons] composable under Robolectric to lock the tap-to-ease mapping.
+ * The buttons have no per-pill click targets. A single pointerInput strip over the bottom of the
+ * screen maps the tap's x-position to a grade from left to right, so these tests click at known
+ * horizontal fractions and assert the ease that fires. [GradeSpecTest] covers the pure ease mapping
+ * and this covers the touch wiring on top of it.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

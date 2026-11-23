@@ -134,9 +134,9 @@ private fun TransformingLazyColumnScope.emptyDeckPrompt(
 internal fun MainActivity.WelcomeScreen(folderPath: String) {
   val listState = rememberTransformingLazyColumnState()
   val transformSpec = rememberEdgeMorphSpec()
-  // Memoize on the underlying deck state, not on a freshly-built list: vm.deckEntries() returns a new
-  // List each call, so keying the remembers on it would defeat them and re-run the deckChildren FFI
-  // + the maps on every recomposition. Now they recompute only when the decks/folder actually change.
+  // Memoize on the underlying deck state, not on the built list: vm.deckEntries() returns a new List
+  // each call, so keying on it would re-run the deckChildren FFI and the maps on every
+  // recomposition. This way they recompute only when the decks or folder change.
   val entries = remember(vm.cachedDecks, vm.knownDecks) { vm.deckEntries() }
   val countById = remember(entries) { entries.associate { it.id to it.dueNow } }
   // Resolve one folder level from the flat deck list in Rust; card counts stay a UI concern here.

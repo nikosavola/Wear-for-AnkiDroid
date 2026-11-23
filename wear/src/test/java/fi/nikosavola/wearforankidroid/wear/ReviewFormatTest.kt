@@ -3,7 +3,7 @@ package fi.nikosavola.wearforankidroid.wear
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Pure formatting checks — no Activity, Compose, or Robolectric needed. */
+/** Pure formatting checks, with no Activity, Compose or Robolectric. */
 class ReviewFormatTest {
   @Test
   fun humanAge_picksUnitByThreshold() {

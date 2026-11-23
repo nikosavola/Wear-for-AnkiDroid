@@ -12,8 +12,8 @@ import uniffi.wearos_core.serializeDecks
 
 /**
  * [loadKnownDecks] needs a real files dir, so it runs under Robolectric. Also exercises
- * [writeDecksCacheProto]/[writeDecksCacheLegacyText] together with it, since the proto<->legacy
- * transition is exactly where a stale cache could otherwise keep shadowing fresh data.
+ * [writeDecksCacheProto] and [writeDecksCacheLegacyText] with it, since the switch between proto
+ * and legacy is where a stale cache could otherwise keep shadowing fresh data.
  */
 @RunWith(RobolectricTestRunner::class)
 class LoadKnownDecksTest {
@@ -49,8 +49,8 @@ class LoadKnownDecksTest {
 
   @Test
   fun corruptProtoCache_returnsEmptyRatherThanCrashing() {
-    // Decode failure is not currently expected to fall back to legacy text (the write side writes
-    // decks_cache.pb atomically, so a torn write can't leave it corrupt); it should degrade safely.
+    // A decode failure does not fall back to legacy text. The write side writes decks_cache.pb
+    // atomically, so a torn write cannot corrupt it, but a bad file must still degrade safely.
     File(filesDir, "decks_cache.pb").writeBytes(byteArrayOf(0x7, 0x2, 0x1))
     File(filesDir, "decks_cache.txt").writeText("1:Alpha")
 
@@ -59,8 +59,8 @@ class LoadKnownDecksTest {
 
   @Test
   fun protoThenLegacySave_legacyWins_notShadowedByStaleProto() {
-    // A phone falling back to the legacy format (e.g. reinstalled from an older build) must not
-    // have its data hidden behind a now-stale protobuf cache from a previous, newer phone build.
+    // A phone that falls back to the legacy format (for example reinstalled from an older build)
+    // must not have its data hidden behind a stale protobuf cache from a newer build.
     writeDecksCacheProto(filesDir, serializeDecks(listOf(DeckInfo(1, "Proto Deck"))))
     writeDecksCacheLegacyText(filesDir, "2:Legacy Deck".toByteArray(Charsets.UTF_8))
 

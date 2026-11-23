@@ -35,25 +35,20 @@ class CardBitmapRenderer(private val context: Context) {
     private const val IMAGE_PATH_PREFIX = "/card_image/"
     private var slowDrawEnabled = false
 
-    // Bump when the render output changes (WebView wrapper, capture size, sanitizing) so existing
-    // Data Items with an old content key are treated as stale and re-rendered. 2: wrapping body,
-    // content-height capture, sound-ref stripping, images dropped when media can't be served.
-    // 3: no per-template rules or language-specific fonts in the wrapper.
-    // 4: AnkiDroid-style body classes and night mode, MathJax.
+    // Bump when the render output changes (WebView wrapper, capture size, sanitizing), so existing
+    // Data Items with an old content key are treated as stale and re-rendered.
     private const val RENDER_VERSION = 4
 
-    // Render at a width that covers the largest current Wear round displays (~450-480px) so the
-    // watch downscales (ContentScale.Fit) to a crisp image on any device. True per-device sizing
-    // would need the watch to report its width; this fixed high resolution is a safe proxy. The
-    // height follows the card's own content (see captureFullHeight).
+    // Wide enough for the largest current Wear round displays (~450-480px), so the watch downscales
+    // (ContentScale.Fit) to a crisp image on any device. Per-device sizing would need the watch to
+    // report its width. The height follows the card's own content (see captureFullHeight).
     private const val RENDER_SIZE_PX = 480
 
-    // Whether AnkiDroid's provider serves media files at all. That's a property of the installed
-    // AnkiDroid build rather than of a card, so it's probed once per process and cached; null means
-    // not probed yet.
+    // Whether AnkiDroid's provider serves media files at all. It depends on the installed AnkiDroid
+    // build, not on a card, so it is probed once per process; null means not probed yet.
     @Volatile private var mediaReadable: Boolean? = null
 
-    // Bounded poll for readiness (DOM complete + images loaded) instead of a flat post-load delay.
+    // Bounded poll for readiness: DOM complete and images loaded.
     private const val MAX_CAPTURE_ATTEMPTS = 20
     // MathJax has to parse a 2MB script and typeset before the side is ready, so math sides get a
     // longer (still bounded) wait.
@@ -107,8 +102,8 @@ class CardBitmapRenderer(private val context: Context) {
         webView.isVerticalScrollBarEnabled = false
         webView.isHorizontalScrollBarEnabled = false
 
-        // Configure layout params. Square to start with; captureFullHeight re-lays the view out once
-        // the document reports how tall it actually is.
+        // Square to start with; captureFullHeight re-lays the view out once the document reports its
+        // height.
         webView.layout(0, 0, width, width)
 
         val settings = webView.settings
@@ -131,11 +126,11 @@ class CardBitmapRenderer(private val context: Context) {
             ): WebResourceResponse? {
               val url = request?.url ?: return null
 
-              // Egress guard: the render needs only local content - bundled assets (file:), inline
-              // data: URIs, and the AnkiDroid media provider (handled below). Block every other
-              // scheme so a third-party shared-deck card's HTML/JS (JS stays enabled for layout)
-              // can't exfiltrate collection media or reach the network. The app declares no INTERNET
-              // permission today; this keeps the invariant if that ever changes.
+              // Egress guard: the render needs only bundled assets (file:), inline data: URIs and
+              // the AnkiDroid media provider (handled below). Every other scheme is blocked so a
+              // shared-deck card's HTML or JS (JS stays on for layout) cannot exfiltrate collection
+              // media or reach the network. The app declares no INTERNET permission, and this
+              // keeps that true if one is added.
               val scheme = url.scheme?.lowercase()
               if (scheme != null && scheme !in ALLOWED_SCHEMES) {
                 Log.w(TAG, "Blocked non-local WebView request: ${redact(url)}")
@@ -167,17 +162,17 @@ class CardBitmapRenderer(private val context: Context) {
         Log.e(TAG, "Failed to initialize and run WebView renderer: ${e.message}", e)
         null
       } finally {
-        // One WebView is created per card side; destroy it (native renderer + GL context) instead of
-        // leaking it. The bitmap is already drawn by the time await() returns, so it's safe.
+        // One WebView per card side, destroyed to free its native renderer and GL context. The bitmap
+        // is already drawn by the time await() returns.
         webViewRef?.destroy()
       }
     }
   }
 
   /**
-   * An image file the card asked for, re-routed to AnkiDroid's media provider so the render doesn't
+   * An image file the card asked for, re-routed to AnkiDroid's media provider so the render does not
    * depend on the app's own storage. Null lets WebView handle the request itself, which for media
-   * means a missing file - same as a provider that serves none.
+   * means a missing file, the same as a provider that serves none.
    */
   private fun serveMedia(url: Uri): WebResourceResponse? {
     val filename = url.lastPathSegment ?: return null
@@ -194,7 +189,7 @@ class CardBitmapRenderer(private val context: Context) {
   }
 
   /**
-   * Capture once the page is genuinely ready: DOM complete, every <img> has finished loading
+   * Capture once the page is ready: DOM complete, every <img> has finished loading
    * (naturalHeight > 0) and MathJax, if any, has typeset, polled on a short interval. Falls back to
    * capturing anyway after [maxAttempts] so a stuck/missing image can't hang the render.
    */
@@ -227,20 +222,20 @@ class CardBitmapRenderer(private val context: Context) {
   }
 
   /**
-   * Capture the whole card instead of a fixed square, which clipped tall answers. The document
-   * reports CSS pixels and the viewport meta makes the CSS viewport width/density wide, so CSS
-   * height maps to device pixels by the display density. Re-lay-out first or the WebView still
-   * clips at the old height. Clamped so a pathological layout can't allocate an enormous bitmap.
+   * Capture the whole card, not a fixed square. The document reports CSS pixels and the viewport
+   * meta makes the CSS viewport as wide as the view, so CSS height maps to device pixels by the
+   * display density. Re-lay out first or the WebView still clips at the old height. Clamped so a
+   * pathological layout cannot allocate an enormous bitmap.
    */
   private fun captureFullHeight(webView: WebView, width: Int, onReady: (Bitmap?) -> Unit) {
-    // The body, not the document: the document is never shorter than the square viewport, which
-    // left a one-line card as a line of text at the top of a mostly empty image.
+    // The body, not the document: the document is never shorter than the square viewport, so a
+    // one-line card would be a line of text at the top of a mostly empty image.
     val heightJs =
       "(function(){var b=document.body.getBoundingClientRect();" +
         "return Math.max(b.bottom,document.body.scrollHeight)+window.scrollY;})()"
     webView.evaluateJavascript(heightJs) { result ->
       val density = context.resources.displayMetrics.density
-      // A failed or empty probe keeps the old square capture rather than guessing at a tiny one.
+      // A failed or empty probe falls back to the square capture, not a guessed tiny height.
       val cssHeight = result?.trim('"')?.toFloatOrNull()?.takeIf { it > 0f } ?: width / density
       val contentHeight = (cssHeight * density).toInt().coerceIn(1, width * 4)
       webView.layout(0, 0, width, contentHeight)
@@ -249,10 +244,10 @@ class CardBitmapRenderer(private val context: Context) {
   }
 
   /**
-   * A ready DOM isn't painted yet: drawing straight away gave fully transparent captures for every
-   * side that didn't happen to poll for a while (only MathJax ones waited long enough). The visual
-   * state callback fires once the current DOM is ready to draw; the timeout bounds it since an
-   * offscreen WebView isn't guaranteed to deliver it.
+   * A ready DOM is not painted yet: drawing straight away gives fully transparent captures for any
+   * side that has not polled for a while (only MathJax sides wait long enough). The visual state
+   * callback fires once the current DOM is ready to draw. The timeout bounds it, because an
+   * offscreen WebView is not guaranteed to deliver it.
    */
   private fun drawWhenPainted(webView: WebView, draw: () -> Unit) {
     var drawn = false
@@ -458,7 +453,7 @@ class CardBitmapRenderer(private val context: Context) {
             unchanged++
           }
         } else if (existing.containsKey(path) && deleteSideImage(dataClient, path)) {
-          // A side that no longer needs rich rendering must not leave the old PNG on the watch.
+          // A side that no longer needs rich rendering must not leave its PNG on the watch.
           removed++
         }
       }
@@ -480,8 +475,9 @@ private val IMG_SRC_REGEX =
 /**
  * Normalize a card side for the bitmap path: drop Anki's sound references (the native text path
  * strips them too; a WebView would print the raw hex filename) and, when the provider serves no
- * media, the `<img>` tags themselves - a bitmap of a broken image is worse than the text the watch
- * renders natively. Pure, so the gate and the renderer can't disagree about what gets painted.
+ * media, the `<img>` tags themselves, because a bitmap of a broken image is worse than the text the
+ * watch renders natively. Pure, so the gate and the renderer cannot disagree about what gets
+ * painted.
  */
 internal fun prepareForRender(html: String, mediaReadable: Boolean): String {
   val spoken = SOUND_REF_REGEX.replace(html, "")

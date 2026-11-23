@@ -116,8 +116,8 @@ class MainActivity : ComponentActivity() {
   internal val scope
     get() = lifecycleScope
 
-  // The check reads fragment 1.1.0 off the compile classpath (via the complications library), but
-  // this is a ComponentActivity, not a FragmentActivity, so the old-fragment bug can't occur.
+  // Lint sees fragment 1.1.0 on the compile classpath (via the complications library), but this is a
+  // ComponentActivity, not a FragmentActivity, so the old-fragment bug cannot occur.
   @SuppressLint("InvalidFragmentVersionForActivityResult")
   private val notificationPermission =
     registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -171,9 +171,8 @@ class MainActivity : ComponentActivity() {
     installSplashScreen().setKeepOnScreenCondition { !vm.decksLoaded }
     super.onCreate(savedInstanceState)
 
-    // Rust core database is initialised by WearApp.onCreate.
+    // The Rust core database is initialised by WearApp.onCreate.
 
-    // 1. Initialize TTS Engine
     tts =
       TextToSpeech(this) { status ->
         if (status == TextToSpeech.SUCCESS) {
@@ -186,7 +185,7 @@ class MainActivity : ComponentActivity() {
         }
       }
 
-    // 2. Load persisted user settings (theme, card font) into Compose state.
+    // Persisted user settings go into Compose state.
     fontScale = WatchSettings.fontScale(this)
     cardFont = WatchSettings.cardFont(this)
     keepScreenOn = WatchSettings.keepScreenOn(this)
@@ -196,18 +195,17 @@ class MainActivity : ComponentActivity() {
     ttsEnabled = WatchSettings.ttsEnabled(this)
     speechRate = WatchSettings.speechRate(this)
 
-    // 3. Load the list of decks (pooled locally + known from the phone). Start on the picker.
+    // Decks are pooled locally or known from the phone; start on the picker.
     vm.loadDecks()
     updateOutstandingCount()
     refreshPhoneCompanion()
 
-    // Catch-up flush: grades from a previous session that never got an explicit sync (backed out of
-    // a review, or the send failed with the phone out of range) would otherwise sit buffered until
-    // the user notices the nudge. The worker no-ops when the buffer is empty, and once the
-    // putDataItem succeeds the Data Layer guarantees delivery to the phone.
+    // Catch-up flush for grades from an earlier session that never got an explicit sync (backed out
+    // of a review, or the send failed out of range). They would otherwise sit buffered until the user
+    // notices the nudge. The worker does nothing when the buffer is empty, and once putDataItem
+    // succeeds the Data Layer guarantees delivery to the phone.
     AnswerUploadWorker.scheduleNow(this)
 
-    // 4. Register Receiver
     val filter =
       IntentFilter().apply {
         addAction(WearSyncService.ACTION_BATCH_UPDATED)
@@ -215,7 +213,7 @@ class MainActivity : ComponentActivity() {
         addAction(WearSyncService.ACTION_DECKS_UPDATED)
       }
     // Context.RECEIVER_NOT_EXPORTED itself is API 33+; ContextCompat.registerReceiver handles the
-    // pre-33 case correctly instead of passing that flag straight to the platform (minSdk is 30).
+    // pre-33 case, so the flag is not passed straight to the platform (minSdk is 30).
     androidx.core.content.ContextCompat.registerReceiver(
       this,
       syncReceiver,
@@ -258,11 +256,10 @@ class MainActivity : ComponentActivity() {
 
   override fun onStop() {
     super.onStop()
-    // Leaving the app mid-session still hands the buffered grades over, rather than waiting for the
-    // next launch.
+    // Leaving mid-session hands the buffered grades over without waiting for the next launch.
     AnswerUploadWorker.scheduleNow(this)
-    // Grades change the due counts the tile, complication and widget show; refresh them once on the
-    // way out instead of after every card.
+    // Grades change the due counts the tile, complication and widget show, so refresh them once on
+    // the way out, not after every card.
     WearSurfaceUpdater.requestRefresh(this)
   }
 
@@ -398,11 +395,11 @@ class MainActivity : ComponentActivity() {
   }
 
   /**
-   * Reconcile a deck's cached queue with AnkiDroid's real schedule: re-request its batch WITHOUT
-   * opening a session or showing the sync arc (no pendingDeckId). The arriving batch is fetched live
-   * from AnkiDroid - reflecting the answers just written back - and refreshes the local cache, so the
-   * next open shows the true next-due instead of the in-session requeue approximation. Best-effort:
-   * on failure the deck still converges on the next manual open/refresh.
+   * Reconcile a deck's cached queue with AnkiDroid's real schedule: re-request its batch without
+   * opening a session or showing the sync arc (no pendingDeckId). The batch is fetched live from
+   * AnkiDroid, so it reflects the answers just written back, and it refreshes the local cache. The
+   * next open then shows the true next-due, not the in-session requeue approximation. Best-effort:
+   * on failure the deck converges on the next manual open or refresh.
    */
   private fun reconcileIfStale(deckId: Long) {
     scope.launch {
@@ -461,7 +458,7 @@ class MainActivity : ComponentActivity() {
     )
   }
 
-  /** Stop the sync-progress arc if the phone never sends the batch, instead of spinning forever. */
+  /** Stop the sync-progress arc if the phone never sends the batch, so it does not spin forever. */
   private fun startDownloadTimeout(deckId: Long) {
     scope.launch {
       kotlinx.coroutines.delay(DOWNLOAD_TIMEOUT_MS)
@@ -614,7 +611,7 @@ class MainActivity : ComponentActivity() {
         throw e
       } catch (e: Exception) {
         // The core restores the card on a failed buffer write (loud-failure contract) so the user
-        // can re-grade; tell them, otherwise the screen just sits on the same card looking dead.
+        // can re-grade. Tell them, or the screen sits on the same card and looks dead.
         Log.e(TAG, "Failed to answer card securely via Rust FFI: ${e.message}", e)
         Toast.makeText(app, "Couldn't save review, try again", Toast.LENGTH_SHORT).show()
       } finally {

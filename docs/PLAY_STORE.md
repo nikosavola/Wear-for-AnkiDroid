@@ -62,10 +62,14 @@ ratio and wants 24-bit images with no alpha channel.
 - Foreground service types: Data sync. The phone app's `SyncService` runs only while it reads the
   due cards from AnkiDroid and pushes them to the watch, posts a progress notification, and stops
   when the sync finishes. This declaration is required for the `dataSync` type on the App content
-  page.
+  page. The declaration form wants a video link: record one with
+  `scripts/record-sync-video.py <phone serial> <watch serial>` against a real phone and paired
+  watch over adb, then upload it to YouTube as unlisted. The script masks the notification shade
+  down to this app's own row, but check the file before uploading. A phone emulator cannot run the
+  sync because it has no Wear OS companion.
 - Government app, financial features, health features, news app: No.
 - Data deletion: not applicable, since there are no accounts. Clearing app storage or uninstalling
-  removes buffered cards and grades; the privacy policy spells this out.
+  removes buffered cards and grades, and the privacy policy says so.
 
 ## Review notes
 

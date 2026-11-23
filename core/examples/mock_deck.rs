@@ -1,13 +1,13 @@
-//! Dev-only helper: emit a serialized due-batch (protobuf+zstd) for a mock/real deck, so the wear
-//! app's full offline review flow can be driven on an emulator or a real watch without the phone's
-//! fetch/push path. Not part of the shipped surface.
+//! Dev-only helper that writes a serialized due batch (protobuf and zstd) for a mock or real deck.
+//! It lets the wear app's offline review flow run on an emulator or a watch without the phone's
+//! fetch and push path. It is not shipped.
 //!
 //! Usage:
 //!   cargo run --example mock_deck -- <out_file> [<deck_id> <deck_name> <card_id>:<note_id>:<front>:<back> ...]
-//! With only <out_file>, emits a default 2-card mock deck. Otherwise builds a deck from the given
-//! id/name and one card per `card_id:note_id:front:back` triple (ord 0, 4 buttons). Passing the
-//! REAL AnkiDroid card_id/note_id/ord makes the graded card match AnkiDroid's primed front card, so
-//! write-back actually applies it.
+//! With only <out_file>, it writes a default 2-card mock deck. Otherwise it builds a deck from the
+//! given id and name, with one card per `card_id:note_id:front:back` triple (ord 0, 4 buttons).
+//! Real AnkiDroid card_id, note_id and ord values make the graded card match AnkiDroid's primed
+//! front card, so write-back applies it.
 #![allow(clippy::print_stderr, reason = "dev tool, not shipped code")]
 use std::io::Write;
 use wearos_core::{WearosCard, WearosDueBatch, serialize_due_batch};
