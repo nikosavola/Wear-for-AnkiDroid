@@ -12,9 +12,21 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 7
+    ignore:
+      # Interval previews must match AnkiDroid's own scheduler, so FSRS and the fuzz RNG move
+      # only by hand, after comparing against rslib.
+      - dependency-name: "fsrs"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "rand"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
     cooldown:
       default-days: 7
+    groups:
+      # init and analyze must run the same major version, so they update in one PR.
+      codeql-action:
+        patterns:
+          - "github/codeql-action/*"
