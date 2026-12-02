@@ -147,8 +147,10 @@ worker cap for you: `just assemble`, `just test`, `just lint`, `just screenshots
 # Rust core unit tests
 cargo test --manifest-path core/Cargo.toml
 
-# JVM tests (JUnit, Robolectric, MockK, Compose under Robolectric)
-JAVA_HOME=<jdk21> ./gradlew :phone:testDebugUnitTest :wear:testDebugUnitTest
+# JVM tests (JUnit, Robolectric, MockK, Compose under Robolectric) and the Konsist
+# architecture rules in architecture/
+JAVA_HOME=<jdk21> ./gradlew :phone:testDebugUnitTest :wear:testDebugUnitTest \
+  :ankidroid-provider:testDebugUnitTest :architecture:testDebugUnitTest
 
 # Formatting, linting and analysis, same checks as CI
 uv run prek run --all-files

@@ -88,10 +88,10 @@ rust-test:
 vendor-check:
     scripts/vendor-rslib.sh --check
 
-# Run the host-JVM (Robolectric, MockK) unit tests for both apps
+# Run the host-JVM (Robolectric, MockK) unit tests and the Konsist architecture rules
 [group('test')]
 test:
-    {{ gradle }} :phone:testDebugUnitTest :wear:testDebugUnitTest
+    {{ gradle }} :phone:testDebugUnitTest :wear:testDebugUnitTest :ankidroid-provider:testDebugUnitTest :architecture:testDebugUnitTest
 
 # Run the instrumented phone tests against a device with AnkiDroid installed. They skip without it
 [group('test')]
@@ -102,7 +102,8 @@ test-instrumented serial='emulator-5556':
 [group('test')]
 verify:
     {{ gradle }} lintAll :phone:assembleDebug :wear:assembleDebug \
-        :phone:testDebugUnitTest :wear:testDebugUnitTest --no-daemon
+        :phone:testDebugUnitTest :wear:testDebugUnitTest :ankidroid-provider:testDebugUnitTest \
+        :architecture:testDebugUnitTest --no-daemon
     cargo test --manifest-path core/Cargo.toml
 
 # Recapture the README screenshots from a Wear OS emulator with demo decks seeded on it

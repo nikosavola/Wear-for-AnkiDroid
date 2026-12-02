@@ -92,12 +92,12 @@ jobs:
         run: command -v cargo-ndk >/dev/null || cargo install cargo-ndk --locked
       - name: Run Rust Core Tests
         run: cargo test --manifest-path core/Cargo.toml
-      - name: Run Kotlin Unit Tests (phone + wear)
+      - name: Run Kotlin Unit Tests (phone, wear, provider, architecture)
         # Robolectric + host-JNA tests: the full FFI surface runs on the JVM (jna.library.path
         # points at the host-built libwearos_core.so via the compileRustHost task dependency).
-        run: ./gradlew :phone:testDebugUnitTest :wear:testDebugUnitTest --no-daemon
-      - name: Run Android Lint (phone + wear)
-        run: ./gradlew :phone:lintDebug :wear:lintDebug --no-daemon
+        run: ./gradlew :phone:testDebugUnitTest :wear:testDebugUnitTest :ankidroid-provider:testDebugUnitTest :architecture:testDebugUnitTest --no-daemon
+      - name: Run Android Lint (phone, wear, provider)
+        run: ./gradlew :phone:lintDebug :wear:lintDebug :ankidroid-provider:lintDebug --no-daemon
       - name: Build Release (unsigned, exercises R8/minify)
         # CI has no upload key, so the release signing config is skipped and the APKs are unsigned.
         # The point is exercising R8 with the JNA and UniFFI keep rules, not a distributable build.
