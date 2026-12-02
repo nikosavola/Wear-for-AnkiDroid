@@ -38,6 +38,10 @@ subprojects {
         config.setFrom(rootProject.file("config/detekt/detekt.yml"))
     }
 
+    dependencies {
+        add("detektPlugins", rootProject.extensions.getByType<VersionCatalogsExtension>().named("libs").findLibrary("compose-rules-detekt").get())
+    }
+
     tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
         exclude("**/bindings/**")
         exclude("**/jniLibs/**")

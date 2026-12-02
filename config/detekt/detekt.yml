@@ -93,10 +93,11 @@ style:
   # The rules below are new in 2.0 or off by default and allRules switched them on. Each conflicts
   # with a deliberate choice, like the ktlint disables in .editorconfig.
   # ktfmt owns formatting, including multiline raw-string indentation in the CardBitmapRenderer HTML.
-  MultilineRawStringIndentation:
-    active: false
   # We put the companion object at the top, but ClassOrdering wants it after the methods.
   ClassOrdering:
+    active: false
+  # Small related types share a file, such as the models in Models.kt.
+  OneTopLevelClassOrObjectPerFile:
     active: false
   # ankidroid-provider uses explicit API mode, which requires the modifier this rule calls redundant.
   RedundantVisibilityModifier:
@@ -120,4 +121,17 @@ potential-bugs:
   # lateinit is idiomatic for Android views and services set up in onCreate or onBind. It is off by
   # default and allRules turned it on.
   LateinitUsage:
+    active: false
+standard-library:
+  # The rule counts the CSS and JS in the card renderer's raw strings as mis-indented.
+  MultilineRawStringIndentation:
+    active: false
+Compose:
+  # PhoneViewModel is a plain Compose state holder for one screen, and its private section
+  # composables read it directly. Hoisting each field would add parameters without isolating state.
+  ViewModelForwarding:
+    active: false
+  # Strong skipping is on by default with the Kotlin 2 Compose compiler, so List parameters are
+  # not a recomposition hazard.
+  UnstableCollections:
     active: false

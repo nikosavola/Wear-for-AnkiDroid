@@ -11,7 +11,8 @@ jna = "5.19.1"
 coroutines = "1.9.0"
 ktlint = "14.2.0"
 ktfmt = "0.27.0"
-detekt = "2.0.0-alpha.6"
+detekt = "2.0.0-alpha.7"
+compose-rules = "0.6.10"
 # Testing
 junit = "4.13.2"
 robolectric = "4.16.1"
@@ -26,6 +27,7 @@ glance-wear = "1.0.0-alpha21"
 remote-compose = "1.0.0-alpha22"
 
 [libraries]
+compose-rules-detekt = { group = "io.nlopez.compose.rules", name = "detekt", version.ref = "compose-rules" }
 androidx-appfunctions = { module = "androidx.appfunctions:appfunctions", version.ref = "appfunctions" }
 androidx-appfunctions-compiler = { module = "androidx.appfunctions:appfunctions-compiler", version.ref = "appfunctions" }
 # Kotlin and Coroutines
