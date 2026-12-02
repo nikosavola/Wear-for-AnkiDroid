@@ -3,7 +3,6 @@ package fi.nikosavola.wearforankidroid.phone
 import android.content.Context
 import android.util.Log
 import fi.nikosavola.ankidroid.provider.AnkiDroidProvider
-import fi.nikosavola.ankidroid.provider.AppliedAnswerStore
 import fi.nikosavola.ankidroid.provider.CardPosition
 import fi.nikosavola.ankidroid.provider.DeckSelector
 import fi.nikosavola.ankidroid.provider.NoteType
@@ -68,8 +67,7 @@ class AnkiDroidBridge(
       )
 
     // Card type 3 is relearning: it decides learn vs relearn steps, which the queue cannot (a
-    // lapsed
-    // card sits in the learning queue).
+    // lapsed card sits in the learning queue).
     private const val CARD_TYPE_RELEARNING = 3
 
     /**
@@ -299,7 +297,7 @@ class AnkiDroidBridge(
   fun fetchDueBatch(deckId: DeckId, limit: Int, forceMock: Boolean = false): WearosDueBatch {
     if (forceMock) {
       Log.i(TAG, "Mock mode forced. Returning mock due batch.")
-      return getMockDueBatch(deckId)
+      return mockDueBatch(deckId)
     }
     // Unavailable gives an empty batch, never mocks: mock cards stamped with the real deck id would
     // clobber the cached deck and, if graded, enter the buffer as answers that never settle.
@@ -604,7 +602,7 @@ class AnkiDroidBridge(
    */
   fun fetchNewCards(deckId: DeckId, limit: Int, forceMock: Boolean = false): WearosDueBatch {
     if (forceMock) {
-      return getMockDueBatch(deckId).let { it.copy(deckName = "${it.deckName} (new)") }
+      return mockDueBatch(deckId).let { it.copy(deckName = "${it.deckName} (new)") }
     }
     if (!isAnkiDroidAvailable()) {
       return WearosDueBatch(deckId = deckId.value, deckName = "New cards", cards = emptyList())
@@ -671,9 +669,8 @@ class AnkiDroidBridge(
   fun writeAnswersBack(answers: List<WearosAnswer>, readOnly: Boolean = false): WriteBackOutcome {
     if (readOnly) {
       // Read-only test mode runs the full sync round-trip, including the clear_answers handshake
-      // that
-      // empties the watch buffer, without touching the real collection. The reviews are discarded,
-      // not scheduled.
+      // that empties the watch buffer, without touching the real collection. The reviews are
+      // discarded, not scheduled.
       Log.w(
         TAG,
         "Read-only mode ON: NOT writing ${answers.size} answers to AnkiDroid; reporting them " +
@@ -692,96 +689,5 @@ class AnkiDroidBridge(
       )
     }
     return provider.writeAnswers(reviews, PrefsAppliedAnswerStore(context))
-  }
-
-  private fun getMockDueBatch(deckId: DeckId): WearosDueBatch {
-    val mockCards =
-      listOf(
-        WearosCard(
-          id = 101,
-          noteId = 1001,
-          ord = 0,
-          front = "What is the primary architectural language of the WearOS core?",
-          back = "Rust! For high safety, memory efficiency, and native speeds on our watch.",
-          buttonCount = 4,
-          nextReviewTimes = listOf("1m", "10m", "4d", "7d"),
-        ),
-        WearosCard(
-          id = 102,
-          noteId = 1002,
-          ord = 0,
-          front = "How do the phone and watch synchronize offline-first?",
-          back = "Using the Google Wearable DataClient API with local SQLite buffers.",
-          buttonCount = 4,
-          nextReviewTimes = listOf("2m", "15m", "5d", "9d"),
-        ),
-        WearosCard(
-          id = 103,
-          noteId = 1003,
-          ord = 0,
-          front = "Is Wear for AnkiDroid affiliated with the abandoned 'wlky/AnkiDroid-Wear'?",
-          back =
-            "No, it is a clean, blank-slate re-architecture designed against modern WearOS 6 APIs.",
-          buttonCount = 3,
-          nextReviewTimes = listOf("1m", "8m", "3d"),
-        ),
-        WearosCard(
-          id = 104,
-          noteId = 1004,
-          ord = 0,
-          front = "What FSRS stands for in modern spacing repetition?",
-          back = "Free Spaced Repetition Scheduler (the successor of SM-2 algorithm).",
-          buttonCount = 4,
-          nextReviewTimes = listOf("1m", "12m", "6d", "12d"),
-        ),
-      )
-
-    return WearosDueBatch(
-      deckId = deckId.value,
-      deckName =
-        if (deckId == DeckId(123L)) {
-          "Japanese Vocab (Mock)"
-        } else if (deckId == DeckId(456L)) {
-          "Medical Anatomy (Mock)"
-        } else {
-          "WearOS Dev (Mock Deck)"
-        },
-      cards = mockCards,
-    )
-  }
-}
-
-/**
- * SharedPreferences-backed [AppliedAnswerStore]: ids of answers already applied to the collection,
- * so a re-send after a missed clear_answers can never double-apply (e.g. a relearn card
- * re-presented in the same session). Persisted (re-sends span separate syncs / process restarts)
- * and capped to the most recent [MAX_APPLIED_IDS]. One instance per write-back pass.
- */
-private class PrefsAppliedAnswerStore(private val context: Context) : AppliedAnswerStore {
-  private val ids: LinkedHashSet<String> by lazy {
-    val raw = prefs().getString(KEY_APPLIED_IDS, "").orEmpty()
-    LinkedHashSet(raw.split(",").filter { it.isNotEmpty() })
-  }
-
-  private fun prefs() = context.getSharedPreferences(DEDUPE_PREFS, Context.MODE_PRIVATE)
-
-  override fun appliedIds(): Set<String> = ids
-
-  override fun markApplied(id: String) {
-    ids.add(id)
-    val trimmed = if (ids.size > MAX_APPLIED_IDS) ids.toList().takeLast(MAX_APPLIED_IDS) else ids
-    prefs()
-      .edit()
-      .putString(KEY_APPLIED_IDS, trimmed.joinToString(","))
-      // commit() (not apply()): the id must be durably recorded before the next scheduler update.
-      // An async apply() could lose the record if the service is killed between the update and the
-      // flush, reopening the double-apply window this store exists to close.
-      .commit()
-  }
-
-  private companion object {
-    const val DEDUPE_PREFS = "writeback_applied"
-    const val KEY_APPLIED_IDS = "applied_ids"
-    const val MAX_APPLIED_IDS = 500
   }
 }
