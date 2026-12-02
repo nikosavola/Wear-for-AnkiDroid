@@ -1,6 +1,6 @@
 [versions]
 # Alpha: AppFunctions is a preview API, and alpha13 uses @AppFunctionDeclaration.
-appfunctions = "1.0.0-alpha13"
+appfunctions = "1.0.0"
 # KSP2 versions are not tied to the Kotlin version.
 ksp = "2.3.12"
 agp = "9.6.0-alpha02"
