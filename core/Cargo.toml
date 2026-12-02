@@ -32,7 +32,7 @@ zstd = "0.14"
 # Protobuf via derive macros, so no protoc is needed. Messages are in proto.rs.
 prost = "0.14"
 # The FSRS crate rslib uses. Anki 26.05 pins 5.2.0, which has the same NextStates API.
-fsrs = { version = "6.6.2", default-features = false }
+fsrs = { version = "7.0.0", default-features = false }
 # rslib draws its interval fuzz from rand's StdRng. The same version gives the same numbers.
 rand = { version = "0.9.4", default-features = false, features = ["std_rng"] }
 # Anki's rslib scheduler states, vendored verbatim in vendor/anki behind a type-check-only shim.
