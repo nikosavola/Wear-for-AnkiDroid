@@ -7,6 +7,7 @@ import android.os.Build
 import android.text.format.DateUtils
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -152,7 +153,7 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
 
   var progressIndeterminate by mutableStateOf(false)
 
-  var progressFraction by mutableStateOf(0f)
+  var progressFraction by mutableFloatStateOf(0f)
 
   var lastSyncLabel by mutableStateOf("Not synced yet")
     private set

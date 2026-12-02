@@ -28,8 +28,8 @@ import androidx.wear.compose.material3.Text
 @Composable
 fun FolderCard(
   name: String,
-  modifier: Modifier,
   onClick: () -> Unit,
+  modifier: Modifier = Modifier,
   onLongClick: (() -> Unit)? = null,
   transformation: SurfaceTransformation? = null,
 ) {
@@ -74,8 +74,8 @@ fun FolderCard(
 fun DeckCard(
   label: String,
   dueNow: Int?,
-  modifier: Modifier,
   onClick: () -> Unit,
+  modifier: Modifier = Modifier,
   onLongClick: (() -> Unit)? = null,
   transformation: SurfaceTransformation? = null,
 ) {

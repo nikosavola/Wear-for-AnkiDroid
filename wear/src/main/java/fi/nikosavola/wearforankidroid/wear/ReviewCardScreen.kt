@@ -108,8 +108,8 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSession, card: WearosC
         onUndoLast = { undoLastAnswer(it) },
         typeExpected = typeExpected,
         typed = typed,
-        onTyped = { typed = it },
-        onTypeFocused = { typeAnswerFocused = it },
+        onTypeChange = { typed = it },
+        onTypeFocusChange = { typeAnswerFocused = it },
       ) {
         session.revealAnswer()
         isRevealed = true
@@ -157,7 +157,7 @@ internal fun TypeAnswerField(
   value: String,
   onValueChange: (String) -> Unit,
   modifier: Modifier = Modifier,
-  onFocusedChanged: (Boolean) -> Unit = {},
+  onFocusChange: (Boolean) -> Unit = {},
 ) {
   var focused by remember { mutableStateOf(false) }
   val style = MaterialTheme.typography.bodyMedium
@@ -188,7 +188,7 @@ internal fun TypeAnswerField(
     modifier =
       modifier.fillMaxWidth(0.9f).onFocusChanged {
         focused = it.isFocused
-        onFocusedChanged(it.isFocused)
+        onFocusChange(it.isFocused)
       },
   )
 }

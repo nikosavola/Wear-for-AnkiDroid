@@ -108,12 +108,12 @@ const val SUPPORTING_PANE_TAG = "supporting_pane"
  * Sync.
  */
 @Composable
-fun PhoneScreen(vm: PhoneViewModel, actions: PhoneActions) {
+fun PhoneScreen(vm: PhoneViewModel, actions: PhoneActions, modifier: Modifier = Modifier) {
   val sizeClass = currentWindowAdaptiveInfo().windowSizeClass
   val twoPane = sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
   // Host in a Surface so LocalContentColor is onBackground everywhere; unstyled Text is otherwise
   // nearly invisible in dark mode.
-  Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+  Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
     if (twoPane) TwoPaneLayout(vm, actions) else CompactLayout(vm, actions)
   }
   PhoneDialogs(vm, actions)
@@ -342,8 +342,10 @@ private fun LazyListScope.deckItems(vm: PhoneViewModel, actions: PhoneActions) {
     isExpanded = { searching || it in vm.expandedFolders },
     onToggleFolder = { if (!searching) vm.toggleFolder(it) },
     checkedOf = { vm.deckSelection[it] ?: true },
-    onDeckChecked = { id, checked -> vm.setDeckSelected(id, checked) },
-    onFolderChecked = { row, checked -> row.deckIds.forEach { vm.setDeckSelected(it, checked) } },
+    onDeckCheckedChange = { id, checked -> vm.setDeckSelected(id, checked) },
+    onFolderCheckedChange = { row, checked ->
+      row.deckIds.forEach { vm.setDeckSelected(it, checked) }
+    },
     dueCountOf = { row ->
       row.deckIds.mapNotNull { vm.deckCounts[it] }.takeIf { it.isNotEmpty() }?.sum()
     },
@@ -653,6 +655,7 @@ private fun escapeClears(
 }
 
 @Composable
+@Suppress("MultipleEmitters") // Emits straight into the caller's Column, which owns the spacing.
 private fun SyncProgress(vm: PhoneViewModel) {
   vm.syncStatusMessage?.let {
     Text(

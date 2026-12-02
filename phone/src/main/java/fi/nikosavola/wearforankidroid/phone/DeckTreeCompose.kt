@@ -61,8 +61,8 @@ fun LazyListScope.deckTreeItems(
   isExpanded: (String) -> Boolean,
   onToggleFolder: (String) -> Unit,
   checkedOf: (DeckId) -> Boolean,
-  onDeckChecked: (DeckId, Boolean) -> Unit,
-  onFolderChecked: (DeckRow, Boolean) -> Unit,
+  onDeckCheckedChange: (DeckId, Boolean) -> Unit,
+  onFolderCheckedChange: (DeckRow, Boolean) -> Unit,
   dueCountOf: (DeckRow) -> Int?,
   menu: DeckRowMenu = DeckRowMenu(),
   itemModifier: Modifier = Modifier,
@@ -76,7 +76,7 @@ fun LazyListScope.deckTreeItems(
           isExpanded(row.path),
           { onToggleFolder(row.path) },
           checkedOf,
-          onFolderChecked,
+          onFolderCheckedChange,
           dueCountOf(row),
           onLongClick = { menuOpen = true },
         )
@@ -84,7 +84,7 @@ fun LazyListScope.deckTreeItems(
         DeckLeafRow(
           row,
           checkedOf,
-          onDeckChecked,
+          onDeckCheckedChange,
           dueCountOf(row),
           onLongClick = { menuOpen = true },
         )
@@ -139,7 +139,7 @@ private fun FolderRow(
   expanded: Boolean,
   onToggle: () -> Unit,
   checkedOf: (DeckId) -> Boolean,
-  onFolderChecked: (DeckRow, Boolean) -> Unit,
+  onFolderCheckedChange: (DeckRow, Boolean) -> Unit,
   due: Int?,
   onLongClick: () -> Unit,
 ) {
@@ -174,7 +174,7 @@ private fun FolderRow(
         Spacer(Modifier.width(4.dp))
         // A folder that is only partly selected shows the indeterminate dash; a tap still
         // selects everything, or clears everything when it already is.
-        TriStateCheckbox(state = checkState, onClick = { onFolderChecked(row, !allChecked) })
+        TriStateCheckbox(state = checkState, onClick = { onFolderCheckedChange(row, !allChecked) })
         Icon(
           painter = painterResource(id = R.drawable.ic_folder),
           contentDescription = null,
@@ -197,14 +197,14 @@ private fun FolderRow(
 private fun DeckLeafRow(
   row: DeckRow,
   checkedOf: (DeckId) -> Boolean,
-  onDeckChecked: (DeckId, Boolean) -> Unit,
+  onDeckCheckedChange: (DeckId, Boolean) -> Unit,
   due: Int?,
   onLongClick: () -> Unit,
 ) {
   val id = row.node.deckId ?: return
   SegmentedListItem(
     checked = checkedOf(id),
-    onCheckedChange = { onDeckChecked(id, it) },
+    onCheckedChange = { onDeckCheckedChange(id, it) },
     onLongClick = onLongClick,
     onLongClickLabel = "More options",
     shapes = ListItemDefaults.segmentedShapes(row.index, row.siblingCount),

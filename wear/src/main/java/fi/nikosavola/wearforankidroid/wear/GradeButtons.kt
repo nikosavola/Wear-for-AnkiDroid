@@ -72,8 +72,9 @@ fun GradeEdgeButtons(
   card: WearosCard,
   enabled: Boolean,
   colored: Boolean,
-  chrome: @Composable () -> Unit = {},
   onGrade: (ease: Int) -> Unit,
+  modifier: Modifier = Modifier,
+  chrome: @Composable () -> Unit = {},
 ) {
   // Stable across recompositions of the same card so the pointerInput gesture isn't re-registered
   // each frame (gradeSpecs depends only on the button count).
@@ -88,8 +89,7 @@ fun GradeEdgeButtons(
   // never shows through the labels.
   val background = MaterialTheme.colorScheme.background
   // Taps on the bottom strip map the x-position to a button (3 or 4 grades, Anki's ease scheme).
-  // The
-  // handler sits on this root Box because Compose only shares a gesture with the node's direct
+  // The handler sits on this root Box because Compose only shares a gesture with the node's direct
   // siblings, here the scrolling answer. It never consumes the down, so everything else on the
   // screen sees the gesture as before; a drag that scrolls consumes the moves and cancels the tap.
   val tapStrip =
@@ -107,10 +107,10 @@ fun GradeEdgeButtons(
         }
       }
     }
-  Box(modifier = Modifier.fillMaxSize().then(tapStrip)) {
+  Box(modifier = modifier.fillMaxSize().then(tapStrip)) {
     // Visual layer: the caller's [chrome] (progress ring etc.) and the pills, cached as one GPU
-    // layer
-    // so the arcs and rotated glyphs aren't re-rasterized while the card scrolls underneath. Pills
+    // layer so the arcs and rotated glyphs aren't re-rasterized while the card scrolls underneath.
+    // Pills
     // are sized to their text (so the label is centered inside each pill) and decorative for a11y:
     // curvedText would otherwise expose each label as its own node, duplicating the accessible
     // overlay below, which is the single labelled + activatable representation.

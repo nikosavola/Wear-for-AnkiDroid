@@ -142,7 +142,7 @@ internal fun MainActivity.DeckScreen(session: ReviewSession) {
 private fun MainActivity.DeckStatsCard(
   session: ReviewSession,
   transformation: SurfaceTransformation,
-  modifier: Modifier,
+  modifier: Modifier = Modifier,
 ) {
   val statsDescription =
     "${session.getTotalCards()} due" +

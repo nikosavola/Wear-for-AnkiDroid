@@ -55,6 +55,9 @@ import uniffi.wearos_core.WearosCard
  * [progressTrigger] is the Activity's grade counter, so answering or undoing refreshes the ring.
  */
 @Composable
+@Suppress(
+  "MultipleEmitters"
+) // Layered into the caller's Box, so the three emitters share its bounds.
 internal fun ReviewProgress(session: ReviewSession, progressTrigger: Int, style: CurvedTextStyle) {
   // Native calls once per grade, not on every draw of the ring.
   val fraction = remember(session, progressTrigger) { session.getProgressFraction() }
@@ -124,8 +127,8 @@ internal fun BoxScope.ReviewFront(
   onUndoLast: (ReviewSession) -> Unit,
   typeExpected: String?,
   typed: String,
-  onTyped: (String) -> Unit,
-  onTypeFocused: (Boolean) -> Unit,
+  onTypeChange: (String) -> Unit,
+  onTypeFocusChange: (Boolean) -> Unit,
   onReveal: () -> Unit,
 ) {
   Column(
@@ -156,7 +159,11 @@ internal fun BoxScope.ReviewFront(
     )
     if (typeExpected != null) {
       Spacer(modifier = Modifier.height(10.dp))
-      TypeAnswerField(value = typed, onValueChange = onTyped, onFocusedChanged = onTypeFocused)
+      TypeAnswerField(
+        value = typed,
+        onValueChange = onTypeChange,
+        onFocusChange = onTypeFocusChange,
+      )
     }
   }
   val hintColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -249,9 +256,9 @@ internal fun BoxScope.ReviewAnswer(
     card = card,
     enabled = gradeEnabled,
     colored = coloredButtons,
-    chrome = { if (showProgress) ReviewProgress(session, progressTrigger, curvedStyle) },
-  ) { ease ->
-    onGrade(ease, System.currentTimeMillis() - cardStartTime)
+    onGrade = { ease -> onGrade(ease, System.currentTimeMillis() - cardStartTime) },
+  ) {
+    if (showProgress) ReviewProgress(session, progressTrigger, curvedStyle)
   }
 }
 
@@ -269,8 +276,8 @@ internal fun CardSideContent(
   spokenText: String,
   fontScale: Float,
   cardFont: WatchSettings.CardFont,
-  forceNative: Boolean = false,
   modifier: Modifier = Modifier,
+  forceNative: Boolean = false,
 ) {
   val context = LocalContext.current
   val widthPx = decodeWidthPx()

@@ -60,15 +60,16 @@ internal fun MainActivity.SettingsScreen() {
         )
       }
       item {
-        settingChoiceRow(
+        SettingChoiceRow(
           label = "Text size",
           options = listOf(0.9f to "S", 1.0f to "M", 1.3f to "L", 1.6f to "XL", 1.8f to "2XL"),
           selected = fontScale,
           modifier = Modifier.transformedHeight(this, transformSpec),
-        ) { scale ->
-          fontScale = scale
-          WatchSettings.setFontScale(activity, scale)
-        }
+          onSelect = { scale ->
+            fontScale = scale
+            WatchSettings.setFontScale(activity, scale)
+          },
+        )
       }
       item {
         // Live preview at the chosen size + font.
@@ -89,7 +90,7 @@ internal fun MainActivity.SettingsScreen() {
         )
       }
       item {
-        settingChoiceRow(
+        SettingChoiceRow(
           label = "Card font",
           options =
             listOf(
@@ -99,10 +100,11 @@ internal fun MainActivity.SettingsScreen() {
             ),
           selected = cardFont,
           modifier = Modifier.transformedHeight(this, transformSpec),
-        ) { font ->
-          cardFont = font
-          WatchSettings.setCardFont(activity, font)
-        }
+          onSelect = { font ->
+            cardFont = font
+            WatchSettings.setCardFont(activity, font)
+          },
+        )
       }
       settingSwitchItem(
         checked = ttsEnabled,
@@ -114,16 +116,17 @@ internal fun MainActivity.SettingsScreen() {
         WatchSettings.setTtsEnabled(activity, it)
       }
       item {
-        settingChoiceRow(
+        SettingChoiceRow(
           label = "Speech rate",
           options = listOf(0.7f to "Slow", 1.0f to "Normal", 1.4f to "Fast"),
           selected = speechRate,
           modifier = Modifier.transformedHeight(this, transformSpec),
-        ) { rate ->
-          speechRate = rate
-          WatchSettings.setSpeechRate(activity, rate)
-          tts?.setSpeechRate(rate)
-        }
+          onSelect = { rate ->
+            speechRate = rate
+            WatchSettings.setSpeechRate(activity, rate)
+            tts?.setSpeechRate(rate)
+          },
+        )
       }
       settingSwitchItem(
         checked = keepScreenOn,
@@ -192,7 +195,9 @@ internal fun TransformingLazyColumnScope.aboutSection(
  */
 private fun MainActivity.appVersionName(): String = runCatching {
   packageManager.getPackageInfo(packageName, 0).versionName
-}.getOrNull().orEmpty()
+}
+  .getOrNull()
+  .orEmpty()
 
 /**
  * A labelled group of mutually-exclusive [TextToggleButton]s; the selected one is checked and
@@ -200,12 +205,12 @@ private fun MainActivity.appVersionName(): String = runCatching {
  * watch width.
  */
 @Composable
-internal fun <T> settingChoiceRow(
+internal fun <T> SettingChoiceRow(
   label: String,
   options: List<Pair<T, String>>,
   selected: T,
-  modifier: Modifier = Modifier,
   onSelect: (T) -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
     Text(

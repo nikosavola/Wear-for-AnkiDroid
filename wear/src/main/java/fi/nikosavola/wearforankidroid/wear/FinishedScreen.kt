@@ -50,12 +50,14 @@ fun FinishedScreenContent(
   outstandingCount: Int,
   transformSpec: TransformationSpec,
   onSyncAndBack: () -> Unit,
+  modifier: Modifier = Modifier,
   learningLater: Int = 0,
   learningDueInMinutes: Long? = null,
   newCardControls: (TransformingLazyColumnScope.() -> Unit)? = null,
 ) {
   val listState = rememberTransformingLazyColumnState()
   ScreenScaffold(
+    modifier = modifier,
     scrollState = listState,
     edgeButton = {
       EdgeButton(onClick = onSyncAndBack, buttonSize = EdgeButtonSize.Medium) {
@@ -87,44 +89,7 @@ fun FinishedScreenContent(
           modifier = Modifier.padding(horizontal = 16.dp),
         )
       }
-      // Session recap: how many reviews (relearned cards count more than once), ease split, time.
-      if (summary.total > 0) {
-        item {
-          Card(
-            onClick = {},
-            transformation = SurfaceTransformation(transformSpec),
-            modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
-          ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-              StatNumeral(
-                label = "Reviews",
-                value = "${summary.total}",
-                color = MaterialTheme.colorScheme.primary,
-              )
-              Text(
-                text = "in ${formatDuration(summary.totalTimeMs)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-              Text(
-                text =
-                  "Again ${summary.again} · Hard ${summary.hard} · " +
-                    "Good ${summary.good} · Easy ${summary.easy}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-              )
-              if (reviewedToday > 0) {
-                Text(
-                  text = "Today: $reviewedToday 🔥",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.secondary,
-                )
-              }
-            }
-          }
-        }
-      }
+      if (summary.total > 0) recapItem(summary, reviewedToday, transformSpec)
       item {
         Text(
           text = "Outstanding reviews: $outstandingCount",
@@ -154,6 +119,49 @@ fun FinishedScreenContent(
       newCardControls?.invoke(this)
     }
     ScrollIndicator(listState, Modifier.fillMaxSize())
+  }
+}
+
+/** Session recap: how many reviews (relearned cards count more than once), ease split, time. */
+private fun TransformingLazyColumnScope.recapItem(
+  summary: SessionSummary,
+  reviewedToday: Int,
+  transformSpec: TransformationSpec,
+) {
+  item {
+    Card(
+      onClick = {},
+      transformation = SurfaceTransformation(transformSpec),
+      modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
+    ) {
+      Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        StatNumeral(
+          label = "Reviews",
+          value = "${summary.total}",
+          color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+          text = "in ${formatDuration(summary.totalTimeMs)}",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+          text =
+            "Again ${summary.again} · Hard ${summary.hard} · " +
+              "Good ${summary.good} · Easy ${summary.easy}",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          textAlign = TextAlign.Center,
+        )
+        if (reviewedToday > 0) {
+          Text(
+            text = "Today: $reviewedToday 🔥",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.secondary,
+          )
+        }
+      }
+    }
   }
 }
 

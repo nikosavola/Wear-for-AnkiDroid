@@ -77,11 +77,11 @@ class MainActivity : ComponentActivity() {
       vm.cardCompletedTrigger = value
     }
 
-  internal var outstandingAnswersCount by mutableStateOf(0)
+  internal var outstandingAnswersCount by mutableIntStateOf(0)
   // Age (seconds) of the oldest un-synced review, to nudge the user when reviews go stale.
   internal var outstandingOldestSecs by mutableLongStateOf(0L)
   // Reviews completed since local midnight (motivational counter).
-  internal var reviewedToday by mutableStateOf(0)
+  internal var reviewedToday by mutableIntStateOf(0)
   internal var ttsEnabled by mutableStateOf(false)
 
   // User settings mirrored into Compose state (persisted via WatchSettings). Changing any of these

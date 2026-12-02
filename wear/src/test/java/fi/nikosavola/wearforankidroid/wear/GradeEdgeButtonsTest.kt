@@ -181,7 +181,7 @@ class GradeEdgeButtonsTest {
       MaterialTheme {
         Box(Modifier.size(200.dp).testTag("host")) {
           Column(Modifier.fillMaxSize().verticalScroll(scroll)) { Spacer(Modifier.height(1000.dp)) }
-          GradeEdgeButtons(card(4), enabled = true, colored = true) { graded = it }
+          GradeEdgeButtons(card(4), enabled = true, colored = true, onGrade = { graded = it })
         }
       }
     }

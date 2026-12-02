@@ -180,8 +180,11 @@ internal class AnswerWriter(
         )
         ?.use { cursor ->
           val idx = cursor.getColumnIndex(CardColumns.REPS)
-          if (idx != -1 && cursor.moveToFirst() && !cursor.isNull(idx)) cursor.getLong(idx)
-          else null
+          if (idx != -1 && cursor.moveToFirst() && !cursor.isNull(idx)) {
+            cursor.getLong(idx)
+          } else {
+            null
+          }
         }
     } catch (e: Exception) {
       Log.w(TAG, "Card reps unavailable for note $noteId/$ord; falling back to the row count.", e)
@@ -195,8 +198,11 @@ internal class AnswerWriter(
         .query(AnkiDroidContract.SELECTED_DECK_URI, arrayOf(DeckColumns.ID), null, null, null)
         ?.use { cursor ->
           val idx = cursor.getColumnIndex(DeckColumns.ID)
-          if (idx != -1 && cursor.moveToFirst() && !cursor.isNull(idx)) cursor.getLong(idx)
-          else null
+          if (idx != -1 && cursor.moveToFirst() && !cursor.isNull(idx)) {
+            cursor.getLong(idx)
+          } else {
+            null
+          }
         }
     } catch (e: Exception) {
       Log.w(TAG, "Selected deck unavailable (${e.message}); using the head-gated fallback.")
@@ -331,8 +337,11 @@ internal class AnswerWriter(
         if (!cursor.moveToFirst()) return null
         val noteIdIdx = cursor.getColumnIndex(ScheduleColumns.NOTE_ID)
         val ordIdx = cursor.getColumnIndex(ScheduleColumns.ORD)
-        if (noteIdIdx < 0 || ordIdx < 0) null
-        else cursor.getLong(noteIdIdx) to cursor.getInt(ordIdx)
+        if (noteIdIdx < 0 || ordIdx < 0) {
+          null
+        } else {
+          cursor.getLong(noteIdIdx) to cursor.getInt(ordIdx)
+        }
       }
     } catch (e: Exception) {
       Log.w(TAG, "Scheduler prime query failed; skipping write-back this pass: ${e.message}")
