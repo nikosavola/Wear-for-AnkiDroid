@@ -29,19 +29,23 @@ complexity:
   active: true
   LongMethod:
     active: true
-    allowedLines: 120
+    allowedLines: 60
+    # Composable bodies are declarative UI trees, so length is not a complexity signal there.
+    ignoreAnnotated: ['Composable']
   CyclomaticComplexMethod:
     active: true
-    allowedComplexity: 25
+    allowedComplexity: 15
+    # Test fakes dispatch on many cases by design.
+    excludes: ['**/test/**', '**/androidTest/**']
   NestedBlockDepth:
     active: true
-    allowedDepth: 8
+    allowedDepth: 4
   # Composables legitimately take many parameters (hoisted state and event callbacks), for example
   # ReviewAnswer and DeckSelectionTree.
   LongParameterList:
     active: true
-    allowedFunctionParameters: 11
-    allowedConstructorParameters: 11
+    allowedFunctionParameters: 7
+    allowedConstructorParameters: 8
     ignoreDefaultParameters: true
   LargeClass:
     active: false
@@ -93,6 +97,9 @@ style:
     active: false
   # We put the companion object at the top, but ClassOrdering wants it after the methods.
   ClassOrdering:
+    active: false
+  # ankidroid-provider uses explicit API mode, which requires the modifier this rule calls redundant.
+  RedundantVisibilityModifier:
     active: false
   # Raw strings would not make the escaped base64 and regex strings clearer.
   StringShouldBeRawString:

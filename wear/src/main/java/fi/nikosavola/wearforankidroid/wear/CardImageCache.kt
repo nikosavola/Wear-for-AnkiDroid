@@ -63,10 +63,10 @@ object CardImageCache {
   }
 
   /**
-   * Delete cached card-side images whose card id is in no cached deck. The img_<id>_<side>.png
-   * filename contract with the phone is unchanged, and images for cards still present are kept. Unchanged images are not re-sent
-   * by the phone, so a card that leaves the pool and later returns is recovered by
-   * [restoreMissingImages] from the Data Item the phone still holds.
+   * Delete cached card-side images whose card id is in no cached deck. Images for cards still
+   * present are kept. The phone does not re-send unchanged images, so a card that leaves the pool
+   * and later returns is recovered by [restoreMissingImages] from the Data Item the phone still
+   * holds.
    */
   fun pruneImages(context: Context, validCardIds: Set<Long>) {
     CardBitmaps.clear()

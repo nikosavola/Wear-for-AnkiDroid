@@ -40,47 +40,7 @@ class AnkiTileService : Material3TileService() {
       primaryLayout(
         titleSlot = { text(getString(R.string.app_name).layoutString, typography = Typography.LABEL_SMALL) },
         onClick = launchClickable("open_ankidroid_wear", deckId = null),
-        mainSlot = {
-          val column =
-            LayoutElementBuilders.Column.Builder()
-              .setWidth(androidx.wear.protolayout.DimensionBuilders.expand())
-          if (data.neverSynced) {
-            column
-              .addContent(text("Not synced yet".layoutString, typography = Typography.TITLE_MEDIUM))
-              .addContent(
-                text(
-                  "Open Wear for AnkiDroid on your phone and sync".layoutString,
-                  typography = Typography.BODY_SMALL,
-                  color = colorScheme.onSurfaceVariant,
-                  maxLines = 3,
-                )
-              )
-          } else {
-            val caughtUp = data.dueCount == 0
-            column
-              .addContent(
-                text(
-                  data.dueCount.toString().layoutString,
-                  typography = Typography.DISPLAY_LARGE,
-                  color = if (caughtUp) colorScheme.onSurfaceVariant else colorScheme.primary,
-                )
-              )
-              .addContent(
-                text(
-                  (if (data.dueCount == 1) "card due today" else "cards due today").layoutString,
-                  typography = Typography.BODY_MEDIUM,
-                )
-              )
-              .addContent(
-                text(
-                  data.eta.layoutString,
-                  typography = Typography.BODY_SMALL,
-                  color = colorScheme.onSurfaceVariant,
-                )
-              )
-          }
-          column.build()
-        },
+        mainSlot = { tileBody(data) },
         bottomSlot =
           data.topDeck?.let { (deckId, name) ->
             {
@@ -106,6 +66,48 @@ class AnkiTileService : Material3TileService() {
           .build()
       )
       .build()
+  }
+
+  private fun MaterialScope.tileBody(data: TileData): LayoutElementBuilders.LayoutElement {
+    val column =
+      LayoutElementBuilders.Column.Builder()
+        .setWidth(androidx.wear.protolayout.DimensionBuilders.expand())
+    if (data.neverSynced) {
+      column
+        .addContent(text("Not synced yet".layoutString, typography = Typography.TITLE_MEDIUM))
+        .addContent(
+          text(
+            "Open Wear for AnkiDroid on your phone and sync".layoutString,
+            typography = Typography.BODY_SMALL,
+            color = colorScheme.onSurfaceVariant,
+            maxLines = 3,
+          )
+        )
+    } else {
+      val caughtUp = data.dueCount == 0
+      column
+        .addContent(
+          text(
+            data.dueCount.toString().layoutString,
+            typography = Typography.DISPLAY_LARGE,
+            color = if (caughtUp) colorScheme.onSurfaceVariant else colorScheme.primary,
+          )
+        )
+        .addContent(
+          text(
+            (if (data.dueCount == 1) "card due today" else "cards due today").layoutString,
+            typography = Typography.BODY_MEDIUM,
+          )
+        )
+        .addContent(
+          text(
+            data.eta.layoutString,
+            typography = Typography.BODY_SMALL,
+            color = colorScheme.onSurfaceVariant,
+          )
+        )
+    }
+    return column.build()
   }
 
   /** Opens the app, straight into [deckId]'s review when given. Ids must be unique per tile. */

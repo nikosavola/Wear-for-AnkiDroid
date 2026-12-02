@@ -5,6 +5,7 @@ import android.util.Log
 import com.google.android.gms.wearable.Asset
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
+import com.google.android.gms.wearable.DataItem
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
@@ -53,64 +54,60 @@ class WearSyncService : WearableListenerService() {
     Log.d(TAG, "onDataChanged received on watch: ${dataEvents.count} events.")
 
     for (event in dataEvents) {
-      if (event.type == DataEvent.TYPE_CHANGED) {
-        val uri = event.dataItem.uri
-        val path = uri.path
-        Log.d(TAG, "Data changed on path: $path")
-
-        if (path != null && path.startsWith(PATH_DUE_BATCH)) {
-          val dataMap = DataMapItem.fromDataItem(event.dataItem).dataMap
-          val asset = dataMap.getAsset(KEY_BATCH_ASSET)
-          if (asset != null) {
-            // Run synchronously (this callback is already on a background thread) so the service
-            // survives long enough to finish the read + cache. Launching on a service scope let
-            // onDestroy cancel it mid-flight, dropping the batch. Mirrors the phone /answers fix.
-            runBlocking {
-              // deserializeDueBatch (Rust) inflates the compressed bytes, so pass them through.
-              val raw = readAssetBytes(asset)
-              if (raw != null) saveBatchCache(raw)
-            }
-          } else {
-            val bytes = dataMap.getByteArray(KEY_BATCH_BYTES)
-            if (bytes != null) {
-              runBlocking { saveBatchCache(bytes) }
-            }
-          }
-        } else if (path == PATH_DECKS) {
-          val dataMap = DataMapItem.fromDataItem(event.dataItem).dataMap
-          val protoBytes = dataMap.getByteArray(KEY_DECKS_PROTO_BYTES)
-          if (protoBytes != null) {
-            saveDecksCacheProto(protoBytes)
-          } else {
-            val bytes = dataMap.getByteArray(KEY_DECKS_BYTES)
-            if (bytes != null) saveDecksCacheLegacyText(bytes)
-          }
-        } else if (path != null && path.startsWith(PATH_CARD_IMAGE)) {
-          val target = cardImageTarget(path)
-          if (target != null) {
-            val (cardId, side) = target
-            val dataMap = DataMapItem.fromDataItem(event.dataItem).dataMap
-            val asset = dataMap.getAsset("image_asset")
-            if (asset != null) {
-              runBlocking {
-                Log.d(TAG, "Received image asset for card $cardId ($side) on path: $path")
-                CardImageCache.saveImage(this@WearSyncService, cardId, side, asset)
-              }
-            }
-          }
-        }
-      } else if (event.type == DataEvent.TYPE_DELETED) {
-        // The phone withdraws a side's image once it stops needing rich rendering; drop the cached
-        // PNG, so the card falls back to the native text path, not a stale bitmap.
-        val path = event.dataItem.uri.path
-        val target = cardImageTarget(path)
-        if (target != null) {
-          val (cardId, side) = target
-          Log.d(TAG, "Card image withdrawn by the phone: $path")
-          CardImageCache.deleteImage(this, cardId, side)
-        }
+      when (event.type) {
+        DataEvent.TYPE_CHANGED -> onItemChanged(event.dataItem)
+        DataEvent.TYPE_DELETED -> onItemDeleted(event.dataItem.uri.path)
       }
     }
+  }
+
+  private fun onItemChanged(item: DataItem) {
+    val path = item.uri.path ?: return
+    Log.d(TAG, "Data changed on path: $path")
+    when {
+      path.startsWith(PATH_DUE_BATCH) -> onDueBatch(item)
+      path == PATH_DECKS -> onDecks(item)
+      path.startsWith(PATH_CARD_IMAGE) -> onCardImage(item, path)
+    }
+  }
+
+  private fun onDueBatch(item: DataItem) {
+    val dataMap = DataMapItem.fromDataItem(item).dataMap
+    val asset = dataMap.getAsset(KEY_BATCH_ASSET)
+    // Run synchronously (this callback is already on a background thread) so the service survives
+    // long enough to finish the read and cache. A service scope let onDestroy cancel it mid-flight
+    // and drop the batch. The phone /answers handler follows the same rule.
+    if (asset != null) {
+      // deserializeDueBatch (Rust) inflates the compressed bytes, so pass them through.
+      runBlocking { readAssetBytes(asset)?.let { saveBatchCache(it) } }
+    } else {
+      dataMap.getByteArray(KEY_BATCH_BYTES)?.let { runBlocking { saveBatchCache(it) } }
+    }
+  }
+
+  private fun onDecks(item: DataItem) {
+    val dataMap = DataMapItem.fromDataItem(item).dataMap
+    val protoBytes = dataMap.getByteArray(KEY_DECKS_PROTO_BYTES)
+    if (protoBytes != null) {
+      saveDecksCacheProto(protoBytes)
+    } else {
+      dataMap.getByteArray(KEY_DECKS_BYTES)?.let { saveDecksCacheLegacyText(it) }
+    }
+  }
+
+  private fun onCardImage(item: DataItem, path: String) {
+    val (cardId, side) = cardImageTarget(path) ?: return
+    val asset = DataMapItem.fromDataItem(item).dataMap.getAsset("image_asset") ?: return
+    Log.d(TAG, "Received image asset for card $cardId ($side) on path: $path")
+    runBlocking { CardImageCache.saveImage(this@WearSyncService, cardId, side, asset) }
+  }
+
+  // The phone withdraws a side's image once it stops needing rich rendering. Dropping the cached
+  // PNG makes the card fall back to the native text path instead of showing a stale bitmap.
+  private fun onItemDeleted(path: String?) {
+    val (cardId, side) = cardImageTarget(path) ?: return
+    Log.d(TAG, "Card image withdrawn by the phone: $path")
+    CardImageCache.deleteImage(this, cardId, side)
   }
 
   /** Parses a "/card_image/<cardId>/<side>" path; null for any other path or a malformed one. */
