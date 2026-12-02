@@ -33,6 +33,11 @@ lint:
 android-lint:
     {{ gradle }} :phone:lintDebug :wear:lintDebug :ankidroid-provider:lintDebug
 
+# Check Rust dependencies for advisories, licenses and sources. Needs cargo-audit and cargo-deny
+[group('lint')]
+audit:
+    cd core && cargo audit && cargo deny check
+
 # Install prek hooks so format and lint run on every commit
 [group('lint')]
 install-pre:
