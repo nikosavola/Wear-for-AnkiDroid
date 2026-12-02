@@ -125,7 +125,7 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
     mutableStateOf(
       savedState.get<String>(KEY_DIALOG)?.let {
         runCatching { PhoneDialog.valueOf(it) }.getOrNull()
-      } ?: PhoneDialog.NONE
+      } ?: PhoneDialog.NONE,
     )
     private set
 

@@ -155,7 +155,7 @@ public class AnkiDroidProvider(private val resolver: ContentResolver) {
                 buttonCount = if (buttonCountIdx != -1) cursor.getInt(buttonCountIdx) else null,
                 nextReviewTimes =
                   if (reviewTimesIdx != -1) cursor.getString(reviewTimesIdx) else null,
-              )
+              ),
             )
           }
         }
@@ -266,7 +266,7 @@ public class AnkiDroidProvider(private val resolver: ContentResolver) {
       val upTo = below + window
       val rows =
         searchCardPositions(
-          decks.scope("is:new -is:suspended -is:buried prop:pos>$below prop:pos<=$upTo")
+          decks.scope("is:new -is:suspended -is:buried prop:pos>$below prop:pos<=$upTo"),
         )
       found += rows
       below = upTo

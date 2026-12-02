@@ -131,7 +131,7 @@ class SyncService : Service() {
         indeterminate = false,
         ongoing = false,
         timeoutMs = if (error) FAILURE_TIMEOUT_MS else SUCCESS_TIMEOUT_MS,
-      )
+      ),
     )
   }
 
@@ -151,7 +151,7 @@ class SyncService : Service() {
         putExtra(EXTRA_PERCENT, percent)
         putExtra(EXTRA_DONE, done)
         putExtra(EXTRA_ERROR, error)
-      }
+      },
     )
   }
 
@@ -211,7 +211,7 @@ class SyncService : Service() {
         listOf(
           NotificationCompat.ProgressStyle.Segment(15).setColor(0xFF80CBC4.toInt()),
           NotificationCompat.ProgressStyle.Segment(85).setColor(0xFF66BB6A.toInt()),
-        )
+        ),
       )
       .setProgress(percent)
   }
@@ -237,7 +237,7 @@ class SyncService : Service() {
     val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     if (mgr.getNotificationChannel(CHANNEL_ID) == null) {
       mgr.createNotificationChannel(
-        NotificationChannel(CHANNEL_ID, "Card sync", NotificationManager.IMPORTANCE_LOW)
+        NotificationChannel(CHANNEL_ID, "Card sync", NotificationManager.IMPORTANCE_LOW),
       )
     }
   }

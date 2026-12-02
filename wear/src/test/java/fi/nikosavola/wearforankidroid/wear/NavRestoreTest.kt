@@ -18,7 +18,7 @@ class NavRestoreTest {
     WatchViewModel(
         app,
         SavedStateHandle(
-          mapOf("nav" to Bundle().apply { putStringArrayList("screens", arrayListOf(*screens)) })
+          mapOf("nav" to Bundle().apply { putStringArrayList("screens", arrayListOf(*screens)) }),
         ),
       )
       .backStack

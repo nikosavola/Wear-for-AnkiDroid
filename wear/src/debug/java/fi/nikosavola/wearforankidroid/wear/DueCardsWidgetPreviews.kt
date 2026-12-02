@@ -34,19 +34,19 @@ private class PreviewDueCardsWidget(private val snapshot: DueWidgetSnapshot) : G
 @Preview(name = "Squircle", device = "spec:width=1000dp,height=1000dp,dpi=320")
 @Composable
 private fun DueCardsSquirclePreview(
-  @PreviewParameter(SquircleAllWidgetPreviewParams::class) params: WearWidgetParams
+  @PreviewParameter(SquircleAllWidgetPreviewParams::class) params: WearWidgetParams,
 ) = WearWidgetPreview(PreviewDueCardsWidget(previewSnapshot), params)
 
 @Preview(name = "Round", device = "spec:width=1000dp,height=1000dp,dpi=320")
 @Composable
 private fun DueCardsRoundPreview(
-  @PreviewParameter(RoundAllWidgetPreviewParams::class) params: WearWidgetParams
+  @PreviewParameter(RoundAllWidgetPreviewParams::class) params: WearWidgetParams,
 ) = WearWidgetPreview(PreviewDueCardsWidget(previewSnapshot), params)
 
 @Preview(name = "Caught up", device = "spec:width=1000dp,height=1000dp,dpi=320")
 @Composable
 private fun DueCardsCaughtUpPreview(
-  @PreviewParameter(RoundAllWidgetPreviewParams::class) params: WearWidgetParams
+  @PreviewParameter(RoundAllWidgetPreviewParams::class) params: WearWidgetParams,
 ) =
   WearWidgetPreview(
     PreviewDueCardsWidget(DueWidgetSnapshot(true, 0, 2, 0L, emptyList())),
@@ -57,5 +57,5 @@ private fun DueCardsCaughtUpPreview(
 @Preview(name = "Picker asset", device = "spec:width=1000dp,height=1000dp,dpi=320")
 @Composable
 private fun DueCardsPickerPreview(
-  @PreviewParameter(RectangularAllWidgetPreviewParams::class) params: WearWidgetParams
+  @PreviewParameter(RectangularAllWidgetPreviewParams::class) params: WearWidgetParams,
 ) = WearWidgetPreview(PreviewDueCardsWidget(previewSnapshot), params)

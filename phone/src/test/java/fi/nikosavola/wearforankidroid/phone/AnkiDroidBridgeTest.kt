@@ -230,7 +230,7 @@ class AnkiDroidBridgeTest {
               ease = 3,
               timeTakenMs = 4200L,
               deckId = 0L,
-            )
+            ),
           ),
           readOnly = false,
         )

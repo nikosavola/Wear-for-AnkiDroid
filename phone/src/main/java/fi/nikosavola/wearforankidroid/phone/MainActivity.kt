@@ -149,7 +149,7 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
       Intent(
         Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
         Uri.fromParts("package", packageName, null),
-      )
+      ),
     )
   }
 
@@ -158,7 +158,7 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
     openInAnkiDroid(
       Intent()
         .setClassName(ANKIDROID_PACKAGE, "com.ichi2.anki.IntentHandler")
-        .putExtra("EXTRA_DECK_ID", deckId.value)
+        .putExtra("EXTRA_DECK_ID", deckId.value),
     )
 
   private fun browseInAnkiDroid(deckName: String) =
@@ -172,7 +172,7 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
             .appendQueryParameter("search", deckSearch(deckName))
             .build(),
         )
-        .setPackage(ANKIDROID_PACKAGE)
+        .setPackage(ANKIDROID_PACKAGE),
     )
 
   private fun openInAnkiDroid(intent: Intent) {

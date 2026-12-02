@@ -83,7 +83,7 @@ class WriteBackIntegrationTest {
 
     val outcome =
       writeBack(
-        listOf(answer("a3", 333L, 0, 4), answer("a1", 111L, 0, 1), answer("a2", 222L, 0, 3))
+        listOf(answer("a3", 333L, 0, 4), answer("a1", 111L, 0, 1), answer("a2", 222L, 0, 3)),
       )
 
     assertEquals(listOf("a3", "a1", "a2"), outcome.settled)
@@ -106,7 +106,7 @@ class WriteBackIntegrationTest {
           answer("again", 111L, 0, 1),
           answer("good", 111L, 0, 3),
           answer("easy", 111L, 0, 4),
-        )
+        ),
       )
 
     assertEquals(listOf("again", "good", "easy"), outcome.settled)
@@ -139,7 +139,7 @@ class WriteBackIntegrationTest {
 
     val outcome =
       writeBack(
-        listOf(answer("a1", 111L, 0, 3), answer("a2", 111L, 0, 3), answer("b1", 222L, 0, 4))
+        listOf(answer("a1", 111L, 0, 3), answer("a2", 111L, 0, 3), answer("b1", 222L, 0, 4)),
       )
 
     assertEquals(listOf("b1"), outcome.settled)
@@ -235,7 +235,7 @@ class WriteBackIntegrationTest {
 
     val settled =
       writeBack(
-        listOf(answer("a1", 111L, 0, 3, deckId = 1783L), answer("a2", 222L, 0, 4, deckId = 1784L))
+        listOf(answer("a1", 111L, 0, 3, deckId = 1783L), answer("a2", 222L, 0, 4, deckId = 1784L)),
       )
 
     assertEquals(listOf("a1", "a2"), settled.settled)

@@ -89,7 +89,7 @@ internal object ReviewOngoing {
           context.getString(R.string.review_channel_name),
           NotificationManager.IMPORTANCE_LOW,
         )
-        .apply { description = context.getString(R.string.review_channel_description) }
+        .apply { description = context.getString(R.string.review_channel_description) },
     )
   }
 }

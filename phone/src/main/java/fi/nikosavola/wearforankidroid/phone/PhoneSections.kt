@@ -234,14 +234,14 @@ internal fun CardAccessCard(
             actions.onOpenAppSettings
           } else {
             actions.onRequestCardAccess
-          }
+          },
       ) {
         Text(
           when (access) {
             CardAccess.BLOCKED -> "Open app settings"
             CardAccess.ANKIDROID_MISSING -> "Check again"
             else -> "Allow access"
-          }
+          },
         )
       }
     }

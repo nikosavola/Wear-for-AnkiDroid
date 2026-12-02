@@ -25,7 +25,7 @@ class DueWidgetSnapshotTest {
           deck(3, "Empty", 0, later = 2, nextSecs = 2_000),
           deck(4, "biology", 4),
           deck(5, "Chemistry", 1, later = 1, nextSecs = 1_500),
-        )
+        ),
       )
 
     assertEquals(18, snapshot.dueNow)

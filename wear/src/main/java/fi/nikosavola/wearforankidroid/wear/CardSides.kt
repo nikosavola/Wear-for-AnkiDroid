@@ -56,7 +56,7 @@ import uniffi.wearos_core.WearosCard
  */
 @Composable
 @Suppress(
-  "MultipleEmitters"
+  "MultipleEmitters",
 ) // Layered into the caller's Box, so the three emitters share its bounds.
 internal fun ReviewProgress(session: ReviewSession, progressTrigger: Int, style: CurvedTextStyle) {
   // Native calls once per grade, not on every draw of the ring.
@@ -68,7 +68,7 @@ internal fun ReviewProgress(session: ReviewSession, progressTrigger: Int, style:
     modifier =
       Modifier.fillMaxWidth()
         .height(44.dp)
-        .background(Brush.verticalGradient(0.5f to background, 1f to Color.Transparent))
+        .background(Brush.verticalGradient(0.5f to background, 1f to Color.Transparent)),
   )
   CircularProgressIndicator(
     progress = { fraction },
@@ -238,7 +238,10 @@ internal fun BoxScope.ReviewAnswer(
     )
     Spacer(
       modifier =
-        Modifier.padding(vertical = 6.dp).fillMaxWidth(0.5f).height(1.dp).background(Color.DarkGray)
+        Modifier.padding(vertical = 6.dp)
+          .fillMaxWidth(0.5f)
+          .height(1.dp)
+          .background(Color.DarkGray),
     )
     CardSideContent(
       cardId = card.id,
@@ -291,7 +294,7 @@ internal fun CardSideContent(
           SideImage.None
         } else {
           CardBitmaps.cached(cardId, side)?.let { SideImage.Ready(it) } ?: SideImage.Loading
-        }
+        },
       )
     }
   if (image == SideImage.Loading) {

@@ -526,7 +526,7 @@ class MainActivity : ComponentActivity() {
             sceneStrategy =
               rememberSwipeDismissableSceneStrategy(
                 isUserSwipeEnabled =
-                  backStack.lastOrNull() != WatchScreen.Review || !typeAnswerFocused
+                  backStack.lastOrNull() != WatchScreen.Review || !typeAnswerFocused,
               ),
             entryProvider =
               entryProvider<WatchScreen> {
@@ -546,7 +546,7 @@ class MainActivity : ComponentActivity() {
         // batch arrives or the request times out.
         if (pendingDeckId != null) {
           androidx.wear.compose.material3.CircularProgressIndicator(
-            modifier = Modifier.fillMaxSize().padding(2.dp)
+            modifier = Modifier.fillMaxSize().padding(2.dp),
           )
         }
       }

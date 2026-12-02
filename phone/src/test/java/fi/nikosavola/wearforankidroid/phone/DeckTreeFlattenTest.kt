@@ -11,7 +11,7 @@ class DeckTreeFlattenTest {
         DeckId(2L) to "Japani::Kaishi",
         DeckId(3L) to "Japani::文法::N2",
         DeckId(4L) to "Fysiikka",
-      )
+      ),
     )
 
   @Test

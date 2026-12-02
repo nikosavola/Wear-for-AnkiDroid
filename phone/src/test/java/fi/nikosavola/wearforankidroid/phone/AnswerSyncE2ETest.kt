@@ -130,7 +130,7 @@ class AnswerSyncE2ETest {
         listOf(
           answer("a1", noteId = 111L, ord = 0, ease = 1),
           answer("a2", noteId = 222L, ord = 3, ease = 4),
-        )
+        ),
       )
 
     val settled = bridge(resolver).writeAnswersBack(received, readOnly = true)
@@ -156,7 +156,7 @@ class AnswerSyncE2ETest {
           answer("a1", noteId = 111L, ord = 0, ease = 1),
           answer("a2", noteId = 222L, ord = 3, ease = 4),
           answer("a3", noteId = 333L, ord = 1, ease = 3),
-        )
+        ),
       )
     val outcome = bridge(resolver).writeAnswersBack(received, readOnly = false)
 

@@ -113,7 +113,7 @@ internal fun dueCardsDocument(
   val deckRows = if (large) deckRowsFor(params) else 0
   val later = laterLine(snapshot, formatTime)
   return WearWidgetDocument(
-    background = WearWidgetBrush.color(RemoteColorScheme().surfaceContainer)
+    background = WearWidgetBrush.color(RemoteColorScheme().surfaceContainer),
   ) {
     RemoteMaterialTheme {
       if (large) {

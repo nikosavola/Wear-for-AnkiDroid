@@ -30,7 +30,7 @@ class CardBitmapRendererTest {
   fun images_needRichRendering_onlyWhenTheProviderCanServeThem() {
     assertTrue(renderer.needsRichRendering("""<img src="cat.png">""", mediaReadable = true))
     assertTrue(
-      renderer.needsRichRendering("""text <img src="x.webp"> more""", mediaReadable = true)
+      renderer.needsRichRendering("""text <img src="x.webp"> more""", mediaReadable = true),
     )
     // AnkiDroid's provider serves no media on most installs, so an <img> would render as a broken
     // image; the native text path the watch already handles is the better answer.
@@ -146,10 +146,10 @@ class CardBitmapRendererTest {
   @Test
   fun cardPageHtml_usesAnkiDroidsNightModeBodyClasses() {
     assertTrue(
-      cardPageHtml("x", ord = 0).contains("""<body class="card card1 nightMode night_mode">""")
+      cardPageHtml("x", ord = 0).contains("""<body class="card card1 nightMode night_mode">"""),
     )
     assertTrue(
-      cardPageHtml("x", ord = 2).contains("""<body class="card card3 nightMode night_mode">""")
+      cardPageHtml("x", ord = 2).contains("""<body class="card card3 nightMode night_mode">"""),
     )
   }
 

@@ -377,7 +377,7 @@ class FakeCardsProvider : ContentProvider() {
           2500L,
           1_700_000_000L,
           0L,
-        )
+        ),
       )
     }
   }
@@ -431,7 +431,7 @@ class FakeCardsProvider : ContentProvider() {
             2500L,
             it.lastReviewSecs,
             it.due,
-          )
+          ),
         )
       }
     }

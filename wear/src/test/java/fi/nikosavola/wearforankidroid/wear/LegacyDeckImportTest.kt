@@ -45,7 +45,7 @@ class LegacyDeckImportTest {
             back = "A",
             buttonCount = 4,
             nextReviewTimes = listOf("1m"),
-          )
+          ),
         ),
     )
 

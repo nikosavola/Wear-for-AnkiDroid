@@ -121,7 +121,7 @@ fun GradeEdgeButtons(
           Modifier.align(Alignment.BottomCenter)
             .fillMaxWidth()
             .fillMaxHeight(TAP_STRIP_FRACTION)
-            .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to background))
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to background)),
       )
       chrome()
       CurvedLayout(
@@ -158,7 +158,7 @@ fun GradeEdgeButtons(
       // mapping). They carry no pointer input, so sighted taps still reach the handler on the root.
       Row(
         modifier =
-          Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(TAP_STRIP_FRACTION)
+          Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(TAP_STRIP_FRACTION),
       ) {
         grades.forEachIndexed { i, g ->
           val label = labels.getOrNull(i)
@@ -170,7 +170,7 @@ fun GradeEdgeButtons(
                   onGrade(g.ease)
                   true
                 }
-              }
+              },
           )
         }
       }

@@ -13,7 +13,7 @@ class DeckTreeTest {
           DeckId(2L) to "Japani::Kaishi",
           DeckId(3L) to "Japani::文法::N2",
           DeckId(4L) to "Fysiikka",
-        )
+        ),
       )
     // Top level is Fysiikka and Japani (sortedMap, so alphabetical).
     assertEquals(setOf("Fysiikka", "Japani"), root.children.keys)
@@ -35,7 +35,7 @@ class DeckTreeTest {
           DeckId(2L) to "A::B",
           DeckId(3L) to "A::B::C",
           DeckId(4L) to "Other",
-        )
+        ),
       )
     assertEquals(setOf(DeckId(1L), DeckId(2L), DeckId(3L)), root.children["A"]!!.deckIds().toSet())
   }

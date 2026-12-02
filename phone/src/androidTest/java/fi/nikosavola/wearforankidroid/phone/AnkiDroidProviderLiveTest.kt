@@ -273,7 +273,7 @@ class AnkiDroidProviderLiveTest {
               timeTakenMs = 1_000L,
               deckId = did,
             )
-          }
+          },
         )
       assertTrue("both test cards graduate", outcome.unplaced.isEmpty())
 

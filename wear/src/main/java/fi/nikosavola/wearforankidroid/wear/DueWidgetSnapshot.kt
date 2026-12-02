@@ -35,7 +35,7 @@ internal fun dueWidgetSnapshot(summaries: List<PoolDeckSummary>): DueWidgetSnaps
       summaries
         .filter { it.dueNow > 0 }
         .sortedWith(
-          compareByDescending<PoolDeckSummary> { it.dueNow }.thenBy { it.name.lowercase() }
+          compareByDescending<PoolDeckSummary> { it.dueNow }.thenBy { it.name.lowercase() },
         )
         .take(WIDGET_MAX_DECKS)
         .map { WidgetDeck(it.deckId, deckLeafName(it.name), it.dueNow) },

@@ -66,12 +66,12 @@ private fun AboutDialog(onDismiss: () -> Unit) {
         Text(
           "Anki and the Anki logo are trademarks of Anki Software, LLC. AnkiDroid is a trademark " +
             "of the AnkiDroid Open Source Team. This app is an unofficial third-party companion " +
-            "and is not affiliated with or endorsed by either."
+            "and is not affiliated with or endorsed by either.",
         )
         Text(
           "Licensed under the AGPL-3.0-or-later. Bundles Anki's rslib scheduler code " +
             "(AGPL-3.0, Copyright Ankitects Pty Ltd and contributors) and MathJax " +
-            "(Apache-2.0). The ankidroid-provider library is LGPL-3.0-or-later."
+            "(Apache-2.0). The ankidroid-provider library is LGPL-3.0-or-later.",
         )
       }
     },
@@ -83,10 +83,10 @@ private fun AboutDialog(onDismiss: () -> Unit) {
               Intent(
                 Intent.ACTION_VIEW,
                 Uri.parse("https://github.com/nikosavola/Wear-for-AnkiDroid"),
-              )
+              ),
             )
           }
-        }
+        },
       ) {
         Text("Source code")
       }
@@ -117,18 +117,18 @@ private fun SyncHelpDialog(onDismiss: () -> Unit) {
         listOf(
           bullet(
             "The phone reads your due cards from AnkiDroid and sends the selected decks to the " +
-              "watch, compressed, over Bluetooth. Decks you leave unchecked are not synced."
+              "watch, compressed, over Bluetooth. Decks you leave unchecked are not synced.",
           ),
           bullet(
             "A sync runs when you tap \"Sync to watch\", when the watch asks for a deck, and " +
-              "in the background if auto-sync is on."
+              "in the background if auto-sync is on.",
           ),
         ),
       "Reviewing on the watch" to
         listOf(
           bullet(
             "You review offline on the watch. Grades are stored on the watch and sent in a " +
-              "batch, not one card at a time."
+              "batch, not one card at a time.",
           ),
           bullet(
             "Within a session the watch follows Anki's rules. A card graded onto a learning step, " +
@@ -148,11 +148,11 @@ private fun SyncHelpDialog(onDismiss: () -> Unit) {
         listOf(
           bullet(
             "The watch sends stored grades to the phone when a session finishes, when you tap " +
-              "\"Sync N Reviews\", and on the next background sync."
+              "\"Sync N Reviews\", and on the next background sync.",
           ),
           bullet(
             "The phone writes them into AnkiDroid's scheduler, as if you had answered in " +
-              "AnkiDroid, then tells the watch to clear its stored grades."
+              "AnkiDroid, then tells the watch to clear its stored grades.",
           ),
         ),
       "Read-only mode" to
@@ -160,8 +160,8 @@ private fun SyncHelpDialog(onDismiss: () -> Unit) {
           bullet(
             "When this is on in Settings, the phone accepts the watch's reviews and clears the " +
               "watch's stored grades but leaves AnkiDroid unchanged. Use it to test without " +
-              "affecting your schedule."
-          )
+              "affecting your schedule.",
+          ),
         ),
     )
 
@@ -284,7 +284,7 @@ private fun SettingsDialog(vm: PhoneViewModel) {
         onClick = {
           vm.saveSettings(draft)
           vm.closeDialog()
-        }
+        },
       ) {
         Text("Done")
       }

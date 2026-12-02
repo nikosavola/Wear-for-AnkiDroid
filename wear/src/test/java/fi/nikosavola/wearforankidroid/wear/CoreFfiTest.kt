@@ -83,7 +83,7 @@ class CoreFfiTest {
               back = "A",
               buttonCount = 4,
               nextReviewTimes = listOf("1m", "10m"),
-            )
+            ),
           ),
       )
     val restored = deserializeDueBatch(serializeDueBatch(batch))
@@ -110,7 +110,7 @@ class CoreFfiTest {
               back = "A",
               buttonCount = 4,
               nextReviewTimes = listOf("1m", "10m"),
-            )
+            ),
           ),
       )
     val bytes = serializeDueBatch(batch)

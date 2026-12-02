@@ -90,7 +90,7 @@ object DeckSync {
             dataMap.putLong("synced_at", System.currentTimeMillis())
             setUrgent()
           }
-          .asPutDataRequest()
+          .asPutDataRequest(),
       )
       .await()
   }
@@ -108,7 +108,7 @@ object DeckSync {
             dataMap.putByteArray(KEY_DECKS_PROTO_BYTES, encodeDecksProto(decks))
             setUrgent()
           }
-          .asPutDataRequest()
+          .asPutDataRequest(),
       )
       .await()
   }

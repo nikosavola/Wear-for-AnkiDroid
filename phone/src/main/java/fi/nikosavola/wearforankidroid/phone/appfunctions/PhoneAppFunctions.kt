@@ -124,7 +124,7 @@ abstract class BasePhoneAppFunctionService : AppFunctionService() {
   private fun decksOf(bridge: AnkiDroidBridge): List<Pair<DeckId, String>> =
     bridge.fetchDeckList()
       ?: throw AppFunctionAppUnknownException(
-        "AnkiDroid couldn't list its decks; it may need to be opened once to finish setting up."
+        "AnkiDroid couldn't list its decks; it may need to be opened once to finish setting up.",
       )
 
   private fun phoneDeck(bridge: AnkiDroidBridge, id: DeckId, name: String): PhoneDeck {

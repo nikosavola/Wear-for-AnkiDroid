@@ -48,7 +48,7 @@ class ArchitectureTest {
   @Test
   fun `view models end in ViewModel and extend AndroidViewModel`() {
     production.classes().withNameEndingWith("ViewModel").assertTrue(
-      testName = "view model parent"
+      testName = "view model parent",
     ) { clazz ->
       clazz.hasParent { it.name == "AndroidViewModel" }
     }

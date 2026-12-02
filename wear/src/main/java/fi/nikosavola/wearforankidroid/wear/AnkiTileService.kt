@@ -63,9 +63,9 @@ class AnkiTileService : Material3TileService() {
           .addTimelineEntry(
             TimelineBuilders.TimelineEntry.Builder()
               .setLayout(LayoutElementBuilders.Layout.Builder().setRoot(rootLayout).build())
-              .build()
+              .build(),
           )
-          .build()
+          .build(),
       )
       .build()
   }
@@ -83,7 +83,7 @@ class AnkiTileService : Material3TileService() {
             typography = Typography.BODY_SMALL,
             color = colorScheme.onSurfaceVariant,
             maxLines = 3,
-          )
+          ),
         )
     } else {
       val caughtUp = data.dueCount == 0
@@ -93,20 +93,20 @@ class AnkiTileService : Material3TileService() {
             data.dueCount.toString().layoutString,
             typography = Typography.DISPLAY_LARGE,
             color = if (caughtUp) colorScheme.onSurfaceVariant else colorScheme.primary,
-          )
+          ),
         )
         .addContent(
           text(
             (if (data.dueCount == 1) "card due today" else "cards due today").layoutString,
             typography = Typography.BODY_MEDIUM,
-          )
+          ),
         )
         .addContent(
           text(
             data.eta.layoutString,
             typography = Typography.BODY_SMALL,
             color = colorScheme.onSurfaceVariant,
-          )
+          ),
         )
     }
     return column.build()
@@ -127,7 +127,7 @@ class AnkiTileService : Material3TileService() {
     return ModifiersBuilders.Clickable.Builder()
       .setId(id)
       .setOnClick(
-        ActionBuilders.LaunchAction.Builder().setAndroidActivity(activity.build()).build()
+        ActionBuilders.LaunchAction.Builder().setAndroidActivity(activity.build()).build(),
       )
       .build()
   }

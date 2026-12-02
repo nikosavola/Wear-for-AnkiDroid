@@ -63,7 +63,7 @@ class AnkiDroidBridge(
         cards =
           batch.cards.map {
             it.copy(front = stripBase64Images(it.front), back = stripBase64Images(it.back))
-          }
+          },
       )
 
     // Card type 3 is relearning: it decides learn vs relearn steps, which the queue cannot (a
@@ -404,7 +404,7 @@ class AnkiDroidBridge(
       DeckSelector(
         allDecks
           .filter { (id, name) -> id == resolvedDeckId || name.startsWith("$resolvedDeckName::") }
-          .map { it.first.value }
+          .map { it.first.value },
       )
 
     val presetConfig = fetchDeckScheduleConfig(resolvedDeckId.value)
