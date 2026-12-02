@@ -95,8 +95,7 @@ class MainActivity : ComponentActivity() {
   internal var typeAnswerFocused by mutableStateOf(false)
 
   // The back stack of screens, rooted at the deck picker; descending into folders, opening
-  // settings,
-  // entering a review and its card screen each push an entry.
+  // settings, entering a review and its card screen each push an entry.
   internal val backStack: MutableList<WatchScreen>
     get() = vm.backStack
 
@@ -119,8 +118,7 @@ class MainActivity : ComponentActivity() {
     get() = lifecycleScope
 
   // Lint sees fragment 1.1.0 on the compile classpath (via the complications library), but this is
-  // a
-  // ComponentActivity, not a FragmentActivity, so the old-fragment bug cannot occur.
+  // a ComponentActivity, not a FragmentActivity, so the old-fragment bug cannot occur.
   @SuppressLint("InvalidFragmentVersionForActivityResult")
   private val notificationPermission =
     registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -204,9 +202,8 @@ class MainActivity : ComponentActivity() {
 
     // Catch-up flush for grades from an earlier session that never got an explicit sync (backed out
     // of a review, or the send failed out of range). They would otherwise sit buffered until the
-    // user
-    // notices the nudge. The worker does nothing when the buffer is empty, and once putDataItem
-    // succeeds the Data Layer guarantees delivery to the phone.
+    // user notices the nudge. The worker does nothing when the buffer is empty, and once
+    // putDataItem succeeds the Data Layer guarantees delivery to the phone.
     AnswerUploadWorker.scheduleNow(this)
 
     val filter =
@@ -516,14 +513,13 @@ class MainActivity : ComponentActivity() {
       Box(modifier = Modifier.fillMaxSize()) {
         AppScaffold {
           // Swipe-right-to-dismiss + predictive back come from the Wear scene strategy; hardware
-          // and
-          // gesture back both route through onBack, which pops the stack (and clears the session
-          // when leaving the deck overview). At the root entry back is disabled and the system
-          // exits.
-          // While the type-in field is focused the gesture is off: an edge swipe mid-typing would
-          // pop the review and throw away the typed text. The Wear flag cannot separate swipe from
-          // back, so back goes with it; in practice BACK closes the IME first, which unfocuses the
-          // field and re-enables both before the pop lands, so back still leaves.
+          // and gesture back both route through onBack, which pops the stack (and clears the
+          // session when leaving the deck overview). At the root entry back is disabled and the
+          // system exits. While the type-in field is focused the gesture is off: an edge swipe
+          // mid-typing would pop the review and throw away the typed text. The Wear flag cannot
+          // separate swipe from back, so back goes with it; in practice BACK closes the IME first,
+          // which unfocuses the field and re-enables both before the pop lands, so back still
+          // leaves.
           NavDisplay(
             backStack = backStack,
             onBack = { popBackStackAndRunSideEffects() },

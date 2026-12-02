@@ -416,8 +416,7 @@ class AnkiDroidBridge(
     val todayIndex = dayIndex(now, utcOffsetSecs, rollover)
 
     // Ids already in the pool, so a card that shows up in more than one search (or in today's
-    // queue)
-    // is carried once, under the earliest group.
+    // queue) is carried once, under the earliest group.
     val collected: MutableSet<Long> = today.cards.mapTo(HashSet<Long>()) { it.id }
     val todayCards = today.cards.map { it.copy(queuedDay = todayIndex) }
     val queueComplete = isCompleteQueue(today.cards.size, wanted, dueToday)

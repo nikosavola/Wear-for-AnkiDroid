@@ -25,8 +25,7 @@ class WearApp : Application() {
   }
 
   // Process-lifetime scope for the one-time migration. Application has no onTerminate in
-  // production,
-  // so there is nothing to cancel it against.
+  // production, so there is nothing to cancel it against.
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   @OptIn(ExperimentalWearFoundationApi::class)

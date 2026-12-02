@@ -25,8 +25,7 @@ import kotlinx.coroutines.launch
 
 class MainActivity : androidx.appcompat.app.AppCompatActivity() {
   // UI state + light orchestration live in the ViewModel (survives config changes); this Activity
-  // is
-  // just the framework boundary (permissions, receiver, service start, clipboard).
+  // is just the framework boundary (permissions, receiver, service start, clipboard).
   private val vm: PhoneViewModel by viewModels()
 
   // Mirrors SyncService progress into the in-app status line + bar while the Activity is alive.

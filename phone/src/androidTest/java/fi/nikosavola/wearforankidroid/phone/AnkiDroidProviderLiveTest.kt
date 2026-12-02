@@ -643,8 +643,7 @@ class AnkiDroidProviderLiveTest {
     val settled = bridge.writeAnswersBack(listOf(answer)).settled
     if (assumeSettle) {
       // Write-back only answers the card the scheduler presents, so another due card in the deck
-      // can
-      // block ours. Callers that can wait for a quiet collection ask for this, not a failure.
+      // can block ours. Callers that can wait for a quiet collection ask for this, not a failure.
       assumeTrue(
         "another card is ahead of the fixture in this deck; run against a quiet collection",
         settled.contains(answer.id),

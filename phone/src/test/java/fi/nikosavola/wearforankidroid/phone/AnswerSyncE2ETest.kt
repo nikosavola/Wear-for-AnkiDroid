@@ -202,12 +202,11 @@ class AnswerSyncE2ETest {
   @Test
   fun resend_afterApply_isDedupedById_evenWhenTheCardIsRepresented() {
     // The case the current-card gating alone can't cover: card 111 was graded (applied), then it's
-    // a
-    // relearn re-presented THIS session so the scheduler shows 111 again, and a missed
-    // clear_answers
-    // makes the watch re-send the same grade (same answer id). Without id dedupe the re-send would
-    // match the presented card and apply a SECOND time (a corrupt double-grade). It must not.
-    // Real SharedPreferences (the dedupe store persists across the two syncs) + a mocked resolver.
+    // a relearn re-presented THIS session so the scheduler shows 111 again, and a missed
+    // clear_answers makes the watch re-send the same grade (same answer id). Without id dedupe the
+    // re-send would match the presented card and apply a SECOND time (a corrupt double-grade). It
+    // must not. Real SharedPreferences (the dedupe store persists across the two syncs) + a mocked
+    // resolver.
     val realCtx = ApplicationProvider.getApplicationContext<Context>()
     realCtx.getSharedPreferences("writeback_applied", Context.MODE_PRIVATE).edit().clear().commit()
 

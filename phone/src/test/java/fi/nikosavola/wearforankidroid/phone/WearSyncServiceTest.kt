@@ -37,8 +37,7 @@ class WearSyncServiceTest {
   fun transientFailure_settlesNothing_soNoClearIsSent() {
     // Write-back reporting nothing settled == nothing reached a terminal state (transient write
     // failure). The service must then send NO clear_answers, or the watch would drop grades it
-    // never
-    // synced.
+    // never synced.
     val outcome =
       writeBackOutcome(listOf(answer("a1"), answer("a2")), readOnly = false) { _, _ ->
         WriteBackOutcome.NONE
@@ -72,8 +71,7 @@ class WearSyncServiceTest {
   @Test
   fun unplacedIds_areReportedSeparatelyFromSettledIds() {
     // The phone placed a1 but couldn't place a2 this pass: a1 clears, and a2 is reported unplaced
-    // so
-    // the watch counts it against the orphan cap.
+    // so the watch counts it against the orphan cap.
     val outcome =
       writeBackOutcome(listOf(answer("a1"), answer("a2")), readOnly = false) { _, _ ->
         WriteBackOutcome(settled = listOf("a1"), unplaced = listOf("a2"))

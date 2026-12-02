@@ -326,8 +326,8 @@ class AnkiDroidBridgeTest {
   @Test
   fun writeAnswersBack_sameCardRelearn_appliesBothWhenRepresented() {
     // A card graded Again-then-Good in one session: two buffered answers for note 111. The
-    // scheduler
-    // presents 111, then re-presents it (relearn step), so both land and no grade is dropped.
+    // scheduler presents 111, then re-presents it (relearn step), so both land and no grade is
+    // dropped.
     val eases = mutableListOf<ContentValues>()
     val resolver =
       writeBackResolver(

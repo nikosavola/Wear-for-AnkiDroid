@@ -65,8 +65,7 @@ object AutoSync {
 
   private fun schedule(context: Context, policy: ExistingPeriodicWorkPolicy) {
     // A convenience sync should not drain a low battery. No network constraint, because the
-    // Wearable
-    // Data Layer rides Bluetooth, not the internet.
+    // Wearable Data Layer rides Bluetooth, not the internet.
     val constraints = Constraints.Builder().setRequiresBatteryNotLow(true).build()
     val request =
       PeriodicWorkRequestBuilder<AutoSyncWorker>(intervalHours(context).toLong(), TimeUnit.HOURS)

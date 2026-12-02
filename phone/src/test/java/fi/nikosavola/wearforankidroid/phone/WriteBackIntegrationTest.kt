@@ -167,8 +167,7 @@ class WriteBackIntegrationTest {
   @Test
   fun `a single-deck collection falls back to head-gated write-back`() {
     // Nothing to toggle to, so write-back keeps the old head-gated path: only the card the
-    // scheduler
-    // presents may be answered, and the other buffered answer stays unplaced.
+    // scheduler presents may be answered, and the other buffered answer stays unplaced.
     provider.seedDecks(mapOf(10L to listOf(111L to 0)))
 
     val outcome = writeBack(listOf(answer("a1", 222L, 0, 4), answer("a2", 111L, 0, 3)))
@@ -270,8 +269,7 @@ class WriteBackIntegrationTest {
     // Single deck: the fallback prime-then-answer path. AnkiDroid catches the scheduler's exception
     // and still reports a row, so the row count alone would settle a lost review. reps is the real
     // evidence: they didn't move, so the answer must stay buffered, and a later success must apply
-    // it
-    // exactly once.
+    // it exactly once.
     provider.seedDecks(mapOf(10L to listOf(111L to 0)))
     provider.swallowAnswerCardFailure = true
     val swallowed = writeBack(listOf(answer("a1", 111L, 0, 3)))

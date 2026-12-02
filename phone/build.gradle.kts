@@ -3,8 +3,7 @@ import java.util.Properties
 plugins {
   alias(libs.plugins.android.application)
   // No kotlin.android plugin: AGP 9 built-in Kotlin, with the version pinned in the root
-  // buildscript
-  // classpath.
+  // buildscript classpath.
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.ksp)
 }

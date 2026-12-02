@@ -110,10 +110,9 @@ fun GradeEdgeButtons(
   Box(modifier = modifier.fillMaxSize().then(tapStrip)) {
     // Visual layer: the caller's [chrome] (progress ring etc.) and the pills, cached as one GPU
     // layer so the arcs and rotated glyphs aren't re-rasterized while the card scrolls underneath.
-    // Pills
-    // are sized to their text (so the label is centered inside each pill) and decorative for a11y:
-    // curvedText would otherwise expose each label as its own node, duplicating the accessible
-    // overlay below, which is the single labelled + activatable representation.
+    // Pills are sized to their text (so the label is centered inside each pill) and decorative for
+    // a11y: curvedText would otherwise expose each label as its own node, duplicating the
+    // accessible overlay below, which is the single labelled + activatable representation.
     Box(modifier = Modifier.fillMaxSize().cachedLayer()) {
       // Fades a long answer out before it reaches the pills, so no lines show through the gaps
       // between them. Scrolling still brings every line up into the clear.
@@ -135,8 +134,7 @@ fun GradeEdgeButtons(
           if (i > 0) curvedRow(modifier = CurvedModifier.angularSize(GAP_SWEEP_DEG)) {}
           val pill = if (colored) g.color else neutral
           // Name and interval stack radially inside one pill, so the interval makes the pill
-          // thicker,
-          // not longer, and four still fit the bottom arc.
+          // thicker, not longer, and four still fit the bottom arc.
           curvedColumn(
             angularAlignment = CurvedAlignment.Angular.Center,
             modifier =

@@ -103,8 +103,7 @@ class CardBitmapRenderer(private val context: Context) {
         webView.isHorizontalScrollBarEnabled = false
 
         // Square to start with; captureFullHeight re-lays the view out once the document reports
-        // its
-        // height.
+        // its height.
         webView.layout(0, 0, width, width)
 
         val settings = webView.settings
@@ -166,8 +165,7 @@ class CardBitmapRenderer(private val context: Context) {
         null
       } finally {
         // One WebView per card side, destroyed to free its native renderer and GL context. The
-        // bitmap
-        // is already drawn by the time await() returns.
+        // bitmap is already drawn by the time await() returns.
         webViewRef?.destroy()
       }
     }

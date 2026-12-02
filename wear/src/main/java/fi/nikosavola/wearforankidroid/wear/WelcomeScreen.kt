@@ -141,8 +141,7 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
   val listState = rememberTransformingLazyColumnState()
   val transformSpec = rememberEdgeMorphSpec()
   // Memoize on the underlying deck state, not on the built list: vm.deckEntries() returns a new
-  // List
-  // each call, so keying on it would re-run the deckChildren FFI and the maps on every
+  // List each call, so keying on it would re-run the deckChildren FFI and the maps on every
   // recomposition. This way they recompute only when the decks or folder change.
   val entries = remember(vm.cachedDecks, vm.knownDecks) { vm.deckEntries() }
   val countById = remember(entries) { entries.associate { it.id to it.dueNow } }

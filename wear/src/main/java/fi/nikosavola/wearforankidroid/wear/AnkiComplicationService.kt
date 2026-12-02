@@ -28,8 +28,7 @@ class AnkiComplicationService : SuspendingComplicationDataSourceService() {
     build(type, DueState(due = 12, reviewedToday = 28, eta = "~6 min to finish"))
 
   // The framework calls this suspend fn on the main dispatcher; summarising the pool hits SQLite
-  // via
-  // FFI, so it must not run there.
+  // via FFI, so it must not run there.
   override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? =
     build(request.complicationType, withContext(Dispatchers.IO) { loadState() })
 
