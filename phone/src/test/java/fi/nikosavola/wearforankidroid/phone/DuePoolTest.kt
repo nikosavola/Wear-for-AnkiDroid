@@ -111,19 +111,37 @@ class DuePoolTest {
     assertEquals(true, isCompleteQueue(fetched = 0, requested = 20, dueToday = listOf(0, 0, 0)))
     assertEquals(true, isCompleteQueue(fetched = 7, requested = 20, dueToday = listOf(0, 9, 0)))
     assertEquals(false, isCompleteQueue(fetched = 0, requested = 20, dueToday = listOf(0, 9, 0)))
-    assertEquals(false, isCompleteQueue(fetched = 200, requested = 200, dueToday = listOf(0, 900, 0)))
+    assertEquals(
+      false,
+      isCompleteQueue(fetched = 200, requested = 200, dueToday = listOf(0, 900, 0)),
+    )
     assertEquals(false, isCompleteQueue(fetched = 5, requested = 20, dueToday = null))
   }
 
   @Test
   fun `the effective new limit comes from today's queue only when it binds`() {
-    assertEquals(8, effectiveNewPerDay(0, newQueuedToday = 5, introducedToday = 3, newAvailable = 50))
-    assertEquals(20, effectiveNewPerDay(20, newQueuedToday = 2, introducedToday = 0, newAvailable = 2))
-    assertEquals(20, effectiveNewPerDay(20, newQueuedToday = null, introducedToday = 3, newAvailable = 9))
+    assertEquals(
+      8,
+      effectiveNewPerDay(0, newQueuedToday = 5, introducedToday = 3, newAvailable = 50),
+    )
+    assertEquals(
+      20,
+      effectiveNewPerDay(20, newQueuedToday = 2, introducedToday = 0, newAvailable = 2),
+    )
+    assertEquals(
+      20,
+      effectiveNewPerDay(20, newQueuedToday = null, introducedToday = 3, newAvailable = 9),
+    )
     assertEquals(
       "a full review day says nothing about the new limit",
       20,
-      effectiveNewPerDay(20, newQueuedToday = 0, introducedToday = 0, newAvailable = 50, reviewLimitReached = true),
+      effectiveNewPerDay(
+        20,
+        newQueuedToday = 0,
+        introducedToday = 0,
+        newAvailable = 50,
+        reviewLimitReached = true,
+      ),
     )
   }
 }

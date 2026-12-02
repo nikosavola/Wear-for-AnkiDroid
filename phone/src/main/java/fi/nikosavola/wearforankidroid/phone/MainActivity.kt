@@ -1,10 +1,10 @@
 package fi.nikosavola.wearforankidroid.phone
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -24,7 +24,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class MainActivity : androidx.appcompat.app.AppCompatActivity() {
-  // UI state + light orchestration live in the ViewModel (survives config changes); this Activity is
+  // UI state + light orchestration live in the ViewModel (survives config changes); this Activity
+  // is
   // just the framework boundary (permissions, receiver, service start, clipboard).
   private val vm: PhoneViewModel by viewModels()
 
@@ -146,7 +147,10 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
 
   private fun openAppSettings() {
     startActivity(
-      Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+      Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.fromParts("package", packageName, null),
+      )
     )
   }
 

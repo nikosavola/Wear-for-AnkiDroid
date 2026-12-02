@@ -39,9 +39,9 @@ public data class ScheduledCard(
 )
 
 /**
- * A card's raw provider columns. Every nullable field is null when the provider doesn't expose
- * that column (or the value is SQL NULL), except [queue], which is null only when the column is
- * missing. [sm2Factor] is the ease in permille (2500 = 250%); [left] is Anki's packed counter.
+ * A card's raw provider columns. Every nullable field is null when the provider doesn't expose that
+ * column (or the value is SQL NULL), except [queue], which is null only when the column is missing.
+ * [sm2Factor] is the ease in permille (2500 = 250%); [left] is Anki's packed counter.
  */
 public data class ProviderCard(
   val id: Long?,
@@ -83,8 +83,8 @@ public data class ReviewAnswer(
 )
 
 /**
- * Result of a write-back pass. [settled] ids are safe to drop from the caller's buffer (applied,
- * or terminally unmatched); [unplaced] ids were examined but could not be placed this pass.
+ * Result of a write-back pass. [settled] ids are safe to drop from the caller's buffer (applied, or
+ * terminally unmatched); [unplaced] ids were examined but could not be placed this pass.
  */
 public data class WriteBackOutcome(val settled: List<String>, val unplaced: List<String>) {
   public companion object {

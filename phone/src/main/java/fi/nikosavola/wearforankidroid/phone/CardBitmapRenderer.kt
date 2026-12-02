@@ -11,8 +11,8 @@ import android.util.Log
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import androidx.annotation.WorkerThread
 import android.webkit.WebViewClient
+import androidx.annotation.WorkerThread
 import com.google.android.gms.wearable.Asset
 import com.google.android.gms.wearable.DataClient
 import com.google.android.gms.wearable.DataMapItem
@@ -102,7 +102,8 @@ class CardBitmapRenderer(private val context: Context) {
         webView.isVerticalScrollBarEnabled = false
         webView.isHorizontalScrollBarEnabled = false
 
-        // Square to start with; captureFullHeight re-lays the view out once the document reports its
+        // Square to start with; captureFullHeight re-lays the view out once the document reports
+        // its
         // height.
         webView.layout(0, 0, width, width)
 
@@ -141,7 +142,9 @@ class CardBitmapRenderer(private val context: Context) {
                 )
               }
 
-              serveMedia(url)?.let { return it }
+              serveMedia(url)?.let {
+                return it
+              }
               return super.shouldInterceptRequest(view, request)
             }
 
@@ -162,7 +165,8 @@ class CardBitmapRenderer(private val context: Context) {
         Log.e(TAG, "Failed to initialize and run WebView renderer: ${e.message}", e)
         null
       } finally {
-        // One WebView per card side, destroyed to free its native renderer and GL context. The bitmap
+        // One WebView per card side, destroyed to free its native renderer and GL context. The
+        // bitmap
         // is already drawn by the time await() returns.
         webViewRef?.destroy()
       }
@@ -170,9 +174,9 @@ class CardBitmapRenderer(private val context: Context) {
   }
 
   /**
-   * An image file the card asked for, re-routed to AnkiDroid's media provider so the render does not
-   * depend on the app's own storage. Null lets WebView handle the request itself, which for media
-   * means a missing file, the same as a provider that serves none.
+   * An image file the card asked for, re-routed to AnkiDroid's media provider so the render does
+   * not depend on the app's own storage. Null lets WebView handle the request itself, which for
+   * media means a missing file, the same as a provider that serves none.
    */
   private fun serveMedia(url: Uri): WebResourceResponse? {
     val filename = url.lastPathSegment ?: return null
@@ -297,8 +301,8 @@ class CardBitmapRenderer(private val context: Context) {
     hasRichSignals(prepareForRender(html, mediaReadable))
 
   /**
-   * Only what native text can't draw: images, inline SVG, overlines, borders and MathJax. Matched on
-   * CSS declarations in the card HTML itself (inline styles or a `<style>` block in a field; the
+   * Only what native text can't draw: images, inline SVG, overlines, borders and MathJax. Matched
+   * on CSS declarations in the card HTML itself (inline styles or a `<style>` block in a field; the
    * provider does not send the note type's stylesheet), never on class or note type names. A bare
    * `style=` is deliberately not a trigger: nearly every card carries one, and the bitmap path is
    * the expensive one.
@@ -442,7 +446,9 @@ class CardBitmapRenderer(private val context: Context) {
     val cssByNote = HashMap<Long, Optional<String>>()
     for (card in batch.cards) {
       // The gate reads the card HTML only; note CSS shapes the render, never the decision.
-      val css by lazy { cssByNote.getOrPut(card.noteId) { Optional.ofNullable(noteCss(card.noteId)) } }
+      val css by lazy {
+        cssByNote.getOrPut(card.noteId) { Optional.ofNullable(noteCss(card.noteId)) }
+      }
       for ((side, rawHtml) in listOf("front" to card.front, "back" to card.back)) {
         val html = prepareForRender(rawHtml, isMediaReadable(rawHtml))
         val path = "$IMAGE_PATH_PREFIX${card.id}/$side"
@@ -466,7 +472,8 @@ private const val MATHJAX_PENDING_CLASS = "mathjax-needs-to-render"
 
 private val OVERLINE_REGEX = Regex("""text-decoration(-line)?\s*:[^;}"']*overline""")
 // Any border except an explicit none/0, which note types use to reset tables and inputs.
-private val BORDER_REGEX = Regex("""border(-(top|bottom|left|right))?\s*:(?!\s*(none|0(px)?\s*[;}"']))""")
+private val BORDER_REGEX =
+  Regex("""border(-(top|bottom|left|right))?\s*:(?!\s*(none|0(px)?\s*[;}"']))""")
 private val SOUND_REF_REGEX = Regex("""\[sound:[^\]]*\]""")
 private val IMG_TAG_REGEX = Regex("""<img\b[^>]*>""", RegexOption.IGNORE_CASE)
 private val IMG_SRC_REGEX =

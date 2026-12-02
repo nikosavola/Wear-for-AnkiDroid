@@ -24,7 +24,8 @@ class WearApp : Application() {
     private const val TAG = "WearApp"
   }
 
-  // Process-lifetime scope for the one-time migration. Application has no onTerminate in production,
+  // Process-lifetime scope for the one-time migration. Application has no onTerminate in
+  // production,
   // so there is nothing to cancel it against.
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

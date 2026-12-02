@@ -54,7 +54,9 @@ class GradeEdgeButtonsTest {
       nextReviewTimes = labels,
     )
 
-  /** Renders the buttons in a fixed 200dp square and returns the last ease tapped (via the holder). */
+  /**
+   * Renders the buttons in a fixed 200dp square and returns the last ease tapped (via the holder).
+   */
   private fun setButtons(
     buttonCount: Int,
     enabled: Boolean = true,
@@ -125,19 +127,23 @@ class GradeEdgeButtonsTest {
   fun accessibility_eachGradeIsAFocusableActivatableElement() {
     var graded: Int? = null
     setButtons(4) { graded = it }
-    // TalkBack sees one labelled element per grade (the pointerInput strip alone is invisible to it).
+    // TalkBack sees one labelled element per grade (the pointerInput strip alone is invisible to
+    // it).
     listOf("Again", "Hard", "Good", "Easy").forEach {
       composeRule.onNodeWithContentDescription(it).assertExists()
     }
     // Activating one via its semantics onClick (what TalkBack invokes) grades that ease.
-    composeRule.onNodeWithContentDescription("Good").performSemanticsAction(SemanticsActions.OnClick)
+    composeRule
+      .onNodeWithContentDescription("Good")
+      .performSemanticsAction(SemanticsActions.OnClick)
     assertEquals(3, graded)
   }
 
   @Test
   fun labelledCard_readsEachGradeWithItsInterval() {
     setButtons(4, labels = listOf("1m", "6m", "4d", "7d")) {}
-    // The intervals live on the pills, which are invisible to TalkBack, so the overlay carries them.
+    // The intervals live on the pills, which are invisible to TalkBack, so the overlay carries
+    // them.
     composeRule.onNodeWithContentDescription("Again, 1m").assertExists()
     composeRule.onNodeWithContentDescription("Good, 4d").assertExists()
     composeRule.onNodeWithContentDescription("Easy, 7d").assertExists()

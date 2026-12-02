@@ -13,21 +13,25 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * [CardBitmapRenderer.needsRichRendering] is the gate that decides, per card side, whether we pay for
- * a phone-side WebView bitmap render (true fidelity: images, borders, overlines) or fall back to the
- * cheap native text path. Getting it wrong is user-visible both ways: a false negative shows a rich
- * card as broken/stripped text on the watch; a false positive renders every plain card as a slow
- * bitmap. It's a pure string heuristic over [prepareForRender]'s output, so lock both contracts here.
+ * [CardBitmapRenderer.needsRichRendering] is the gate that decides, per card side, whether we pay
+ * for a phone-side WebView bitmap render (true fidelity: images, borders, overlines) or fall back
+ * to the cheap native text path. Getting it wrong is user-visible both ways: a false negative shows
+ * a rich card as broken/stripped text on the watch; a false positive renders every plain card as a
+ * slow bitmap. It's a pure string heuristic over [prepareForRender]'s output, so lock both
+ * contracts here.
  */
 @RunWith(RobolectricTestRunner::class)
 class CardBitmapRendererTest {
-  // The constructor only stashes the Context (no WebView until render()), so a relaxed mock is fine.
+  // The constructor only stashes the Context (no WebView until render()), so a relaxed mock is
+  // fine.
   private val renderer = CardBitmapRenderer(mockk<Context>(relaxed = true))
 
   @Test
   fun images_needRichRendering_onlyWhenTheProviderCanServeThem() {
     assertTrue(renderer.needsRichRendering("""<img src="cat.png">""", mediaReadable = true))
-    assertTrue(renderer.needsRichRendering("""text <img src="x.webp"> more""", mediaReadable = true))
+    assertTrue(
+      renderer.needsRichRendering("""text <img src="x.webp"> more""", mediaReadable = true)
+    )
     // AnkiDroid's provider serves no media on most installs, so an <img> would render as a broken
     // image; the native text path the watch already handles is the better answer.
     assertFalse(renderer.needsRichRendering("""<img src="cat.png">""", mediaReadable = false))
@@ -56,7 +60,8 @@ class CardBitmapRendererTest {
     assertTrue(renderer.needsRichRendering("""<table style="border: 1px solid">x</table>"""))
     assertTrue(renderer.needsRichRendering("""<svg viewBox="0 0 1 1"></svg>"""))
     // A <style> block inside the card HTML itself, e.g. from a field.
-    val styled = "<style>.pitch { text-decoration-line: overline; }</style><span class=pitch>x</span>"
+    val styled =
+      "<style>.pitch { text-decoration-line: overline; }</style><span class=pitch>x</span>"
     assertTrue(renderer.needsRichRendering(styled))
   }
 
@@ -140,8 +145,12 @@ class CardBitmapRendererTest {
 
   @Test
   fun cardPageHtml_usesAnkiDroidsNightModeBodyClasses() {
-    assertTrue(cardPageHtml("x", ord = 0).contains("""<body class="card card1 nightMode night_mode">"""))
-    assertTrue(cardPageHtml("x", ord = 2).contains("""<body class="card card3 nightMode night_mode">"""))
+    assertTrue(
+      cardPageHtml("x", ord = 0).contains("""<body class="card card1 nightMode night_mode">""")
+    )
+    assertTrue(
+      cardPageHtml("x", ord = 2).contains("""<body class="card card3 nightMode night_mode">""")
+    )
   }
 
   @Test

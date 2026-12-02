@@ -1,15 +1,15 @@
 package fi.nikosavola.wearforankidroid.wear
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -25,11 +25,11 @@ import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.AnchorType
@@ -62,12 +62,11 @@ internal const val PILL_FILL_ALPHA = 0.2f
  * ([CurvedModifier.background]) with centered [curvedText], one per grade.
  *
  * wear-compose has no clickable curved modifier, so taps are handled by a single pointerInput strip
- * over the bottom arc that maps the tap's x-position to a button (the pills run left to right
- * along the arc, matching [gradeSpecs]). This reliably receives taps and leaves the card area above
+ * over the bottom arc that maps the tap's x-position to a button (the pills run left to right along
+ * the arc, matching [gradeSpecs]). This reliably receives taps and leaves the card area above
  * untouched. Each pill shows the grade name with what that grade would schedule beneath it (from
  * [WearosCard.nextReviewTimes]), so the intervals are visible without scrolling.
  */
-
 @Composable
 fun GradeEdgeButtons(
   card: WearosCard,
@@ -82,12 +81,14 @@ fun GradeEdgeButtons(
   // One label per button, in gradeSpecs order. A phone that sent no scheduling config yields an
   // empty list, and a stale/mismatched one would mislabel buttons, so both fall back to names only.
   val labels = card.nextReviewTimes.takeIf { it.size == grades.size }.orEmpty()
-  // Neutral color for the uncolored mode; read here (a @Composable context), not inside CurvedScope.
+  // Neutral color for the uncolored mode; read here (a @Composable context), not inside
+  // CurvedScope.
   val neutral = MaterialTheme.colorScheme.onSurfaceVariant
   // Segments are opaque (the tint blended over the background) so the answer scrolling underneath
   // never shows through the labels.
   val background = MaterialTheme.colorScheme.background
-  // Taps on the bottom strip map the x-position to a button (3 or 4 grades, Anki's ease scheme). The
+  // Taps on the bottom strip map the x-position to a button (3 or 4 grades, Anki's ease scheme).
+  // The
   // handler sits on this root Box because Compose only shares a gesture with the node's direct
   // siblings, here the scrolling answer. It never consumes the down, so everything else on the
   // screen sees the gesture as before; a drag that scrolls consumes the moves and cancels the tap.
@@ -107,7 +108,8 @@ fun GradeEdgeButtons(
       }
     }
   Box(modifier = Modifier.fillMaxSize().then(tapStrip)) {
-    // Visual layer: the caller's [chrome] (progress ring etc.) and the pills, cached as one GPU layer
+    // Visual layer: the caller's [chrome] (progress ring etc.) and the pills, cached as one GPU
+    // layer
     // so the arcs and rotated glyphs aren't re-rasterized while the card scrolls underneath. Pills
     // are sized to their text (so the label is centered inside each pill) and decorative for a11y:
     // curvedText would otherwise expose each label as its own node, duplicating the accessible
@@ -124,7 +126,7 @@ fun GradeEdgeButtons(
       )
       chrome()
       CurvedLayout(
-      modifier = Modifier.clearAndSetSemantics {},
+        modifier = Modifier.clearAndSetSemantics {},
         anchor = 90f,
         anchorType = AnchorType.Center,
         angularDirection = CurvedDirection.Angular.Reversed,
@@ -132,15 +134,16 @@ fun GradeEdgeButtons(
         grades.forEachIndexed { i, g ->
           if (i > 0) curvedRow(modifier = CurvedModifier.angularSize(GAP_SWEEP_DEG)) {}
           val pill = if (colored) g.color else neutral
-          // Name and interval stack radially inside one pill, so the interval makes the pill thicker,
+          // Name and interval stack radially inside one pill, so the interval makes the pill
+          // thicker,
           // not longer, and four still fit the bottom arc.
           curvedColumn(
             angularAlignment = CurvedAlignment.Angular.Center,
             modifier =
               CurvedModifier.background(
-                color = pill.copy(alpha = PILL_FILL_ALPHA).compositeOver(background),
-                cap = StrokeCap.Butt,
-              )
+                  color = pill.copy(alpha = PILL_FILL_ALPHA).compositeOver(background),
+                  cap = StrokeCap.Butt,
+                )
                 .padding(angular = 10.dp, radial = 4.dp),
           ) {
             curvedText(text = g.text, color = pill, fontSize = 13.sp)

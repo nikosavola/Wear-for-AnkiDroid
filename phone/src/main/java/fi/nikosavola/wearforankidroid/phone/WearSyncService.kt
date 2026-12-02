@@ -17,17 +17,16 @@ import uniffi.wearos_core.deserializeAnswers
  * Decide the outcome of a received batch. An empty batch gives [WriteBackOutcome.NONE] without
  * calling [writeBack]. Otherwise the outcome comes from [writeBack]: `settled` ids (applied, or
  * terminally unmatched) are cleared from the watch buffer, and `unplaced` ids are reported back so
- * the watch counts a real failed placement. A transient write failure settles nothing, so the caller
- * sends no clear_answers, because clearing a grade that was not applied would silently drop the
- * user's review. Split out of [WearSyncService.processAnswers] so this guard is unit-testable
+ * the watch counts a real failed placement. A transient write failure settles nothing, so the
+ * caller sends no clear_answers, because clearing a grade that was not applied would silently drop
+ * the user's review. Split out of [WearSyncService.processAnswers] so this guard is unit-testable
  * without the GMS node and message clients.
  */
 internal fun writeBackOutcome(
   answers: List<WearosAnswer>,
   readOnly: Boolean,
   writeBack: (List<WearosAnswer>, Boolean) -> WriteBackOutcome,
-): WriteBackOutcome =
-  if (answers.isEmpty()) WriteBackOutcome.NONE else writeBack(answers, readOnly)
+): WriteBackOutcome = if (answers.isEmpty()) WriteBackOutcome.NONE else writeBack(answers, readOnly)
 
 class WearSyncService : WearableListenerService() {
   companion object {
@@ -123,9 +122,9 @@ class WearSyncService : WearableListenerService() {
       // worth rendering: bitmaps are the expensive leg over Bluetooth, so a whole week up front
       // would flood the Data Layer for cards the watch won't reach for days.
       renderer.syncBitmapsForBatch(
-          bitmapHorizonBatch(batch, bridge.todayDayIndex()),
-          bridge::noteTypeCss,
-        )
+        bitmapHorizonBatch(batch, bridge.todayDayIndex()),
+        bridge::noteTypeCss,
+      )
     } catch (e: Exception) {
       Log.e(TAG, "Failed to compile and sync requested deck $deckId: ${e.message}", e)
     }

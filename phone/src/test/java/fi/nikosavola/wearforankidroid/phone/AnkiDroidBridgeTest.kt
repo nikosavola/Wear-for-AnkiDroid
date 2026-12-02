@@ -128,7 +128,10 @@ class AnkiDroidBridgeTest {
   private fun answer(id: String, ease: Int, noteId: Long = 111L, ord: Int = 0) =
     WearosAnswer(id = id, noteId = noteId, ord = ord, ease = ease, timeTakenMs = 4200L, deckId = 0L)
 
-  /** A schedule-query cursor presenting [noteId]/[ord] as the current card (what primeScheduler reads). */
+  /**
+   * A schedule-query cursor presenting [noteId]/[ord] as the current card (what primeScheduler
+   * reads).
+   */
   private fun scheduleCursor(noteId: Long, ord: Int) =
     mockk<Cursor>(relaxed = true) {
       every { moveToFirst() } returns true
@@ -141,7 +144,8 @@ class AnkiDroidBridgeTest {
     }
 
   /** A schedule-query cursor with no due card (moveToFirst == false). */
-  private fun noCardCursor() = mockk<Cursor>(relaxed = true) { every { moveToFirst() } returns false }
+  private fun noCardCursor() =
+    mockk<Cursor>(relaxed = true) { every { moveToFirst() } returns false }
 
   /** ContentResolver whose provider is reachable (isAnkiDroidAvailable() == true). */
   private fun availableResolver(block: ContentResolver.() -> Unit): ContentResolver {
@@ -170,8 +174,9 @@ class AnkiDroidBridgeTest {
 
   /**
    * Resolver for the multi-step write-back tests: schedule queries come from [scheduleCursors] in
-   * order (a no-card cursor once exhausted), and the card-reps probes return a cursor without a reps
-   * column so the loop uses the row-count fallback. Updates are captured into [capture] when given.
+   * order (a no-card cursor once exhausted), and the card-reps probes return a cursor without a
+   * reps column so the loop uses the row-count fallback. Updates are captured into [capture] when
+   * given.
    */
   private fun writeBackResolver(
     scheduleCursors: List<Cursor>,
@@ -217,7 +222,16 @@ class AnkiDroidBridgeTest {
     val outcome =
       bridge(resolver)
         .writeAnswersBack(
-          listOf(WearosAnswer(id = "a1", noteId = 111L, ord = 2, ease = 3, timeTakenMs = 4200L, deckId = 0L)),
+          listOf(
+            WearosAnswer(
+              id = "a1",
+              noteId = 111L,
+              ord = 2,
+              ease = 3,
+              timeTakenMs = 4200L,
+              deckId = 0L,
+            )
+          ),
           readOnly = false,
         )
 
@@ -311,7 +325,8 @@ class AnkiDroidBridgeTest {
 
   @Test
   fun writeAnswersBack_sameCardRelearn_appliesBothWhenRepresented() {
-    // A card graded Again-then-Good in one session: two buffered answers for note 111. The scheduler
+    // A card graded Again-then-Good in one session: two buffered answers for note 111. The
+    // scheduler
     // presents 111, then re-presents it (relearn step), so both land and no grade is dropped.
     val eases = mutableListOf<ContentValues>()
     val resolver =
@@ -334,11 +349,10 @@ class AnkiDroidBridgeTest {
     // query the schedule to reset the scheduler so the answer persists (verified on the emulator: a
     // bare update leaves reps at 0 with no revlog, query-then-update bumps reps and adds a revlog
     // row). Pin that ordering.
-    val resolver =
-      availableResolver {
-        onlyScheduleQueriesReturn(scheduleCursor(111L, 0))
-        every { update(any(), any(), any(), any()) } returns 1
-      }
+    val resolver = availableResolver {
+      onlyScheduleQueriesReturn(scheduleCursor(111L, 0))
+      every { update(any(), any(), any(), any()) } returns 1
+    }
     bridge(resolver).writeAnswersBack(listOf(answer("a1", 3)), readOnly = false)
     verifyOrder {
       resolver.query(any(), any(), any(), any(), any())
@@ -516,7 +530,9 @@ class AnkiDroidBridgeTest {
     val config = batch.scheduleConfig
     assertNotNull("the deck listing supplies the config", config)
     assertEquals(listOf(60.0, 600.0), config!!.learnSteps)
-    verify(exactly = 1) { resolver.query(match { it.toString().endsWith("/decks") }, any(), any(), any(), any()) }
+    verify(exactly = 1) {
+      resolver.query(match { it.toString().endsWith("/decks") }, any(), any(), any(), any())
+    }
   }
 
   @Test
@@ -542,12 +558,15 @@ class AnkiDroidBridgeTest {
         every { getLong(0) } returns 1001L
         every { getInt(1) } returns 0
       }
-    val resolver = dueBatchResolver(deck = decks, schedule = schedule, card = cardCursor(555L, "Q", "A"))
+    val resolver =
+      dueBatchResolver(deck = decks, schedule = schedule, card = cardCursor(555L, "Q", "A"))
 
     val batch = bridge(resolver).fetchDueBatch(deckId = DeckId(42L), limit = 10)
 
     assertEquals(1, batch.cards.size)
     assertNull("no options means no config, not a failed sync", batch.scheduleConfig)
-    verify(exactly = 1) { resolver.query(match { it.toString().endsWith("/decks") }, any(), any(), any(), any()) }
+    verify(exactly = 1) {
+      resolver.query(match { it.toString().endsWith("/decks") }, any(), any(), any(), any())
+    }
   }
 }

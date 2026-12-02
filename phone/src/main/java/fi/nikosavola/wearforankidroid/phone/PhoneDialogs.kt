@@ -2,7 +2,6 @@ package fi.nikosavola.wearforankidroid.phone
 
 import android.content.Intent
 import android.net.Uri
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -81,7 +80,10 @@ private fun AboutDialog(onDismiss: () -> Unit) {
         onClick = {
           runCatching {
             context.startActivity(
-              Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/nikosavola/Wear-for-AnkiDroid"))
+              Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://github.com/nikosavola/Wear-for-AnkiDroid"),
+              )
             )
           }
         }
@@ -243,8 +245,10 @@ private fun SettingsDialog(vm: PhoneViewModel) {
         val intervalState =
           rememberSliderState(
             value = draft.intervalHours.toFloat(),
-            steps = (AutoSync.MAX_INTERVAL_HOURS - AutoSync.MIN_INTERVAL_HOURS - 1).coerceAtLeast(0),
-            trackRange = AutoSync.MIN_INTERVAL_HOURS.toFloat()..AutoSync.MAX_INTERVAL_HOURS.toFloat(),
+            steps =
+              (AutoSync.MAX_INTERVAL_HOURS - AutoSync.MIN_INTERVAL_HOURS - 1).coerceAtLeast(0),
+            trackRange =
+              AutoSync.MIN_INTERVAL_HOURS.toFloat()..AutoSync.MAX_INTERVAL_HOURS.toFloat(),
           )
         Slider(
           state = intervalState,
@@ -262,7 +266,8 @@ private fun SettingsDialog(vm: PhoneViewModel) {
         val capState =
           rememberSliderState(
             value = draft.prePushCap.toFloat(),
-            steps = ((PhoneSettings.PREPUSH_MAX - PhoneSettings.PREPUSH_MIN) / 5 - 1).coerceAtLeast(0),
+            steps =
+              ((PhoneSettings.PREPUSH_MAX - PhoneSettings.PREPUSH_MIN) / 5 - 1).coerceAtLeast(0),
             trackRange = PhoneSettings.PREPUSH_MIN.toFloat()..PhoneSettings.PREPUSH_MAX.toFloat(),
           )
         Slider(

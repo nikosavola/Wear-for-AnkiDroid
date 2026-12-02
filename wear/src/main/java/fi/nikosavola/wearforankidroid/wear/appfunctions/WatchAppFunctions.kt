@@ -109,7 +109,11 @@ abstract class BaseWatchAppFunctionService : AppFunctionService() {
     requireStoredDeck(deckId)
     val reached =
       withContext(Dispatchers.IO) {
-        sendToConnectedPhones(this@BaseWatchAppFunctionService, WearPaths.REQUEST_DECK, "$deckId".toByteArray())
+        sendToConnectedPhones(
+          this@BaseWatchAppFunctionService,
+          WearPaths.REQUEST_DECK,
+          "$deckId".toByteArray(),
+        )
       }
     if (reached == 0) throw AppFunctionAppUnknownException("The phone is not connected.")
   }

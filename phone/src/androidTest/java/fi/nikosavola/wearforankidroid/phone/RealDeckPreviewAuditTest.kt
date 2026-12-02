@@ -18,8 +18,9 @@ import uniffi.wearos_core.previewIntervalSecs
  * It also fetches each top-level deck's seven-day pool, whose searches real deck names stress.
  * Fetching a deck's schedule makes AnkiDroid select it briefly and then reselect the previous deck.
  *
- * `adb shell am instrument -w -e class fi.nikosavola.wearforankidroid.phone.RealDeckPreviewAuditTest \
- *   fi.nikosavola.wearforankidroid.test/androidx.test.runner.AndroidJUnitRunner`
+ * `adb shell am instrument -w -e class
+ * fi.nikosavola.wearforankidroid.phone.RealDeckPreviewAuditTest \
+ * fi.nikosavola.wearforankidroid.test/androidx.test.runner.AndroidJUnitRunner`
  */
 @RunWith(AndroidJUnit4::class)
 class RealDeckPreviewAuditTest {
@@ -83,8 +84,12 @@ class RealDeckPreviewAuditTest {
       val dupes = pool.groupingBy { it.id }.eachCount().filter { it.value > 1 }.keys
       if (dupes.isNotEmpty()) problems += "deck '$name' ships duplicate cards $dupes"
       pool
-        .filter { card -> card.dueDay?.let { it < today || it > today + POOL_HORIZON_DAYS } == true }
-        .forEach { problems += "deck '$name' card ${it.id} due day ${it.dueDay} outside the horizon" }
+        .filter { card ->
+          card.dueDay?.let { it < today || it > today + POOL_HORIZON_DAYS } == true
+        }
+        .forEach {
+          problems += "deck '$name' card ${it.id} due day ${it.dueDay} outside the horizon"
+        }
       pool
         .filter { it.state?.queue == 1 && it.nextReviewTimes.isEmpty() && it.dueAtSecs == null }
         .forEach { problems += "deck '$name' learning card ${it.id} has no due time" }
@@ -100,7 +105,10 @@ class RealDeckPreviewAuditTest {
     }
 
     problems.forEach { Log.w(TAG, it) }
-    assertTrue("${problems.size} pool problems; first: ${problems.firstOrNull()}", problems.isEmpty())
+    assertTrue(
+      "${problems.size} pool problems; first: ${problems.firstOrNull()}",
+      problems.isEmpty(),
+    )
   }
 
   private companion object {

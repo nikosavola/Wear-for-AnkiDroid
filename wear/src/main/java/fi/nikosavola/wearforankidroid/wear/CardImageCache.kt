@@ -83,8 +83,8 @@ object CardImageCache {
   }
 
   /**
-   * Re-download any missing side image for [cardIds] from the Data Layer, because the phone does not
-   * re-send unchanged bitmaps. One prefix query covers every card. Never throws.
+   * Re-download any missing side image for [cardIds] from the Data Layer, because the phone does
+   * not re-send unchanged bitmaps. One prefix query covers every card. Never throws.
    */
   suspend fun restoreMissingImages(context: Context, cardIds: Set<Long>) {
     var restored = 0

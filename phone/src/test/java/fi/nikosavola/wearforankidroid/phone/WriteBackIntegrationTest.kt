@@ -22,10 +22,10 @@ import uniffi.wearos_core.serializeAnswers
  * Integration test of the phone write-back path against a real ContentResolver routed to a fake
  * AnkiDroid scheduler ContentProvider. It is the heaviest slice of the sync that runs without an
  * emulator (pure JVM via Robolectric, so it runs in any `./gradlew test` container). It exercises
- * the real Rust deserialization and the real [AnkiDroidBridge.writeAnswersBack] loop against genuine
- * ContentResolver.query and update dispatch, so it catches wiring that the MockK unit tests stub
- * away: the URI and authority, the exact cursor columns and ContentValues keys, drain ordering, and
- * the deck-toggle handshake that drops rslib's study queues before a run of answers.
+ * the real Rust deserialization and the real [AnkiDroidBridge.writeAnswersBack] loop against
+ * genuine ContentResolver.query and update dispatch, so it catches wiring that the MockK unit tests
+ * stub away: the URI and authority, the exact cursor columns and ContentValues keys, drain
+ * ordering, and the deck-toggle handshake that drops rslib's study queues before a run of answers.
  *
  * The Data Layer leg between watch and phone is out of scope. It needs Google Play Services and two
  * paired devices, so CI cannot cover it.
@@ -48,7 +48,14 @@ class WriteBackIntegrationTest {
   }
 
   private fun answer(id: String, noteId: Long, ord: Int, ease: Int, deckId: Long = 0L) =
-    WearosAnswer(id = id, noteId = noteId, ord = ord, ease = ease, timeTakenMs = 3000L, deckId = deckId)
+    WearosAnswer(
+      id = id,
+      noteId = noteId,
+      ord = ord,
+      ease = ease,
+      timeTakenMs = 3000L,
+      deckId = deckId,
+    )
 
   /** Serialize on the watch side, deserialize on the phone side, as the Bluetooth payload does. */
   private fun overTheWire(answers: List<WearosAnswer>): List<WearosAnswer> =
@@ -110,7 +117,8 @@ class WriteBackIntegrationTest {
   @Test
   fun `a rebuilt queue mid-pass is dropped again and the answer retried once`() {
     // Mid-pass something rebuilds the queues (AnkiDroid's own UI opening a schedule screen), which
-    // would reject the next answer. The bridge drops them again and retries that answer exactly once.
+    // would reject the next answer. The bridge drops them again and retries that answer exactly
+    // once.
     provider.seedDecks(mapOf(10L to listOf(111L to 0, 222L to 0), 20L to listOf(333L to 0)))
     provider.rebuildQueuesBeforeUpdateIndex = 1
 
@@ -158,7 +166,8 @@ class WriteBackIntegrationTest {
 
   @Test
   fun `a single-deck collection falls back to head-gated write-back`() {
-    // Nothing to toggle to, so write-back keeps the old head-gated path: only the card the scheduler
+    // Nothing to toggle to, so write-back keeps the old head-gated path: only the card the
+    // scheduler
     // presents may be answered, and the other buffered answer stays unplaced.
     provider.seedDecks(mapOf(10L to listOf(111L to 0)))
 
@@ -226,7 +235,9 @@ class WriteBackIntegrationTest {
     provider.seedDecks(mapOf(1783L to listOf(111L to 0), 1784L to listOf(222L to 0)))
 
     val settled =
-      writeBack(listOf(answer("a1", 111L, 0, 3, deckId = 1783L), answer("a2", 222L, 0, 4, deckId = 1784L)))
+      writeBack(
+        listOf(answer("a1", 111L, 0, 3, deckId = 1783L), answer("a2", 222L, 0, 4, deckId = 1784L))
+      )
 
     assertEquals(listOf("a1", "a2"), settled.settled)
     assertEquals(listOf(Applied(111L, 0, 3), Applied(222L, 0, 4)), provider.applied)
@@ -235,7 +246,8 @@ class WriteBackIntegrationTest {
 
   @Test
   fun unknownDeckId_fallsBackToTheSelectedDeck() {
-    // deck_id 0 (an answer from another version) must still apply against whatever deck is selected.
+    // deck_id 0 (an answer from another version) must still apply against whatever deck is
+    // selected.
     provider.seedDecks(mapOf(1783L to listOf(111L to 0)))
     val settled = writeBack(listOf(answer("a1", 111L, 0, 3, deckId = 0L)))
 
@@ -257,7 +269,8 @@ class WriteBackIntegrationTest {
   fun `an answer the provider swallowed stays buffered and is not marked applied`() {
     // Single deck: the fallback prime-then-answer path. AnkiDroid catches the scheduler's exception
     // and still reports a row, so the row count alone would settle a lost review. reps is the real
-    // evidence: they didn't move, so the answer must stay buffered, and a later success must apply it
+    // evidence: they didn't move, so the answer must stay buffered, and a later success must apply
+    // it
     // exactly once.
     provider.seedDecks(mapOf(10L to listOf(111L to 0)))
     provider.swallowAnswerCardFailure = true
@@ -294,13 +307,13 @@ private class TransientProviderException : RuntimeException("transient provider 
 /**
  * In-memory stand-in for AnkiDroid's schedule ContentProvider, faithful to the rslib behaviour the
  * write-back leans on: rslib rejects an answer that isn't at the head of its study queues ("not at
- * top of queue") only while those queues are built, and any schedule query builds them. Changing the
- * selected deck to a *different* deck drops them. So a toggle (select another deck, select ours back)
- * with no schedule query in between lets every answer apply, in any order.
+ * top of queue") only while those queues are built, and any schedule query builds them. Changing
+ * the selected deck to a *different* deck drops them. So a toggle (select another deck, select ours
+ * back) with no schedule query in between lets every answer apply, in any order.
  *
- * The provider swallows rslib's rejection (reports a row, changes nothing, drops the queues) exactly
- * as AnkiDroid does, which is why write-back confirms an answer by re-reading reps rather than the
- * row count. Enough to drive [AnkiDroidBridge.writeAnswersBack] without a device.
+ * The provider swallows rslib's rejection (reports a row, changes nothing, drops the queues)
+ * exactly as AnkiDroid does, which is why write-back confirms an answer by re-reading reps rather
+ * than the row count. Enough to drive [AnkiDroidBridge.writeAnswersBack] without a device.
  */
 class FakeAnkiSchedulerProvider : ContentProvider() {
   private val decks = linkedMapOf<Long, ArrayDeque<Pair<Long, Int>>>()
@@ -397,7 +410,9 @@ class FakeAnkiSchedulerProvider : ContentProvider() {
             currentDeck
           }
         val cursor = MatrixCursor(arrayOf("note_id", "ord"))
-        decks[deck]?.firstOrNull()?.let { (noteId, ord) -> cursor.addRow(arrayOf<Any>(noteId, ord)) }
+        decks[deck]?.firstOrNull()?.let { (noteId, ord) ->
+          cursor.addRow(arrayOf<Any>(noteId, ord))
+        }
         cursor
       }
       else -> {

@@ -20,8 +20,8 @@ import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 
 /**
  * Route rotary bezel/crown input into [state] with animated scrolling and haptic detents (the
- * built-in Wear behavior). Grabs focus when composed; only one screen shows at a time so they
- * don't fight over focus.
+ * built-in Wear behavior). Grabs focus when composed; only one screen shows at a time so they don't
+ * fight over focus.
  */
 @Composable
 fun Modifier.rotaryScroll(state: ScrollableState): Modifier {
@@ -53,4 +53,5 @@ fun rememberEdgeMorphSpec(): TransformationSpec {
  * re-rendered when the chrome itself changes; while the content under it scrolls, each frame just
  * composites the cached texture, with no re-rasterizing of arcs and rotated glyphs.
  */
-fun Modifier.cachedLayer(): Modifier = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+fun Modifier.cachedLayer(): Modifier =
+  graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)

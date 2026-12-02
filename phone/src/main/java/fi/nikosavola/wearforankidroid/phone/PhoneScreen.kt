@@ -56,8 +56,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.layout.AnimatedPane
-import androidx.compose.material3.adaptive.layout.SupportingPaneScaffold
 import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
+import androidx.compose.material3.adaptive.layout.SupportingPaneScaffold
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.navigation.rememberSupportingPaneScaffoldNavigator
 import androidx.compose.material3.toShape
@@ -103,8 +103,9 @@ const val SUPPORTING_PANE_TAG = "supporting_pane"
 
 /**
  * The whole phone screen. Compact widths get a collapsing flexible top app bar over one scrolling
- * list (status and hero scroll away, search sticks, Sync floats); medium and wider windows (tablets,
- * phone landscape) put the deck tree beside a supporting pane with status, settings and Sync.
+ * list (status and hero scroll away, search sticks, Sync floats); medium and wider windows
+ * (tablets, phone landscape) put the deck tree beside a supporting pane with status, settings and
+ * Sync.
  */
 @Composable
 fun PhoneScreen(vm: PhoneViewModel, actions: PhoneActions) {
@@ -188,7 +189,11 @@ private fun CompactLayout(vm: PhoneViewModel, actions: PhoneActions) {
         item(key = "hero") { DueHeroCard(vm, Modifier.padding(bottom = 12.dp)) }
         item(key = "title") { DecksTitle(vm) }
         stickyHeader(key = "search") {
-          SearchBar(vm, showProgress = true, modifier = Modifier.background(MaterialTheme.colorScheme.background))
+          SearchBar(
+            vm,
+            showProgress = true,
+            modifier = Modifier.background(MaterialTheme.colorScheme.background),
+          )
         }
         deckItems(vm, actions)
       }
@@ -232,7 +237,9 @@ private fun TwoPaneLayout(vm: PhoneViewModel, actions: PhoneActions) {
   )
 }
 
-/** Main pane on wide windows: title, sticky search and the deck tree, capped to a readable width. */
+/**
+ * Main pane on wide windows: title, sticky search and the deck tree, capped to a readable width.
+ */
 @Composable
 private fun DeckPane(vm: PhoneViewModel, actions: PhoneActions) {
   Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -242,7 +249,11 @@ private fun DeckPane(vm: PhoneViewModel, actions: PhoneActions) {
     ) {
       item(key = "title") { DecksTitle(vm) }
       stickyHeader(key = "search") {
-        SearchBar(vm, showProgress = false, modifier = Modifier.background(MaterialTheme.colorScheme.background))
+        SearchBar(
+          vm,
+          showProgress = false,
+          modifier = Modifier.background(MaterialTheme.colorScheme.background),
+        )
       }
       deckItems(vm, actions)
     }
@@ -277,7 +288,10 @@ private fun SupportingPane(vm: PhoneViewModel, actions: PhoneActions) {
       ) {
         Icon(painterResource(R.drawable.ic_sync), contentDescription = null)
         Spacer(Modifier.width(8.dp))
-        Text(vm.syncLabel(), style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
+        Text(
+          vm.syncLabel(),
+          style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight),
+        )
       }
     }
   }
@@ -403,7 +417,10 @@ private fun OverflowMenu(vm: PhoneViewModel, actions: PhoneActions) {
   }
   Box {
     IconButton(onClick = { expanded = true }, shapes = IconButtonDefaults.shapes()) {
-      Icon(painter = painterResource(id = R.drawable.ic_more_vert), contentDescription = "More options")
+      Icon(
+        painter = painterResource(id = R.drawable.ic_more_vert),
+        contentDescription = "More options",
+      )
     }
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
       DropdownMenuItem(
@@ -489,7 +506,11 @@ private fun StatusChip(vm: PhoneViewModel, modifier: Modifier = Modifier) {
 
 /** Explains the AnkiDroid permission and offers the next step that can grant it. */
 @Composable
-private fun CardAccessCard(vm: PhoneViewModel, actions: PhoneActions, modifier: Modifier = Modifier) {
+private fun CardAccessCard(
+  vm: PhoneViewModel,
+  actions: PhoneActions,
+  modifier: Modifier = Modifier,
+) {
   val access = vm.cardAccess
   if (!access.needsAction()) return
   val (title, body) =
@@ -594,7 +615,10 @@ private fun DecksTitle(vm: PhoneViewModel) {
 @Composable
 private fun SearchBar(vm: PhoneViewModel, showProgress: Boolean, modifier: Modifier = Modifier) {
   val focusManager = LocalFocusManager.current
-  Column(modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+  Column(
+    modifier.fillMaxWidth().padding(vertical = 6.dp),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
     OutlinedTextField(
       value = vm.deckFilter,
       onValueChange = vm::updateDeckFilter,
@@ -644,7 +668,10 @@ private fun SyncProgress(vm: PhoneViewModel) {
     if (vm.progressIndeterminate) {
       LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
     } else {
-      LinearWavyProgressIndicator(progress = { vm.progressFraction }, modifier = Modifier.fillMaxWidth())
+      LinearWavyProgressIndicator(
+        progress = { vm.progressFraction },
+        modifier = Modifier.fillMaxWidth(),
+      )
     }
   }
 }
@@ -667,7 +694,11 @@ private fun SettingsSummaryCard(vm: PhoneViewModel) {
           "Mock mode: " + if (s.forceMock) "on" else "off",
         )
       lines.forEach {
-        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+          it,
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
       }
       TextButton(onClick = { vm.openDialog(PhoneDialog.SETTINGS) }) { Text("Edit settings") }
     }

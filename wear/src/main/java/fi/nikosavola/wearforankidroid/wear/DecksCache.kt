@@ -36,8 +36,8 @@ internal fun loadKnownDecks(filesDir: File): List<Pair<Long, String>> =
 
 /**
  * Writes the protobuf deck cache via write-then-rename, and clears the legacy text cache so it
- * cannot shadow it ([loadKnownDecks] prefers decks_cache.pb). Returns false if the rename failed and
- * the previous cache is untouched. The caller should then treat the whole update as failed, not
+ * cannot shadow it ([loadKnownDecks] prefers decks_cache.pb). Returns false if the rename failed
+ * and the previous cache is untouched. The caller should then treat the whole update as failed, not
  * prune or broadcast against data that was not persisted.
  */
 internal fun writeDecksCacheProto(filesDir: File, bytes: ByteArray): Boolean {

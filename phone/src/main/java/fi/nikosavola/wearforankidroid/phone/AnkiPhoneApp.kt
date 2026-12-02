@@ -5,8 +5,8 @@ import android.os.StrictMode
 import com.google.android.material.color.DynamicColors
 
 /**
- * Applies Material You dynamic color to the imperative Material Views (the settings, connection-info
- * and sync-help dialogs), so they match the Compose UI, which already themes via
+ * Applies Material You dynamic color to the imperative Material Views (the settings,
+ * connection-info and sync-help dialogs), so they match the Compose UI, which already themes via
  * dynamicDark/LightColorScheme. No-op below API 31. The Compose surfaces theme themselves and are
  * unaffected.
  */

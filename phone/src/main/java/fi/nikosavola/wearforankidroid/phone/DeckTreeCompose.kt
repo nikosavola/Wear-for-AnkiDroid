@@ -81,7 +81,13 @@ fun LazyListScope.deckTreeItems(
           onLongClick = { menuOpen = true },
         )
       } else {
-        DeckLeafRow(row, checkedOf, onDeckChecked, dueCountOf(row), onLongClick = { menuOpen = true })
+        DeckLeafRow(
+          row,
+          checkedOf,
+          onDeckChecked,
+          dueCountOf(row),
+          onLongClick = { menuOpen = true },
+        )
       }
       DeckRowMenuPopup(row, menu, menuOpen, onDismiss = { menuOpen = false })
     }
@@ -89,7 +95,12 @@ fun LazyListScope.deckTreeItems(
 }
 
 @Composable
-private fun DeckRowMenuPopup(row: DeckRow, menu: DeckRowMenu, open: Boolean, onDismiss: () -> Unit) {
+private fun DeckRowMenuPopup(
+  row: DeckRow,
+  menu: DeckRowMenu,
+  open: Boolean,
+  onDismiss: () -> Unit,
+) {
   fun pick(action: () -> Unit) {
     onDismiss()
     action()
@@ -97,9 +108,15 @@ private fun DeckRowMenuPopup(row: DeckRow, menu: DeckRowMenu, open: Boolean, onD
   DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
     // A folder built from search matches alone has no deck of its own to study.
     row.node.deckId?.let { id ->
-      DropdownMenuItem(text = { Text("Study in AnkiDroid") }, onClick = { pick { menu.onStudy(id) } })
+      DropdownMenuItem(
+        text = { Text("Study in AnkiDroid") },
+        onClick = { pick { menu.onStudy(id) } },
+      )
     }
-    DropdownMenuItem(text = { Text("Browse cards") }, onClick = { pick { menu.onBrowse(row.path) } })
+    DropdownMenuItem(
+      text = { Text("Browse cards") },
+      onClick = { pick { menu.onBrowse(row.path) } },
+    )
     HorizontalDivider()
     DropdownMenuItem(
       text = { Text(if (row.isFolder) "Sync only this folder" else "Sync only this deck") },

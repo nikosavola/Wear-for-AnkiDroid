@@ -9,7 +9,8 @@ data class GradeSpec(val text: String, val color: Color, val ease: Int)
 /**
  * The grade buttons for a card, matching Anki's ease scheme: 3-button cards (learning/new) drop
  * "Hard", so their eases are Again/Good/Easy = 1/3/4; 4-button cards use Again/Hard/Good/Easy =
- * 1/2/3/4. Ease 2 is therefore reachable only on 4-button cards. Pure so the mapping is unit-tested.
+ * 1/2/3/4. Ease 2 is therefore reachable only on 4-button cards. Pure so the mapping is
+ * unit-tested.
  */
 fun gradeSpecs(card: WearosCard): List<GradeSpec> =
   if (card.buttonCount == 3) {

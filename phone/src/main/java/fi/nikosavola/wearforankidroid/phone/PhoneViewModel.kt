@@ -90,8 +90,8 @@ data class PhoneSettings(
 }
 
 /**
- * UI-state holder for the phone companion. The real logic + state machine live in the Rust core; per
- * the Rust-first mandate this ViewModel only owns the Compose-observable UI state (deck list,
+ * UI-state holder for the phone companion. The real logic + state machine live in the Rust core;
+ * per the Rust-first mandate this ViewModel only owns the Compose-observable UI state (deck list,
  * selection, sync-status/progress, dialogs) and the light orchestration around it. Framework-bound
  * work, such as permission prompts, the SyncService broadcast receiver and starting the foreground
  * sync, stays in the Activity, which forwards events in here (e.g. [onSyncProgress]). Anything the
@@ -122,8 +122,9 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
 
   var activeDialog by
     mutableStateOf(
-      savedState.get<String>(KEY_DIALOG)?.let { runCatching { PhoneDialog.valueOf(it) }.getOrNull() }
-        ?: PhoneDialog.NONE
+      savedState.get<String>(KEY_DIALOG)?.let {
+        runCatching { PhoneDialog.valueOf(it) }.getOrNull()
+      } ?: PhoneDialog.NONE
     )
     private set
 
@@ -131,7 +132,8 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
   var deckCounts by mutableStateOf<Map<DeckId, Int>>(emptyMap())
     private set
 
-  // Observable mirror of the deck_sync_prefs "deck_<id>" selection, so the Compose checkboxes react.
+  // Observable mirror of the deck_sync_prefs "deck_<id>" selection, so the Compose checkboxes
+  // react.
   val deckSelection = mutableStateMapOf<DeckId, Boolean>()
 
   var statusMessage by mutableStateOf("Checking permissions…")
@@ -181,7 +183,8 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
   }
 
   fun toggleFolder(path: String) {
-    expandedFolders = if (path in expandedFolders) expandedFolders - path else expandedFolders + path
+    expandedFolders =
+      if (path in expandedFolders) expandedFolders - path else expandedFolders + path
     savedState[KEY_EXPANDED] = ArrayList(expandedFolders)
   }
 
@@ -293,9 +296,8 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
   private suspend fun loadSettings(): PhoneSettings =
     withContext(Dispatchers.IO) {
       val app = getApplication<Application>()
-      val available = ankiDroidAvailable ?: bridge.isAnkiDroidAvailable().also {
-        ankiDroidAvailable = it
-      }
+      val available =
+        ankiDroidAvailable ?: bridge.isAnkiDroidAvailable().also { ankiDroidAvailable = it }
       PhoneSettings.load(app, available)
     }
 
@@ -352,7 +354,9 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
           Wearable.getNodeClient(app)
             .connectedNodes
             .await()
-            .joinToString(", ") { node -> node.displayName + if (node.isNearby) " (nearby)" else "" }
+            .joinToString(", ") { node ->
+              node.displayName + if (node.isNearby) " (nearby)" else ""
+            }
             .ifEmpty { "none" }
         } catch (e: Exception) {
           "error: ${e.message}"
@@ -406,7 +410,9 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
     progressIndeterminate = true
   }
 
-  /** Forwarded from the Activity's SyncService progress receiver (which owns the framework glue). */
+  /**
+   * Forwarded from the Activity's SyncService progress receiver (which owns the framework glue).
+   */
   fun onSyncProgress(text: String, percent: Int, done: Boolean, error: Boolean) {
     syncStatusMessage = text
     progressVisible = true

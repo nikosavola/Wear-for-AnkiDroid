@@ -18,14 +18,17 @@ import uniffi.wearos_core.averageAnswerTimeMs
 import uniffi.wearos_core.formatQueueEta
 import uniffi.wearos_core.reviewsSince
 
-/** Watch-face complication showing the due-card count, same source of truth as [AnkiTileService]. */
+/**
+ * Watch-face complication showing the due-card count, same source of truth as [AnkiTileService].
+ */
 class AnkiComplicationService : SuspendingComplicationDataSourceService() {
   private data class DueState(val due: Int, val reviewedToday: Int, val eta: String)
 
   override fun getPreviewData(type: ComplicationType): ComplicationData? =
     build(type, DueState(due = 12, reviewedToday = 28, eta = "~6 min to finish"))
 
-  // The framework calls this suspend fn on the main dispatcher; summarising the pool hits SQLite via
+  // The framework calls this suspend fn on the main dispatcher; summarising the pool hits SQLite
+  // via
   // FFI, so it must not run there.
   override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? =
     build(request.complicationType, withContext(Dispatchers.IO) { loadState() })
@@ -72,9 +75,7 @@ class AnkiComplicationService : SuspendingComplicationDataSourceService() {
             min = 0f,
             max = progressMax,
             contentDescription =
-              PlainComplicationText.Builder(
-                  "$description, ${state.reviewedToday} reviewed today"
-                )
+              PlainComplicationText.Builder("$description, ${state.reviewedToday} reviewed today")
                 .build(),
           )
           .setText(PlainComplicationText.Builder(shortText).build())

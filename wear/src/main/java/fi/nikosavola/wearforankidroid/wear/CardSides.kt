@@ -99,16 +99,15 @@ private fun TopCurvedProgress(text: String, style: CurvedTextStyle) {
 
 /**
  * Side inset for card text. A full-width line only clears a round display at the vertical center;
- * everywhere else its ends sit under the bezel curve, so text gets extra air there. Square
- * screens have flat edges and keep the width.
+ * everywhere else its ends sit under the bezel curve, so text gets extra air there. Square screens
+ * have flat edges and keep the width.
  */
 @Composable
-private fun cardSidePadding(): Dp =
-  if (LocalConfiguration.current.isScreenRound) 20.dp else 14.dp
+private fun cardSidePadding(): Dp = if (LocalConfiguration.current.isScreenRound) 20.dp else 14.dp
 
 /**
- * Front of a review card: progress, an optional undo, the tappable card body, an optional
- * type-in field, and a reveal hint.
+ * Front of a review card: progress, an optional undo, the tappable card body, an optional type-in
+ * field, and a reveal hint.
  */
 @Composable
 internal fun BoxScope.ReviewFront(
@@ -232,10 +231,7 @@ internal fun BoxScope.ReviewAnswer(
     )
     Spacer(
       modifier =
-        Modifier.padding(vertical = 6.dp)
-          .fillMaxWidth(0.5f)
-          .height(1.dp)
-          .background(Color.DarkGray)
+        Modifier.padding(vertical = 6.dp).fillMaxWidth(0.5f).height(1.dp).background(Color.DarkGray)
     )
     CardSideContent(
       cardId = card.id,
@@ -260,10 +256,10 @@ internal fun BoxScope.ReviewAnswer(
 }
 
 /**
- * Renders the phone-rendered bitmap for a card side if the watch has one, else the HTML. The
- * bitmap is decoded off the main thread; until it is ready (only on a cache miss, prefetching
- * usually covers it) the side draws nothing, so the HTML fallback does not flash. [spokenText]
- * is the side's plain text, which TalkBack reads for the image.
+ * Renders the phone-rendered bitmap for a card side if the watch has one, else the HTML. The bitmap
+ * is decoded off the main thread; until it is ready (only on a cache miss, prefetching usually
+ * covers it) the side draws nothing, so the HTML fallback does not flash. [spokenText] is the
+ * side's plain text, which TalkBack reads for the image.
  */
 @Composable
 internal fun CardSideContent(

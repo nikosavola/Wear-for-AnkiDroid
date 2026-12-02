@@ -89,9 +89,7 @@ class DueCardsWidget : GlanceWearWidget() {
         DueCardsWidget().triggerUpdateAll(context.applicationContext)
       } catch (e: CancellationException) {
         throw e
-      } catch (
-        @Suppress("TooGenericExceptionCaught") e: Throwable,
-      ) {
+      } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
         // Looking up active widgets needs the optional wear-sdk library. Without it (older watches,
         // Robolectric) the failure is a NoClassDefFoundError, not an Exception.
         Log.w(TAG, "Widget update request failed: ${e.message}")
@@ -129,7 +127,9 @@ internal fun dueCardsDocument(
 
 // Rows of about 20dp under a ~40dp header, from 1 on the smallest large container up to 3.
 private fun deckRowsFor(params: WearWidgetParams): Int =
-  ((params.heightDp - 2 * params.verticalPaddingDp - 40f) / 20f).toInt().coerceIn(1, WIDGET_MAX_DECKS)
+  ((params.heightDp - 2 * params.verticalPaddingDp - 40f) / 20f)
+    .toInt()
+    .coerceIn(1, WIDGET_MAX_DECKS)
 
 private fun openAppIntent(context: Context, deckId: Long?): PendingIntent {
   val intent =
@@ -152,9 +152,7 @@ private const val REQUEST_OPEN_DECK_BASE = 7200
 @Composable private fun openAppAction(): Action = pendingIntentAction { openAppIntent(it, null) }
 
 @Composable
-private fun openDeckAction(deckId: Long): Action = pendingIntentAction {
-  openAppIntent(it, deckId)
-}
+private fun openDeckAction(deckId: Long): Action = pendingIntentAction { openAppIntent(it, deckId) }
 
 @RemoteComposable
 @Composable
@@ -299,7 +297,8 @@ private fun DeckRow(deck: WidgetDeck) {
   val colors = RemoteMaterialTheme.colorScheme
   val type = RemoteMaterialTheme.typography
   RemoteRow(
-    modifier = RemoteModifier.fillMaxWidth().padding(top = 4.rdp).clickable(openDeckAction(deck.id)),
+    modifier =
+      RemoteModifier.fillMaxWidth().padding(top = 4.rdp).clickable(openDeckAction(deck.id)),
     verticalAlignment = RemoteAlignment.CenterVertically,
   ) {
     RemoteText(

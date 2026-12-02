@@ -32,7 +32,8 @@ class WearSyncService : WearableListenerService() {
     private const val PATH_UNPLACED_ANSWERS = "/unplaced_answers"
     private const val PATH_DECKS = "/decks"
     private const val PATH_CARD_IMAGE = "/card_image/"
-    // Legacy "id:name" text key. Current phones send only KEY_DECKS_PROTO_BYTES, since both together
+    // Legacy "id:name" text key. Current phones send only KEY_DECKS_PROTO_BYTES, since both
+    // together
     // would roughly double the DataMap and risk DATA_ITEM_TOO_LARGE. This key is read only for an
     // older phone that is still paired.
     private const val KEY_DECKS_BYTES = "decks_bytes"
@@ -132,7 +133,8 @@ class WearSyncService : WearableListenerService() {
       if (ids.isNotEmpty()) {
         runBlocking {
           try {
-            // Count one failed placement against exactly these ids. The phone reports only answers it
+            // Count one failed placement against exactly these ids. The phone reports only answers
+            // it
             // examined and could not place, so a watch pushing while the phone is away does not
             // count against the orphan cap.
             val discarded = recordUnplacedAnswers(ids)

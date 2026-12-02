@@ -22,13 +22,13 @@ data class SyncSummary(val decksPushed: Int, val cardsPushed: Int, val decksRema
 
 /**
  * The shared "push due decks to the watch" routine, used by both the user-initiated [SyncService]
- * (foreground, with a progress notification) and the background [AutoSyncWorker] (WorkManager), plus
- * the wire-push helpers the watch's on-demand requests go through.
+ * (foreground, with a progress notification) and the background [AutoSyncWorker] (WorkManager),
+ * plus the wire-push helpers the watch's on-demand requests go through.
  *
  * It reads the deck selection + settings, pushes the filtered deck list and each non-empty due
- * batch to the watch as a zstd-compressed Asset (compression lives in the Rust `serializeDueBatch`),
- * renders rich card bitmaps, and reports intermediate steps through [onProgress] (text, percent
- * 0..100).
+ * batch to the watch as a zstd-compressed Asset (compression lives in the Rust
+ * `serializeDueBatch`), renders rich card bitmaps, and reports intermediate steps through
+ * [onProgress] (text, percent 0..100).
  *
  * Returns `null` (a no-op) when AnkiDroid isn't reachable and mock mode isn't explicitly forced, so
  * a background run never silently ships mock decks to the watch.
@@ -50,14 +50,16 @@ object DeckSync {
   private const val CARDS_PER_DECK = 20
 
   /**
-   * Default for the mock-mode preference when the user has never toggled it. Debuggable builds
-   * keep the dev-friendly auto-mock (demo cards when AnkiDroid is absent); release builds never
-   * silently fabricate cards; the user must opt in via the settings toggle.
+   * Default for the mock-mode preference when the user has never toggled it. Debuggable builds keep
+   * the dev-friendly auto-mock (demo cards when AnkiDroid is absent); release builds never silently
+   * fabricate cards; the user must opt in via the settings toggle.
    */
   fun defaultForceMock(context: Context, ankiDroidAvailable: Boolean): Boolean =
     context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 && !ankiDroidAvailable
 
-  /** Whether the user keeps [deckId] synced to the watch (the deck list's checkbox; on by default). */
+  /**
+   * Whether the user keeps [deckId] synced to the watch (the deck list's checkbox; on by default).
+   */
   fun isDeckSynced(context: Context, deckId: DeckId): Boolean =
     deckPrefs(context).getBoolean(deckKey(deckId), true)
 
@@ -95,8 +97,8 @@ object DeckSync {
 
   /**
    * Push the deck list the watch's picker shows. The legacy KEY_DECKS_BYTES text is not sent too:
-   * both together would roughly double the DataMap and risk DATA_ITEM_TOO_LARGE (see the batch Asset
-   * comment above). The watch can still read the legacy key from an older phone.
+   * both together would roughly double the DataMap and risk DATA_ITEM_TOO_LARGE (see the batch
+   * Asset comment above). The watch can still read the legacy key from an older phone.
    */
   internal suspend fun pushDecksList(context: Context, decks: List<Pair<DeckId, String>>) {
     Wearable.getDataClient(context)
@@ -116,9 +118,14 @@ object DeckSync {
   private val running = Mutex()
 
   suspend fun run(context: Context, onProgress: (String, Int) -> Unit = { _, _ -> }): SyncSummary? =
-    running.withLock { runExclusive(context, onProgress) }
+    running.withLock {
+      runExclusive(context, onProgress)
+    }
 
-  private suspend fun runExclusive(context: Context, onProgress: (String, Int) -> Unit): SyncSummary? {
+  private suspend fun runExclusive(
+    context: Context,
+    onProgress: (String, Int) -> Unit,
+  ): SyncSummary? {
     val bridge = AnkiDroidBridge(context)
     val renderer = CardBitmapRenderer(context)
 
@@ -146,18 +153,23 @@ object DeckSync {
       if (pushed >= prePushCap || scanned >= MAX_SCAN_DECKS) break
       scanned++
       val batch =
-        bridge.fetchDuePool(deckId = deckId, todayLimit = CARDS_PER_DECK, forceMock = settings.forceMock)
+        bridge.fetchDuePool(
+          deckId = deckId,
+          todayLimit = CARDS_PER_DECK,
+          forceMock = settings.forceMock,
+        )
       if (batch.cards.isEmpty()) continue
 
       pushDueBatch(context, "$PATH_DUE_BATCH/${deckId.value}", batch)
 
-      // render() switches to the main thread internally, so this is safe from any coroutine. Only the
+      // render() switches to the main thread internally, so this is safe from any coroutine. Only
+      // the
       // near horizon gets bitmaps: they're the expensive leg over Bluetooth, so rendering the whole
       // week up front would flood the Data Layer for cards the watch won't reach for days.
       renderer.syncBitmapsForBatch(
-          bitmapHorizonBatch(batch, bridge.todayDayIndex()),
-          bridge::noteTypeCss,
-        )
+        bitmapHorizonBatch(batch, bridge.todayDayIndex()),
+        bridge::noteTypeCss,
+      )
 
       pushed++
       totalCards += batch.cards.size

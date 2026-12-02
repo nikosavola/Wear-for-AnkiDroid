@@ -17,12 +17,12 @@ import uniffi.wearos_core.serializeDecks
  */
 @RunWith(RobolectricTestRunner::class)
 class LoadKnownDecksTest {
-  private val filesDir = ApplicationProvider.getApplicationContext<android.content.Context>().filesDir
+  private val filesDir =
+    ApplicationProvider.getApplicationContext<android.content.Context>().filesDir
 
   @Test
   fun protoCacheExists_isPreferredOverLegacyText() {
-    File(filesDir, "decks_cache.pb")
-      .writeBytes(serializeDecks(listOf(DeckInfo(1, "Proto Deck"))))
+    File(filesDir, "decks_cache.pb").writeBytes(serializeDecks(listOf(DeckInfo(1, "Proto Deck"))))
     File(filesDir, "decks_cache.txt").writeText("2:Legacy Deck")
 
     assertEquals(listOf(1L to "Proto Deck"), loadKnownDecks(filesDir))

@@ -45,9 +45,9 @@ object WatchSettings {
       .apply()
   }
 
-  fun cardFont(context: Context): CardFont =
-    runCatching { CardFont.valueOf(prefs(context).getString(KEY_CARD_FONT, "") ?: "") }
-      .getOrDefault(CardFont.DEFAULT)
+  fun cardFont(context: Context): CardFont = runCatching {
+    CardFont.valueOf(prefs(context).getString(KEY_CARD_FONT, "") ?: "")
+  }.getOrDefault(CardFont.DEFAULT)
 
   fun setCardFont(context: Context, font: CardFont) {
     prefs(context).edit().putString(KEY_CARD_FONT, font.name).apply()

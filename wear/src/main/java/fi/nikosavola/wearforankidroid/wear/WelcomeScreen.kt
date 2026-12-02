@@ -8,11 +8,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.padding
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
+import androidx.wear.compose.foundation.padding
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.EdgeButton
@@ -22,18 +22,22 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.SurfaceTransformation
+import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.TransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
-import androidx.wear.compose.material3.Text
 import uniffi.wearos_core.*
 
-/** The deck ids pooled under [path] (itself included when it is a deck), for folder menu actions. */
+/**
+ * The deck ids pooled under [path] (itself included when it is a deck), for folder menu actions.
+ */
 private fun pooledDecksUnder(entries: List<DeckEntry>, path: String): List<Long> =
-  entries.filter { it.dueNow != null && (path.isEmpty() || it.name.startsWith("$path::")) }.map { it.id }
+  entries
+    .filter { it.dueNow != null && (path.isEmpty() || it.name.startsWith("$path::")) }
+    .map { it.id }
 
 /**
- * A deck row's long-press, or null when its pool isn't on the watch: an unpooled deck's tap
- * already downloads it, so a long-press would have nothing else to offer.
+ * A deck row's long-press, or null when its pool isn't on the watch: an unpooled deck's tap already
+ * downloads it, so a long-press would have nothing else to offer.
  */
 private fun deckLongPress(
   id: Long,
@@ -44,8 +48,8 @@ private fun deckLongPress(
 
 /**
  * The own-deck row ("Study ...", since Anki parent decks are real decks) and this level's folder
- * and deck children. Every pooled row long-presses into the menu; a folder's menu covers the
- * pooled decks nested under it.
+ * and deck children. Every pooled row long-presses into the menu; a folder's menu covers the pooled
+ * decks nested under it.
  */
 private fun TransformingLazyColumnScope.deckLevelRows(
   level: DeckLevel,
@@ -81,9 +85,9 @@ private fun TransformingLazyColumnScope.deckLevelRows(
         onClick = { openFolder(node.path) },
         // An unpooled folder has nothing to refresh or remove, so no menu.
         onLongClick =
-          pooledUnder.takeIf { it.isNotEmpty() }?.let { decks ->
-            { openMenu(RowMenuTarget.Folder(node.name, decks)) }
-          },
+          pooledUnder
+            .takeIf { it.isNotEmpty() }
+            ?.let { decks -> { openMenu(RowMenuTarget.Folder(node.name, decks)) } },
       )
     } else {
       DeckCard(
@@ -98,7 +102,9 @@ private fun TransformingLazyColumnScope.deckLevelRows(
   }
 }
 
-/** Empty deck list: how to sync, or the install prompt when the phone companion is known missing. */
+/**
+ * Empty deck list: how to sync, or the install prompt when the phone companion is known missing.
+ */
 private fun TransformingLazyColumnScope.emptyDeckPrompt(
   companionPresent: Boolean?,
   onInstall: () -> Unit,
@@ -134,7 +140,8 @@ private fun TransformingLazyColumnScope.emptyDeckPrompt(
 internal fun MainActivity.WelcomeScreen(folderPath: String) {
   val listState = rememberTransformingLazyColumnState()
   val transformSpec = rememberEdgeMorphSpec()
-  // Memoize on the underlying deck state, not on the built list: vm.deckEntries() returns a new List
+  // Memoize on the underlying deck state, not on the built list: vm.deckEntries() returns a new
+  // List
   // each call, so keying on it would re-run the deckChildren FFI and the maps on every
   // recomposition. This way they recompute only when the decks or folder change.
   val entries = remember(vm.cachedDecks, vm.knownDecks) { vm.deckEntries() }

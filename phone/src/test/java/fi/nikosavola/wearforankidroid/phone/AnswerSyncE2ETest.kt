@@ -22,12 +22,12 @@ import uniffi.wearos_core.deserializeAnswers
 import uniffi.wearos_core.serializeAnswers
 
 /**
- * End-to-end coverage of the answer-sync path that writes reviews back into AnkiDroid. It is the one
- * place we touch the user's real collection, so a regression here could corrupt a user's reviews.
- * A real two-device Data Layer round-trip cannot run in JUnit, so this exercises everything either
- * side of the Bluetooth hop: the watch's Rust serialization ([serializeAnswers]), the phone's Rust
- * deserialization ([deserializeAnswers]) and the real [AnkiDroidBridge.writeAnswersBack] gating,
- * with the ContentProvider faked via MockK.
+ * End-to-end coverage of the answer-sync path that writes reviews back into AnkiDroid. It is the
+ * one place we touch the user's real collection, so a regression here could corrupt a user's
+ * reviews. A real two-device Data Layer round-trip cannot run in JUnit, so this exercises
+ * everything either side of the Bluetooth hop: the watch's Rust serialization ([serializeAnswers]),
+ * the phone's Rust deserialization ([deserializeAnswers]) and the real
+ * [AnkiDroidBridge.writeAnswersBack] gating, with the ContentProvider faked via MockK.
  *
  * The invariants pinned here are the safety-critical ones: the wire format is loss-free, read-only
  * mode never writes, and only the card the scheduler is presenting is ever answered.
@@ -104,11 +104,10 @@ class AnswerSyncE2ETest {
   @Test
   fun fullSync_writesOnlyMatchingCard_withCorrectContentValues() {
     val values = slot<ContentValues>()
-    val resolver =
-      availableResolver {
-        scheduleQueriesReturn(scheduleCursor(222L, 3))
-        every { update(any(), capture(values), any(), any()) } returns 1
-      }
+    val resolver = availableResolver {
+      scheduleQueriesReturn(scheduleCursor(222L, 3))
+      every { update(any(), capture(values), any(), any()) } returns 1
+    }
 
     val received = overTheWire(listOf(answer("a2", noteId = 222L, ord = 3, ease = 4)))
     val outcome = bridge(resolver).writeAnswersBack(received, readOnly = false)
@@ -146,11 +145,10 @@ class AnswerSyncE2ETest {
     // this pass. Only 222 may be written. 111 and 333 must stay buffered, not settled, because
     // force-applying them to whatever card is up would mis-grade the real collection.
     val update = slot<ContentValues>()
-    val resolver =
-      availableResolver {
-        scheduleQueriesReturn(scheduleCursor(222L, 3), noCardCursor())
-        every { update(any(), capture(update), any(), any()) } returns 1
-      }
+    val resolver = availableResolver {
+      scheduleQueriesReturn(scheduleCursor(222L, 3), noCardCursor())
+      every { update(any(), capture(update), any(), any()) } returns 1
+    }
 
     val received =
       overTheWire(
@@ -179,21 +177,19 @@ class AnswerSyncE2ETest {
     // makes the handshake safe to retry.
     val a1 = answer("a1", noteId = 111L, ord = 0, ease = 3)
 
-    val firstResolver =
-      availableResolver {
-        scheduleQueriesReturn(scheduleCursor(111L, 0))
-        every { update(any(), any(), any(), any()) } returns 1
-      }
+    val firstResolver = availableResolver {
+      scheduleQueriesReturn(scheduleCursor(111L, 0))
+      every { update(any(), any(), any(), any()) } returns 1
+    }
     val firstSettled = bridge(firstResolver).writeAnswersBack(overTheWire(listOf(a1)), false)
     assertEquals(listOf("a1"), firstSettled.settled)
     verify(exactly = 1) { firstResolver.update(any(), any(), any(), any()) }
 
     // Re-send of the identical buffered answer; scheduler is now presenting a different card.
-    val resendResolver =
-      availableResolver {
-        scheduleQueriesReturn(scheduleCursor(222L, 0))
-        every { update(any(), any(), any(), any()) } returns 1
-      }
+    val resendResolver = availableResolver {
+      scheduleQueriesReturn(scheduleCursor(222L, 0))
+      every { update(any(), any(), any(), any()) } returns 1
+    }
     val resendSettled = bridge(resendResolver).writeAnswersBack(overTheWire(listOf(a1)), false)
 
     verify(exactly = 0) { resendResolver.update(any(), any(), any(), any()) }
@@ -205,32 +201,34 @@ class AnswerSyncE2ETest {
 
   @Test
   fun resend_afterApply_isDedupedById_evenWhenTheCardIsRepresented() {
-    // The case the current-card gating alone can't cover: card 111 was graded (applied), then it's a
-    // relearn re-presented THIS session so the scheduler shows 111 again, and a missed clear_answers
+    // The case the current-card gating alone can't cover: card 111 was graded (applied), then it's
+    // a
+    // relearn re-presented THIS session so the scheduler shows 111 again, and a missed
+    // clear_answers
     // makes the watch re-send the same grade (same answer id). Without id dedupe the re-send would
     // match the presented card and apply a SECOND time (a corrupt double-grade). It must not.
     // Real SharedPreferences (the dedupe store persists across the two syncs) + a mocked resolver.
     val realCtx = ApplicationProvider.getApplicationContext<Context>()
     realCtx.getSharedPreferences("writeback_applied", Context.MODE_PRIVATE).edit().clear().commit()
 
-    val resolver1 =
-      availableResolver {
-        scheduleQueriesReturn(scheduleCursor(111L, 0))
-        every { update(any(), any(), any(), any()) } returns 1
-      }
+    val resolver1 = availableResolver {
+      scheduleQueriesReturn(scheduleCursor(111L, 0))
+      every { update(any(), any(), any(), any()) } returns 1
+    }
     val ctx1 = spyk(realCtx) { every { contentResolver } returns resolver1 }
-    val first = AnkiDroidBridge(ctx1).writeAnswersBack(overTheWire(listOf(answer("a1", 111L, 0, 3))), false)
+    val first =
+      AnkiDroidBridge(ctx1).writeAnswersBack(overTheWire(listOf(answer("a1", 111L, 0, 3))), false)
     assertEquals(listOf("a1"), first.settled)
     verify(exactly = 1) { resolver1.update(any(), any(), any(), any()) }
 
     // Same card still presented; re-send of the identical answer id.
-    val resolver2 =
-      availableResolver {
-        scheduleQueriesReturn(scheduleCursor(111L, 0))
-        every { update(any(), any(), any(), any()) } returns 1
-      }
+    val resolver2 = availableResolver {
+      scheduleQueriesReturn(scheduleCursor(111L, 0))
+      every { update(any(), any(), any(), any()) } returns 1
+    }
     val ctx2 = spyk(realCtx) { every { contentResolver } returns resolver2 }
-    val second = AnkiDroidBridge(ctx2).writeAnswersBack(overTheWire(listOf(answer("a1", 111L, 0, 3))), false)
+    val second =
+      AnkiDroidBridge(ctx2).writeAnswersBack(overTheWire(listOf(answer("a1", 111L, 0, 3))), false)
 
     verify(exactly = 0) { resolver2.update(any(), any(), any(), any()) }
     assertEquals(

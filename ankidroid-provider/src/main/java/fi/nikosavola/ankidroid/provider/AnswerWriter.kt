@@ -14,8 +14,8 @@ import fi.nikosavola.ankidroid.provider.AnkiDroidProvider.Companion.TAG
  *
  * An applied answer is confirmed by re-reading the card's reps, not by the update's row count: the
  * provider swallows a scheduler error from `col.sched.answerCard` and still reports a row, so a
- * count of 1 can mean nothing happened. A real answer bumps reps, a swallowed one does not, and that
- * answer stays unsettled.
+ * count of 1 can mean nothing happened. A real answer bumps reps, a swallowed one does not, and
+ * that answer stays unsettled.
  */
 internal class AnswerWriter(
   private val provider: AnkiDroidProvider,
@@ -70,8 +70,9 @@ internal class AnswerWriter(
     // A single-deck collection has nothing to toggle to. It falls back to priming the scheduler per
     // deck and answering only the head card it presents (see primeAndDrain).
     val selectedDeckId = readSelectedDeckId()
-    val toggleDeckId =
-      selectedDeckId?.let { selected -> toggleCandidates().firstOrNull { it != selected } }
+    val toggleDeckId = selectedDeckId?.let { selected ->
+      toggleCandidates().firstOrNull { it != selected }
+    }
     val togglePlan: Pair<Long, Long>? =
       if (toggleDeckId != null && dropStudyQueues(toggleDeckId, selectedDeckId)) {
         toggleDeckId to selectedDeckId
@@ -179,7 +180,8 @@ internal class AnswerWriter(
         )
         ?.use { cursor ->
           val idx = cursor.getColumnIndex(CardColumns.REPS)
-          if (idx != -1 && cursor.moveToFirst() && !cursor.isNull(idx)) cursor.getLong(idx) else null
+          if (idx != -1 && cursor.moveToFirst() && !cursor.isNull(idx)) cursor.getLong(idx)
+          else null
         }
     } catch (e: Exception) {
       Log.w(TAG, "Card reps unavailable for note $noteId/$ord; falling back to the row count.", e)
@@ -193,7 +195,8 @@ internal class AnswerWriter(
         .query(AnkiDroidContract.SELECTED_DECK_URI, arrayOf(DeckColumns.ID), null, null, null)
         ?.use { cursor ->
           val idx = cursor.getColumnIndex(DeckColumns.ID)
-          if (idx != -1 && cursor.moveToFirst() && !cursor.isNull(idx)) cursor.getLong(idx) else null
+          if (idx != -1 && cursor.moveToFirst() && !cursor.isNull(idx)) cursor.getLong(idx)
+          else null
         }
     } catch (e: Exception) {
       Log.w(TAG, "Selected deck unavailable (${e.message}); using the head-gated fallback.")
@@ -211,8 +214,8 @@ internal class AnswerWriter(
     }
 
   /**
-   * Drop AnkiDroid's study queues by flipping the selected deck away and back. rslib only rejects an
-   * answer that is not at the head of those queues, and only builds them on a schedule query, so
+   * Drop AnkiDroid's study queues by flipping the selected deck away and back. rslib only rejects
+   * an answer that is not at the head of those queues, and only builds them on a schedule query, so
    * with none issued in between a run of answers applies in any order. False if either selection
    * didn't take (a missing toggle deck), leaving the caller on the fallback path.
    */
@@ -257,8 +260,8 @@ internal class AnswerWriter(
   }
 
   /**
-   * Single-deck fallback: prime the scheduler per deck and answer only the head card it presents.
-   * A collection with one deck has nothing to toggle to. A deck id of 0 means unknown and is primed
+   * Single-deck fallback: prime the scheduler per deck and answer only the head card it presents. A
+   * collection with one deck has nothing to toggle to. A deck id of 0 means unknown and is primed
    * with a null selection, which uses the current deck. See [primeScheduler].
    */
   private fun primeAndDrain(
@@ -275,7 +278,10 @@ internal class AnswerWriter(
         if (idx < 0) {
           // The scheduler shows a card we have no answer for, so applying ours would grade the
           // wrong card. Move on; these answers stay buffered for retry.
-          Log.i(TAG, "Scheduler on note ${current.first}/${current.second} (not buffered); next deck.")
+          Log.i(
+            TAG,
+            "Scheduler on note ${current.first}/${current.second} (not buffered); next deck.",
+          )
           break
         }
         val answer = remaining[idx]
@@ -325,7 +331,8 @@ internal class AnswerWriter(
         if (!cursor.moveToFirst()) return null
         val noteIdIdx = cursor.getColumnIndex(ScheduleColumns.NOTE_ID)
         val ordIdx = cursor.getColumnIndex(ScheduleColumns.ORD)
-        if (noteIdIdx < 0 || ordIdx < 0) null else cursor.getLong(noteIdIdx) to cursor.getInt(ordIdx)
+        if (noteIdIdx < 0 || ordIdx < 0) null
+        else cursor.getLong(noteIdIdx) to cursor.getInt(ordIdx)
       }
     } catch (e: Exception) {
       Log.w(TAG, "Scheduler prime query failed; skipping write-back this pass: ${e.message}")

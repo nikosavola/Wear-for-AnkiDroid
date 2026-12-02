@@ -15,15 +15,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
-import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
-import androidx.compose.foundation.layout.size
 import androidx.wear.compose.foundation.padding
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.navigation3.rememberSwipeDismissableSceneStrategy
@@ -34,12 +34,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.wearos_core.*
 
-/** A deck shown in the picker; [dueNow] is null when the deck has not been pooled on the watch yet. */
+/**
+ * A deck shown in the picker; [dueNow] is null when the deck has not been pooled on the watch yet.
+ */
 internal data class DeckEntry(val id: Long, val name: String, val dueNow: Int?)
 
 /**
- * A screen on the wear back stack. [Decks] carries the `::` folder being browsed, so descending into
- * a folder pushes another [Decks] and the up row / back gesture pops it.
+ * A screen on the wear back stack. [Decks] carries the `::` folder being browsed, so descending
+ * into a folder pushes another [Decks] and the up row / back gesture pops it.
  */
 internal sealed interface WatchScreen {
   data class Decks(val folderPath: String) : WatchScreen
@@ -94,7 +96,8 @@ class MainActivity : ComponentActivity() {
   // True while the review's type-in field is focused (the IME is up); see WearAppScreen.
   internal var typeAnswerFocused by mutableStateOf(false)
 
-  // The back stack of screens, rooted at the deck picker; descending into folders, opening settings,
+  // The back stack of screens, rooted at the deck picker; descending into folders, opening
+  // settings,
   // entering a review and its card screen each push an entry.
   internal val backStack: MutableList<WatchScreen>
     get() = vm.backStack
@@ -105,6 +108,7 @@ class MainActivity : ComponentActivity() {
   // The deck currently open in a review session (for requesting more new cards of it).
   internal val activeDeckId: Long?
     get() = vm.activeDeckId
+
   // Whether the pending request was for new cards, so we can report when none came back.
   internal var pendingIsNew = false
   // Phone-communication failure to surface as a transient M3 dialog; null means no failure showing.
@@ -116,7 +120,8 @@ class MainActivity : ComponentActivity() {
   internal val scope
     get() = lifecycleScope
 
-  // Lint sees fragment 1.1.0 on the compile classpath (via the complications library), but this is a
+  // Lint sees fragment 1.1.0 on the compile classpath (via the complications library), but this is
+  // a
   // ComponentActivity, not a FragmentActivity, so the old-fragment bug cannot occur.
   @SuppressLint("InvalidFragmentVersionForActivityResult")
   private val notificationPermission =
@@ -137,8 +142,7 @@ class MainActivity : ComponentActivity() {
               scope.launch {
                 try {
                   val pooled =
-                    arrived == pending ||
-                      withContext(Dispatchers.IO) { poolHasDeck(pending) }
+                    arrived == pending || withContext(Dispatchers.IO) { poolHasDeck(pending) }
                   if (pooled) {
                     val wasNew = pendingIsNew
                     pendingDeckId = null
@@ -201,7 +205,8 @@ class MainActivity : ComponentActivity() {
     refreshPhoneCompanion()
 
     // Catch-up flush for grades from an earlier session that never got an explicit sync (backed out
-    // of a review, or the send failed out of range). They would otherwise sit buffered until the user
+    // of a review, or the send failed out of range). They would otherwise sit buffered until the
+    // user
     // notices the nudge. The worker does nothing when the buffer is empty, and once putDataItem
     // succeeds the Data Layer guarantees delivery to the phone.
     AnswerUploadWorker.scheduleNow(this)
@@ -281,7 +286,10 @@ class MainActivity : ComponentActivity() {
     }
   }
 
-  /** Free the native [ReviewSession] and drop its [WatchScreen.Session]/[WatchScreen.Review] entries. */
+  /**
+   * Free the native [ReviewSession] and drop its [WatchScreen.Session]/[WatchScreen.Review]
+   * entries.
+   */
   internal fun clearSession() {
     vm.replaceSession(null, null)
     backStack.removeAll { it == WatchScreen.Session || it == WatchScreen.Review }
@@ -318,9 +326,9 @@ class MainActivity : ComponentActivity() {
       try {
         val nowMs = systemWatchClock.nowMs()
         val offset = utcOffsetSecs(nowMs)
-        // Building today's queue from the pool is blocking SQLite work; keep it off the main thread.
-        val session =
-          withContext(Dispatchers.IO) { ReviewSession.fromPool(deckId, nowMs, offset) }
+        // Building today's queue from the pool is blocking SQLite work; keep it off the main
+        // thread.
+        val session = withContext(Dispatchers.IO) { ReviewSession.fromPool(deckId, nowMs, offset) }
         vm.replaceSession(session, deckId)
         // A fresh session lands on the deck overview: drop any Review entry left from the previous
         // one, then push Session unless it is already on top (a learn-new-cards reload).
@@ -416,13 +424,20 @@ class MainActivity : ComponentActivity() {
     }
   }
 
-  /** Silent reconcile refresh after write-back; failures converge on the next open, so no toasts. */
+  /**
+   * Silent reconcile refresh after write-back; failures converge on the next open, so no toasts.
+   */
   private fun silentlyRefreshDeck(deckId: Long) {
     sendToPhone(WearPaths.REQUEST_DECK, deckId.toString().toByteArray())
   }
 
   internal fun requestDeckFromPhone(deckId: Long) =
-    requestFromPhone(deckId, WearPaths.REQUEST_DECK, deckId.toString().toByteArray(), isNew = false) {
+    requestFromPhone(
+      deckId,
+      WearPaths.REQUEST_DECK,
+      deckId.toString().toByteArray(),
+      isNew = false,
+    ) {
       "Syncing deck from phone..."
     }
 
@@ -482,9 +497,9 @@ class MainActivity : ComponentActivity() {
   }
 
   /**
-   * Drop the decks' pooled copies from the watch. They stay in the known list as "Tap to
-   * download", so this frees the pool's storage without hiding the decks; a deck with its session
-   * open has that session closed too.
+   * Drop the decks' pooled copies from the watch. They stay in the known list as "Tap to download",
+   * so this frees the pool's storage without hiding the decks; a deck with its session open has
+   * that session closed too.
    */
   internal fun removeDecksFromWatch(deckIds: List<Long>) {
     if (deckIds.isEmpty()) return
@@ -493,7 +508,9 @@ class MainActivity : ComponentActivity() {
         // The keep list is read fresh from the pool: a stale cached list could forget a deck the
         // user never asked to remove.
         val keep =
-          withContext(Dispatchers.IO) { poolSummariesNow().map { it.deckId }.filterNot { it in deckIds } }
+          withContext(Dispatchers.IO) {
+            poolSummariesNow().map { it.deckId }.filterNot { it in deckIds }
+          }
         withContext(Dispatchers.IO) { poolForgetDecks(keep) }
         val active = activeDeckId
         if (active != null && deckIds.contains(active)) clearSession()
@@ -524,7 +541,9 @@ class MainActivity : ComponentActivity() {
     )
   }
 
-  /** Re-check the connected phone for the companion app, so the deck list can prompt to install it. */
+  /**
+   * Re-check the connected phone for the companion app, so the deck list can prompt to install it.
+   */
   internal fun refreshPhoneCompanion() {
     scope.launch(Dispatchers.IO) {
       val installed = phoneCompanionInstalled(this@MainActivity)
@@ -650,9 +669,11 @@ class MainActivity : ComponentActivity() {
     AnkiWearTheme {
       Box(modifier = Modifier.fillMaxSize()) {
         AppScaffold {
-          // Swipe-right-to-dismiss + predictive back come from the Wear scene strategy; hardware and
+          // Swipe-right-to-dismiss + predictive back come from the Wear scene strategy; hardware
+          // and
           // gesture back both route through onBack, which pops the stack (and clears the session
-          // when leaving the deck overview). At the root entry back is disabled and the system exits.
+          // when leaving the deck overview). At the root entry back is disabled and the system
+          // exits.
           // While the type-in field is focused the gesture is off: an edge swipe mid-typing would
           // pop the review and throw away the typed text. The Wear flag cannot separate swipe from
           // back, so back goes with it; in practice BACK closes the IME first, which unfocuses the

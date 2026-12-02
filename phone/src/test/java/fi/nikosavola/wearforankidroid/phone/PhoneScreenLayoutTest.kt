@@ -8,13 +8,13 @@ import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
@@ -26,8 +26,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The main screen at the window sizes the audit flagged: Sync and search must stay reachable and the
- * deck list must scroll, whether the window is a small portrait phone, a landscape phone (two
+ * The main screen at the window sizes the audit flagged: Sync and search must stay reachable and
+ * the deck list must scroll, whether the window is a small portrait phone, a landscape phone (two
  * panes, little height) or a tablet.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -104,8 +104,10 @@ class PhoneScreenLayoutTest {
   fun topLevelDecksAndFolders_shareLeftEdge() {
     show(viewModel())
     composeRule.onNode(hasScrollToKeyAction()).performScrollToKey("deck:Japani")
-    val deck = composeRule.onNode(hasText("Deck 40") and hasClickAction()).getUnclippedBoundsInRoot()
-    val folder = composeRule.onNode(hasText("Japani") and hasClickAction()).getUnclippedBoundsInRoot()
+    val deck =
+      composeRule.onNode(hasText("Deck 40") and hasClickAction()).getUnclippedBoundsInRoot()
+    val folder =
+      composeRule.onNode(hasText("Japani") and hasClickAction()).getUnclippedBoundsInRoot()
     assertEquals(folder.left, deck.left)
   }
 
@@ -131,7 +133,10 @@ class PhoneScreenLayoutTest {
     var browsed: String? = null
     composeRule.setContent {
       AnkiPhoneTheme {
-        PhoneScreen(vm, PhoneActions(onStudyDeck = { studied = it }, onBrowseDeck = { browsed = it }))
+        PhoneScreen(
+          vm,
+          PhoneActions(onStudyDeck = { studied = it }, onBrowseDeck = { browsed = it }),
+        )
       }
     }
     val list = composeRule.onNode(hasScrollToKeyAction())
@@ -147,10 +152,14 @@ class PhoneScreenLayoutTest {
     assertEquals(listOf(DeckId(99L)), vm.deckSelection.filterValues { it }.keys.toList())
 
     list.performScrollToKey("deck:Japani::Kaishi 1.5k")
-    composeRule.onNode(hasText("Kaishi 1.5k") and hasClickAction()).performTouchInput { longClick() }
+    composeRule.onNode(hasText("Kaishi 1.5k") and hasClickAction()).performTouchInput {
+      longClick()
+    }
     composeRule.onNodeWithText("Study in AnkiDroid").performClick()
     assertEquals(DeckId(99L), studied)
-    composeRule.onNode(hasText("Kaishi 1.5k") and hasClickAction()).performTouchInput { longClick() }
+    composeRule.onNode(hasText("Kaishi 1.5k") and hasClickAction()).performTouchInput {
+      longClick()
+    }
     composeRule.onNodeWithText("Browse cards").performClick()
     assertEquals("Japani::Kaishi 1.5k", browsed)
   }

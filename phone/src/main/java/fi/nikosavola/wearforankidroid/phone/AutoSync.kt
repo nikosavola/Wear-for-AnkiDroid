@@ -25,7 +25,8 @@ object AutoSync {
   private const val KEY_INTERVAL_HOURS = "auto_sync_interval_hours"
   const val DEFAULT_ENABLED = true
 
-  // WorkManager clamps periodic intervals to 15 minutes, so the user's choice stays well above that.
+  // WorkManager clamps periodic intervals to 15 minutes, so the user's choice stays well above
+  // that.
   const val DEFAULT_INTERVAL_HOURS = 6
   const val MIN_INTERVAL_HOURS = 1
   const val MAX_INTERVAL_HOURS = 24
@@ -63,7 +64,8 @@ object AutoSync {
   }
 
   private fun schedule(context: Context, policy: ExistingPeriodicWorkPolicy) {
-    // A convenience sync should not drain a low battery. No network constraint, because the Wearable
+    // A convenience sync should not drain a low battery. No network constraint, because the
+    // Wearable
     // Data Layer rides Bluetooth, not the internet.
     val constraints = Constraints.Builder().setRequiresBatteryNotLow(true).build()
     val request =

@@ -73,21 +73,20 @@ class SyncService : Service() {
       return START_NOT_STICKY
     }
 
-    syncJob =
-      scope.launch {
-        try {
-          runSync()
-        } catch (e: CancellationException) {
-          // onTimeout/onDestroy already reported the stop; don't relabel it as a failure.
-          throw e
-        } catch (e: Exception) {
-          Log.e(TAG, "Sync failed: ${e.message}", e)
-          finish("Sync failed: ${e.message}", "Sync failed", error = true)
-        } finally {
-          running.set(false)
-          stopSelf()
-        }
+    syncJob = scope.launch {
+      try {
+        runSync()
+      } catch (e: CancellationException) {
+        // onTimeout/onDestroy already reported the stop; don't relabel it as a failure.
+        throw e
+      } catch (e: Exception) {
+        Log.e(TAG, "Sync failed: ${e.message}", e)
+        finish("Sync failed: ${e.message}", "Sync failed", error = true)
+      } finally {
+        running.set(false)
+        stopSelf()
       }
+    }
     return START_NOT_STICKY
   }
 
@@ -119,8 +118,8 @@ class SyncService : Service() {
   }
 
   /**
-   * Drop the foreground state first, then post the result as an ordinary notification: the
-   * timeout and auto-cancel only apply once it is no longer the service's foreground notification.
+   * Drop the foreground state first, then post the result as an ordinary notification: the timeout
+   * and auto-cancel only apply once it is no longer the service's foreground notification.
    */
   private fun finish(inAppText: String, notificationText: String, error: Boolean) {
     publish(inAppText, if (error) 0 else 100, done = true, error = error)
@@ -180,7 +179,8 @@ class SyncService : Service() {
       .setOngoing(ongoing)
       .setOnlyAlertOnce(true)
       // Classic linear bar for pre-Android-16 shades; ProgressStyle below renders the segmented
-      // Android 16 bar on API 36+ and no-ops beneath it, so both are set on the ongoing notification.
+      // Android 16 bar on API 36+ and no-ops beneath it, so both are set on the ongoing
+      // notification.
       .apply {
         if (ongoing) {
           setProgress(100, percent, indeterminate)
@@ -195,12 +195,15 @@ class SyncService : Service() {
   }
 
   /**
-   * Android 16 segmented progress bar. The two segments mirror [syncProgressPercent]'s phases, setup
-   * (0-15%) then the per-deck push (15-100%), so the split lines up with the work. Renders on API
-   * 36+; the NotificationCompat wrapper does nothing below, where the classic [setProgress] bar
+   * Android 16 segmented progress bar. The two segments mirror [syncProgressPercent]'s phases,
+   * setup (0-15%) then the per-deck push (15-100%), so the split lines up with the work. Renders on
+   * API 36+; the NotificationCompat wrapper does nothing below, where the classic [setProgress] bar
    * shows progress.
    */
-  private fun progressStyle(percent: Int, indeterminate: Boolean): NotificationCompat.ProgressStyle {
+  private fun progressStyle(
+    percent: Int,
+    indeterminate: Boolean,
+  ): NotificationCompat.ProgressStyle {
     val style = NotificationCompat.ProgressStyle()
     if (indeterminate) return style.setProgressIndeterminate(true)
     return style

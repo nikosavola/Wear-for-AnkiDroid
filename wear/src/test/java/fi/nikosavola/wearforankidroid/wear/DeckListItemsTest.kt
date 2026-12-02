@@ -5,11 +5,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.longClick
 import androidx.wear.compose.material3.MaterialTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -60,7 +60,9 @@ class DeckListItemsTest {
   @Test
   fun deckCard_uncached_showsTapToDownload() {
     composeRule.setContent {
-      MaterialTheme { DeckCard(label = "Yomitan", dueNow = null, modifier = Modifier, onClick = {}) }
+      MaterialTheme {
+        DeckCard(label = "Yomitan", dueNow = null, modifier = Modifier, onClick = {})
+      }
     }
     composeRule.onNodeWithText("Yomitan").assertIsDisplayed()
     composeRule.onNodeWithText("Tap to download").assertIsDisplayed()

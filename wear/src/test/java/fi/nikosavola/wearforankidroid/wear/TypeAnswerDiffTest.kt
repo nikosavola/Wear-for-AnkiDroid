@@ -46,8 +46,14 @@ class TypeAnswerDiffTest {
     // The typed line, the rslib arrow, the expected line (its own casing kept).
     assertEquals("paros\n↓\nParis", text.text)
     val colors = text.spanStyles.map { it.item.color }
-    assertTrue("no red for the wrong typed char: ${text.spanStyles}", colors.contains(Color(0xFFFF5252)))
-    assertTrue("no grey for the missed expected char: ${text.spanStyles}", colors.contains(Color(0xFF9E9E9E)))
+    assertTrue(
+      "no red for the wrong typed char: ${text.spanStyles}",
+      colors.contains(Color(0xFFFF5252)),
+    )
+    assertTrue(
+      "no grey for the missed expected char: ${text.spanStyles}",
+      colors.contains(Color(0xFF9E9E9E)),
+    )
     // The diff must not pick up font-size scaling on the way through.
     assertTrue(text.spanStyles.all { it.item.fontSize.isUnspecified })
   }

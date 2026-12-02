@@ -17,8 +17,8 @@ internal fun dueLongText(count: Int, eta: String): String =
 
 /**
  * Today's progress for the RANGED_VALUE complication as (value, max), min being 0: reviews done
- * today out of done plus still due. Nothing done and nothing due reads as complete rather than empty,
- * and max never hits 0 (the builder needs min < max).
+ * today out of done plus still due. Nothing done and nothing due reads as complete rather than
+ * empty, and max never hits 0 (the builder needs min < max).
  */
 internal fun todayProgressRange(reviewedToday: Int, due: Int): Pair<Float, Float> {
   val done = reviewedToday.coerceAtLeast(0)

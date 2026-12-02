@@ -2,7 +2,9 @@ package fi.nikosavola.ankidroid.provider
 
 import android.net.Uri
 
-/** AnkiDroid's flashcard ContentProvider: authority, URIs and the column names this library reads. */
+/**
+ * AnkiDroid's flashcard ContentProvider: authority, URIs and the column names this library reads.
+ */
 public object AnkiDroidContract {
   public const val PACKAGE_NAME: String = "com.ichi2.anki"
   public const val AUTHORITY: String = "com.ichi2.anki.flashcards"
@@ -15,7 +17,9 @@ public object AnkiDroidContract {
   /** Notes search: the selection is an Anki browser query (`col.findNotes`). */
   public val NOTES_URI: Uri = Uri.parse("content://$AUTHORITY/notes")
 
-  /** Cards search: the selection is an Anki browser query (`col.findCards`). Newer AnkiDroid only. */
+  /**
+   * Cards search: the selection is an Anki browser query (`col.findCards`). Newer AnkiDroid only.
+   */
   public val CARDS_URI: Uri = Uri.parse("content://$AUTHORITY/cards")
 
   public fun noteUri(noteId: Long): Uri = Uri.parse("content://$AUTHORITY/notes/$noteId")

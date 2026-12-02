@@ -22,7 +22,8 @@ class AnkiDroidProviderTest {
 
   @Before
   fun setUp() {
-    fake = Robolectric.setupContentProvider(FakeAnkiProvider::class.java, AnkiDroidContract.AUTHORITY)
+    fake =
+      Robolectric.setupContentProvider(FakeAnkiProvider::class.java, AnkiDroidContract.AUTHORITY)
     provider = AnkiDroidProvider(ApplicationProvider.getApplicationContext<Context>())
   }
 
@@ -73,7 +74,10 @@ class AnkiDroidProviderTest {
   @Test
   fun noteFieldsAndNoteTypesAreRead() {
     assertEquals(NoteFields(10L, 7L, listOf("Front", "Paris", "")), provider.noteFields(10L))
-    assertEquals(NoteType(7L, listOf("Front", "Back", "Extra"), ".cloze { color: blue }"), provider.noteType(7L))
+    assertEquals(
+      NoteType(7L, listOf("Front", "Back", "Extra"), ".cloze { color: blue }"),
+      provider.noteType(7L),
+    )
     assertNull(provider.noteType(8L))
   }
 

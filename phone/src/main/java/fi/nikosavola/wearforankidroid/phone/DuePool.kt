@@ -56,8 +56,8 @@ internal fun newCardAllowance(newPerDay: Int, horizonDays: Int): Int =
 /**
  * Order the pool's groups the way the watch consumes them, then cap it at [limit]. Today's queue
  * first (its labels are AnkiDroid's own and the user studies it now), then intraday learning, then
- * upcoming days nearest first, then new cards (the watch rations those by its own daily limit). Card
- * ids are deduped defensively even though the fetch already skips ones it collected.
+ * upcoming days nearest first, then new cards (the watch rations those by its own daily limit).
+ * Card ids are deduped defensively even though the fetch already skips ones it collected.
  */
 internal fun orderedPool(
   today: List<WearosCard>,
@@ -78,10 +78,10 @@ internal fun orderedPool(
 }
 
 /**
- * A copy of [batch] holding only the cards worth rendering rich bitmaps for: today's queue, learning
- * cards, reviews due by tomorrow and one day's worth of pooled new cards. Rendering is the expensive
- * leg over Bluetooth, so a week of bitmaps up front would flood the Data Layer for cards the watch
- * won't reach for days.
+ * A copy of [batch] holding only the cards worth rendering rich bitmaps for: today's queue,
+ * learning cards, reviews due by tomorrow and one day's worth of pooled new cards. Rendering is the
+ * expensive leg over Bluetooth, so a week of bitmaps up front would flood the Data Layer for cards
+ * the watch won't reach for days.
  */
 internal fun bitmapHorizonBatch(batch: WearosDueBatch, todayIndex: Long): WearosDueBatch {
   var newBudget = batch.scheduleConfig?.newPerDay ?: 0

@@ -110,8 +110,7 @@ abstract class BasePhoneAppFunctionService : AppFunctionService() {
         .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
         .build()
     // KEEP: repeated requests while one sync is running don't queue more.
-    WorkManager.getInstance(this)
-      .enqueueUniqueWork(SYNC_NOW_WORK, ExistingWorkPolicy.KEEP, request)
+    WorkManager.getInstance(this).enqueueUniqueWork(SYNC_NOW_WORK, ExistingWorkPolicy.KEEP, request)
   }
 
   private fun reachableAnkiDroid(): AnkiDroidBridge {

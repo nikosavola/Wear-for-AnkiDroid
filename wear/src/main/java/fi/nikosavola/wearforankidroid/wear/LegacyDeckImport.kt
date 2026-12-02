@@ -12,8 +12,8 @@ private const val LEGACY_FILE = "due_batch.json"
 
 /**
  * One-time migration of the per-deck json snapshots into the SQLite card pool. Each file that
- * deserializes is stored and then deleted. A file that does not is logged and left in place, since a
- * retry on a later start is harmless. The DB must already be initialised.
+ * deserializes is stored and then deleted. A file that does not is logged and left in place, since
+ * a retry on a later start is harmless. The DB must already be initialised.
  */
 internal fun importLegacyDeckFiles(filesDir: File) {
   val files = filesDir.listFiles { f -> isLegacyDeckFile(f.name) } ?: return

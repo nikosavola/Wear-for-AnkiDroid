@@ -34,7 +34,9 @@ internal fun dueWidgetSnapshot(summaries: List<PoolDeckSummary>): DueWidgetSnaps
     topDecks =
       summaries
         .filter { it.dueNow > 0 }
-        .sortedWith(compareByDescending<PoolDeckSummary> { it.dueNow }.thenBy { it.name.lowercase() })
+        .sortedWith(
+          compareByDescending<PoolDeckSummary> { it.dueNow }.thenBy { it.name.lowercase() }
+        )
         .take(WIDGET_MAX_DECKS)
         .map { WidgetDeck(it.deckId, deckLeafName(it.name), it.dueNow) },
   )
@@ -49,8 +51,9 @@ internal fun emptyTitle(snapshot: DueWidgetSnapshot): String =
   if (snapshot.hasDecks) "All caught up" else "No decks yet"
 
 /**
- * Secondary line: learning cards still to come today, or a nudge to sync when the watch has nothing.
- * Uses an absolute time since the widget has no freshness hook to keep a relative one current.
+ * Secondary line: learning cards still to come today, or a nudge to sync when the watch has
+ * nothing. Uses an absolute time since the widget has no freshness hook to keep a relative one
+ * current.
  */
 internal fun laterLine(snapshot: DueWidgetSnapshot, formatTime: (Long) -> String): String? =
   when {

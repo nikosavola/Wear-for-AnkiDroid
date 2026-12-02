@@ -91,7 +91,8 @@ class DuePoolProviderTest {
   fun `the note type's class rules are written inline, night mode first`() {
     provider.todayQuestion = "<span class=\"cloze\">[...]</span> is in France"
     provider.todayAnswer = "<span class=\"cloze\">Paris</span> is in France"
-    provider.noteTypeCss = ".cloze { font-weight: bold; color: blue } .nightMode .cloze { color: lightblue }"
+    provider.noteTypeCss =
+      ".cloze { font-weight: bold; color: blue } .nightMode .cloze { color: lightblue }"
 
     val card = bridge().fetchDueBatch(DeckId(DECK_ID), limit = 1).cards.single()
 
@@ -120,8 +121,7 @@ class DuePoolProviderTest {
     provider.dueCardsByOffset =
       mapOf(1L to listOf(FakeCardRow(31L, 1031L, 0, lastReviewSecs = lastReview)))
 
-    val card =
-      bridge().fetchDuePool(DeckId(DECK_ID), todayLimit = 20).cards.single { it.id == 31L }
+    val card = bridge().fetchDuePool(DeckId(DECK_ID), todayLimit = 20).cards.single { it.id == 31L }
 
     assertEquals(19.0, card.state!!.elapsedDays, 0.0)
   }
@@ -130,8 +130,7 @@ class DuePoolProviderTest {
   fun `intraday learning cards carry their due time`() {
     provider.learningCards = listOf(FakeCardRow(21L, 1021L, 0, due = 1_700_000_600L, queue = 1))
 
-    val card =
-      bridge().fetchDuePool(DeckId(DECK_ID), todayLimit = 20).cards.single { it.id == 21L }
+    val card = bridge().fetchDuePool(DeckId(DECK_ID), todayLimit = 20).cards.single { it.id == 21L }
 
     assertEquals(1_700_000_600L, card.dueAtSecs)
     assertNull(card.dueDay)
@@ -200,10 +199,13 @@ class DuePoolProviderTest {
   @Test
   fun `a big day asks AnkiDroid for all of it, up to the cap`() {
     provider.dueCounts = "[2,150,30]"
-    assertEquals(182, run {
-      bridge().fetchDuePool(DeckId(DECK_ID), 20)
-      provider.scheduleLimit
-    })
+    assertEquals(
+      182,
+      run {
+        bridge().fetchDuePool(DeckId(DECK_ID), 20)
+        provider.scheduleLimit
+      },
+    )
 
     provider.dueCounts = "[0,900,30]"
     bridge().fetchDuePool(DeckId(DECK_ID), todayLimit = 20)
@@ -236,7 +238,8 @@ class DuePoolProviderTest {
   fun `new cards are read in position windows, not as the whole deck`() {
     provider.dueCounts = "[0,1,2]"
     // Cards far apart in position, as in a deck whose early cards were studied long ago.
-    provider.newCards = (0L until 40L).map { FakeCardRow(1000L + it, 5000L + it, 0, due = 9000L + it * 50) }
+    provider.newCards =
+      (0L until 40L).map { FakeCardRow(1000L + it, 5000L + it, 0, due = 9000L + it * 50) }
 
     val pool = bridge().fetchDuePool(DeckId(DECK_ID), todayLimit = 20)
 
@@ -278,8 +281,9 @@ data class FakeCardRow(
 
 /**
  * Minimal stand-in for AnkiDroid's flashcard provider: a deck listing, today's scheduler row, the
- * per-card fetch, and the cards search endpoint the pool reads its upcoming/learning/new cards from.
- * [exposeCardsEndpoint] off models an AnkiDroid too old to have `/cards`, whose query is null.
+ * per-card fetch, and the cards search endpoint the pool reads its upcoming/learning/new cards
+ * from. [exposeCardsEndpoint] off models an AnkiDroid too old to have `/cards`, whose query is
+ * null.
  */
 class FakeCardsProvider : ContentProvider() {
   var exposeCardsEndpoint = true
@@ -331,7 +335,8 @@ class FakeCardsProvider : ContentProvider() {
     }
 
   private fun deckCursor(): Cursor {
-    val options = """{"new":{"delays":[1.0,10.0],"ints":[1,4],"perDay":$newPerDay},"rev":{},"lapse":{}}"""
+    val options =
+      """{"new":{"delays":[1.0,10.0],"ints":[1,4],"perDay":$newPerDay},"rev":{},"lapse":{}}"""
     val counts = dueCounts
     return if (counts == null) {
       MatrixCursor(arrayOf("deck_id", "deck_name", "options")).apply {
@@ -401,7 +406,9 @@ class FakeCardsProvider : ContentProvider() {
       when {
         search.contains("is:learn") -> learningCards
         search.contains("is:new") ->
-          newCards.filter { inPositionWindow(search, it.due) }.also { positionRowsServed += it.size }
+          newCards
+            .filter { inPositionWindow(search, it.due) }
+            .also { positionRowsServed += it.size }
         search.startsWith("cid:") -> renderedRows(search)
         search.contains("prop:due=") -> dueCardsByOffset[dueOffset(search)] ?: emptyList()
         else -> emptyList()

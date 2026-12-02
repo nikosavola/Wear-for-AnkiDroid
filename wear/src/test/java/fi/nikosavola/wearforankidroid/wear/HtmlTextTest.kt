@@ -4,13 +4,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.height
 import androidx.wear.compose.material3.MaterialTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -21,9 +21,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * [HtmlText] renders sanitized-but-still-arbitrary card HTML as Compose text. It must never throw on
- * the shapes real cards produce (empty, the base(reading) furigana output of clean_html, malformed
- * tags, every font option), and the markup must not leak into the visible text.
+ * [HtmlText] renders sanitized-but-still-arbitrary card HTML as Compose text. It must never throw
+ * on the shapes real cards produce (empty, the base(reading) furigana output of clean_html,
+ * malformed tags, every font option), and the markup must not leak into the visible text.
  * createComposeRule.setContent may only be called once per test, so each test stacks its variants
  * in a single Column.
  */
@@ -35,16 +35,13 @@ class HtmlTextTest {
   private fun renderAll(vararg cards: Pair<String, WatchSettings.CardFont>) {
     composeRule.setContent {
       MaterialTheme {
-        Column {
-          for ((html, font) in cards) HtmlText(html, fontScale = 1.0f, cardFont = font)
-        }
+        Column { for ((html, font) in cards) HtmlText(html, fontScale = 1.0f, cardFont = font) }
       }
     }
     composeRule.waitForIdle()
   }
 
-  private fun html(vararg s: String) =
-    s.map { it to WatchSettings.CardFont.DEFAULT }.toTypedArray()
+  private fun html(vararg s: String) = s.map { it to WatchSettings.CardFont.DEFAULT }.toTypedArray()
 
   @Test
   fun rendersTypicalCardHtmlWithoutCrashing() {
@@ -70,7 +67,8 @@ class HtmlTextTest {
 
   @Test
   fun linksAreInertAndImagesLeaveNoPlaceholder() {
-    val text = cardTextFromHtml("""see <a href="https://jisho.org">jisho</a> <img src="x.png"> here""")
+    val text =
+      cardTextFromHtml("""see <a href="https://jisho.org">jisho</a> <img src="x.png"> here""")
     assertEquals("see jisho here", text.text)
     assertTrue(text.getLinkAnnotations(0, text.length).isEmpty())
   }
@@ -122,7 +120,11 @@ class HtmlTextTest {
     composeRule.setContent {
       MaterialTheme {
         Box(Modifier.clickable { clicks++ }) {
-          HtmlText("""<a href="https://jisho.org">jisho</a>""", 1.0f, WatchSettings.CardFont.DEFAULT)
+          HtmlText(
+            """<a href="https://jisho.org">jisho</a>""",
+            1.0f,
+            WatchSettings.CardFont.DEFAULT,
+          )
         }
       }
     }

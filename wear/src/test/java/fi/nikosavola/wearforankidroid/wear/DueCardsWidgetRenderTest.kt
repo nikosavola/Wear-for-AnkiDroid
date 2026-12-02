@@ -28,8 +28,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Captures the widget document for every preview container shape and state and plays it back with
- * the Remote Compose player, so a layout the player cannot handle fails here, not on a watch.
- * Set WIDGET_PREVIEW_DIR=<dir> to also save the PNGs that back the picker's previewImage drawables.
+ * the Remote Compose player, so a layout the player cannot handle fails here, not on a watch. Set
+ * WIDGET_PREVIEW_DIR=<dir> to also save the PNGs that back the picker's previewImage drawables.
  */
 @RunWith(RobolectricTestRunner::class)
 // Tall window: every case is stacked in one column and captureToImage needs it on screen.

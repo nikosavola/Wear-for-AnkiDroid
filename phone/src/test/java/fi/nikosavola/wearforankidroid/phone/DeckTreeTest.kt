@@ -30,7 +30,12 @@ class DeckTreeTest {
   fun deckIds_gathersWholeSubtree() {
     val root =
       buildDeckTree(
-        listOf(DeckId(1L) to "A", DeckId(2L) to "A::B", DeckId(3L) to "A::B::C", DeckId(4L) to "Other")
+        listOf(
+          DeckId(1L) to "A",
+          DeckId(2L) to "A::B",
+          DeckId(3L) to "A::B::C",
+          DeckId(4L) to "Other",
+        )
       )
     assertEquals(setOf(DeckId(1L), DeckId(2L), DeckId(3L)), root.children["A"]!!.deckIds().toSet())
   }

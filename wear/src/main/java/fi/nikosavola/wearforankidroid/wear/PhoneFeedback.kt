@@ -6,9 +6,9 @@ import androidx.wear.compose.material3.FailureConfirmationDialog
 import androidx.wear.compose.material3.confirmationDialogCurvedText
 
 /**
- * Transient Wear M3 failure feedback for an unreachable phone. [message]
- * drives visibility: it auto-dismisses after the dialog's own timeout and swallows a swipe, both of
- * which clear it through [onDismissRequest].
+ * Transient Wear M3 failure feedback for an unreachable phone. [message] drives visibility: it
+ * auto-dismisses after the dialog's own timeout and swallows a swipe, both of which clear it
+ * through [onDismissRequest].
  */
 @Composable
 internal fun PhoneFailureDialog(message: String?, onDismissRequest: () -> Unit) {

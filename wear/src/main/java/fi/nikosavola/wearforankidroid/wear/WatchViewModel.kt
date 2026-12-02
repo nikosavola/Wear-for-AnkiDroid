@@ -1,8 +1,8 @@
 package fi.nikosavola.wearforankidroid.wear
 
 import android.app.Application
-import android.util.Log
 import android.os.Bundle
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -21,8 +21,8 @@ import uniffi.wearos_core.ReviewSession
  * UI state that has to outlive the Activity: the deck list (pooled + known decks), the screen stack
  * and the live [ReviewSession]. A configuration change keeps all of it as is; after process death
  * the stack and the open deck come back from [SavedStateHandle] and the session is rebuilt from the
- * pool (grades are already in SQLite, so nothing buffered is lost). TTS, the Data Layer and the sync
- * receiver stay in the Activity, which forwards events in (e.g. [loadDecks]).
+ * pool (grades are already in SQLite, so nothing buffered is lost). TTS, the Data Layer and the
+ * sync receiver stay in the Activity, which forwards events in (e.g. [loadDecks]).
  */
 class WatchViewModel(app: Application, private val savedState: SavedStateHandle) :
   AndroidViewModel(app) {

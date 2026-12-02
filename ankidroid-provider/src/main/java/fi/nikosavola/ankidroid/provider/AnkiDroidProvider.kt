@@ -101,9 +101,9 @@ public class AnkiDroidProvider(private val resolver: ContentResolver) {
     }
 
   /**
-   * Each deck's total due count (the sum of whatever integers its `deck_count` holds), keyed by deck
-   * id. Empty when the column is absent or anything fails, so treat a missing deck as unknown, not
-   * zero. The provider may compute counts for the whole collection.
+   * Each deck's total due count (the sum of whatever integers its `deck_count` holds), keyed by
+   * deck id. Empty when the column is absent or anything fails, so treat a missing deck as unknown,
+   * not zero. The provider may compute counts for the whole collection.
    */
   public fun deckDueTotals(): Map<Long, Int> {
     val out = mutableMapOf<Long, Int>()
@@ -252,7 +252,11 @@ public class AnkiDroidProvider(private val resolver: ContentResolver) {
    * row separately, so listing a 5000-card deck's whole new queue took 35 s on a Pixel 8 Pro, while
    * windows cost about what they return.
    */
-  public fun searchNewCardPositions(decks: DeckSelector, wanted: Int, after: Long): List<CardPosition> {
+  public fun searchNewCardPositions(
+    decks: DeckSelector,
+    wanted: Int,
+    after: Long,
+  ): List<CardPosition> {
     val found = mutableListOf<CardPosition>()
     var below = after
     var window = NEW_POSITION_WINDOW
@@ -309,7 +313,11 @@ public class AnkiDroidProvider(private val resolver: ContentResolver) {
       val names = c.getColumnIndex(NoteTypeColumns.FIELD_NAMES)
       val css = c.getColumnIndex(NoteTypeColumns.CSS)
       if (!c.moveToFirst() || names == -1) return null
-      return NoteType(modelId, splitFields(c.getString(names)), css.takeIf { it != -1 }?.let(c::getString))
+      return NoteType(
+        modelId,
+        splitFields(c.getString(names)),
+        css.takeIf { it != -1 }?.let(c::getString),
+      )
     }
     return null
   }
@@ -329,8 +337,10 @@ public class AnkiDroidProvider(private val resolver: ContentResolver) {
    * thrown provider error keeps the rest for a later retry; ids already in [store] are settled
    * without being written again. See [AnswerWriter] for the procedure.
    */
-  public fun writeAnswers(answers: List<ReviewAnswer>, store: AppliedAnswerStore): WriteBackOutcome =
-    AnswerWriter(this, resolver, store).write(answers)
+  public fun writeAnswers(
+    answers: List<ReviewAnswer>,
+    store: AppliedAnswerStore,
+  ): WriteBackOutcome = AnswerWriter(this, resolver, store).write(answers)
 
   internal companion object {
     const val TAG = "AnkiDroidProvider"
@@ -363,14 +373,14 @@ public class AnkiDroidProvider(private val resolver: ContentResolver) {
 
     private fun projection(includeContent: Boolean, includeScheduling: Boolean): Array<String> =
       buildList {
-          add(CardColumns.ID)
-          if (includeContent) {
-            add(CardColumns.QUESTION)
-            add(CardColumns.ANSWER)
-          }
-          if (includeScheduling) addAll(SCHEDULING_COLUMNS)
+        add(CardColumns.ID)
+        if (includeContent) {
+          add(CardColumns.QUESTION)
+          add(CardColumns.ANSWER)
         }
-        .toTypedArray()
+        if (includeScheduling) addAll(SCHEDULING_COLUMNS)
+      }
+      .toTypedArray()
 
     /**
      * One card row. The note id and ord come from the cursor when it carries them, and otherwise

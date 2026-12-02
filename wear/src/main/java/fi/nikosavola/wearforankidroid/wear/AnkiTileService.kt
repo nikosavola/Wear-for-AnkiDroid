@@ -8,11 +8,11 @@ import androidx.wear.protolayout.material3.MaterialScope
 import androidx.wear.protolayout.material3.Typography
 import androidx.wear.protolayout.material3.primaryLayout
 import androidx.wear.protolayout.material3.text
+import androidx.wear.protolayout.material3.textEdgeButton
 import androidx.wear.protolayout.types.layoutString
 import androidx.wear.tiles.Material3TileService
 import androidx.wear.tiles.RequestBuilders.TileRequest
 import androidx.wear.tiles.TileBuilders.Tile
-import androidx.wear.protolayout.material3.textEdgeButton
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -38,7 +38,9 @@ class AnkiTileService : Material3TileService() {
 
     val rootLayout =
       primaryLayout(
-        titleSlot = { text(getString(R.string.app_name).layoutString, typography = Typography.LABEL_SMALL) },
+        titleSlot = {
+          text(getString(R.string.app_name).layoutString, typography = Typography.LABEL_SMALL)
+        },
         onClick = launchClickable("open_ankidroid_wear", deckId = null),
         mainSlot = { tileBody(data) },
         bottomSlot =
@@ -124,7 +126,9 @@ class AnkiTileService : Material3TileService() {
     }
     return ModifiersBuilders.Clickable.Builder()
       .setId(id)
-      .setOnClick(ActionBuilders.LaunchAction.Builder().setAndroidActivity(activity.build()).build())
+      .setOnClick(
+        ActionBuilders.LaunchAction.Builder().setAndroidActivity(activity.build()).build()
+      )
       .build()
   }
 
@@ -148,7 +152,8 @@ class AnkiTileService : Material3TileService() {
   /**
    * Estimated time to clear the queue. The Rust core formats it from the user's real average answer
    * time (the mean of the locally-buffered reviews) when we have any, and falls back to a flat
-   * per-card estimate otherwise. WearApp.onCreate has already pointed the core at the shared buffer.
+   * per-card estimate otherwise. WearApp.onCreate has already pointed the core at the shared
+   * buffer.
    */
   private fun etaText(count: Int): String {
     val avgMs =

@@ -24,15 +24,15 @@ import uniffi.wearos_core.previewIntervalSecs
  * These checks cannot run in CI because there is no GMS or AnkiDroid there (issue #23).
  *
  * Emulator recipe (both steps are needed, and both are easy to get wrong):
- *  1. Installing the test APK reinstalls the app under test, which drops the runtime grant. Grant it
- *     after every install, then run the tests without another install:
- *     `adb shell pm grant fi.nikosavola.wearforankidroid com.ichi2.anki.permission.READ_WRITE_DATABASE`
- *     `adb shell am instrument -w -e class <this class> fi.nikosavola.wearforankidroid.test/androidx.test.runner.AndroidJUnitRunner`
- *  2. AnkiDroid must be able to create its collection directory. On a fresh emulator it fails with
- *     `StorageAccessException: Failed to create AnkiDroid directory /storage/emulated/0/AnkiDroid`
- *     and then answers every provider query with a null cursor (not an exception), so grant storage
- *     and relaunch it first:
- *     `adb shell appops set com.ichi2.anki MANAGE_EXTERNAL_STORAGE allow`
+ * 1. Installing the test APK reinstalls the app under test, which drops the runtime grant. Grant it
+ *    after every install, then run the tests without another install: `adb shell pm grant
+ *    fi.nikosavola.wearforankidroid com.ichi2.anki.permission.READ_WRITE_DATABASE` `adb shell am
+ *    instrument -w -e class <this class>
+ *    fi.nikosavola.wearforankidroid.test/androidx.test.runner.AndroidJUnitRunner`
+ * 2. AnkiDroid must be able to create its collection directory. On a fresh emulator it fails with
+ *    `StorageAccessException: Failed to create AnkiDroid directory /storage/emulated/0/AnkiDroid`
+ *    and then answers every provider query with a null cursor (not an exception), so grant storage
+ *    and relaunch it first: `adb shell appops set com.ichi2.anki MANAGE_EXTERNAL_STORAGE allow`
  */
 @RunWith(AndroidJUnit4::class)
 class AnkiDroidProviderLiveTest {
@@ -64,7 +64,10 @@ class AnkiDroidProviderLiveTest {
         "desired retention must be a fraction, not a percentage",
         config.desiredRetention in 0.5..1.0,
       )
-      assertTrue("FSRS weights look truncated: ${config.fsrsWeights.size}", config.fsrsWeights.size >= 17)
+      assertTrue(
+        "FSRS weights look truncated: ${config.fsrsWeights.size}",
+        config.fsrsWeights.size >= 17,
+      )
     }
 
     // Values are logged, not asserted: a collection may use custom steps, though AnkiDroid's stock
@@ -90,14 +93,18 @@ class AnkiDroidProviderLiveTest {
       assertTrue("interval must not be negative", state.intervalDays >= 0.0)
       assertTrue("stability must not be negative", state.stability >= 0.0)
       assertTrue("elapsed days must not be negative", state.elapsedDays >= 0.0)
-      assertEquals("the fuzz seed is the card id plus its reps", true, state.fuzzSeed?.let { it >= card.id })
+      assertEquals(
+        "the fuzz seed is the card id plus its reps",
+        true,
+        state.fuzzSeed?.let { it >= card.id },
+      )
     }
   }
 
   /**
-   * Logs the day spread of the multi-day pool for the first deck. No assertion beyond "no exception,
-   * no duplicate ids": a real collection's schedule is whatever the user's is, so there is no
-   * expected per-day count to pin here.
+   * Logs the day spread of the multi-day pool for the first deck. No assertion beyond "no
+   * exception, no duplicate ids": a real collection's schedule is whatever the user's is, so there
+   * is no expected per-day count to pin here.
    */
   @Test
   fun poolCarriesDueDaysForUpcomingCards() {
@@ -113,16 +120,20 @@ class AnkiDroidProviderLiveTest {
       "pool deck $deckId: ${pool.cards.size} cards, $queued queued, queueDay=${pool.queueDay}, " +
         "dueDay counts=$countsByDay",
     )
-    assertEquals("AnkiDroid's deck counts vouch for its whole queue", bridge.todayDayIndex(), pool.queueDay)
+    assertEquals(
+      "AnkiDroid's deck counts vouch for its whole queue",
+      bridge.todayDayIndex(),
+      pool.queueDay,
+    )
   }
 
   /**
    * Shadow validation (issue #24) on a card this test creates itself.
    *
    * Answering needs a card, and a fresh collection has none, so this inserts a note into the deck,
-   * waits for it to appear in the due batch, compares every button label, and deletes the note again
-   * (in a `finally`). It briefly adds a card to the collection under test, so on a device holding a
-   * personal collection expect a short-lived test note.
+   * waits for it to appear in the due batch, compares every button label, and deletes the note
+   * again (in a `finally`). It briefly adds a card to the collection under test, so on a device
+   * holding a personal collection expect a short-lived test note.
    */
   @Test
   fun previewsAgreeWithAnkiDroidForAFreshlyAddedCard() {
@@ -144,7 +155,7 @@ class AnkiDroidProviderLiveTest {
         "AnkiDroid ships one label per button",
         recomputed.size,
         card.nextReviewTimes.size,
-        )
+      )
       card.nextReviewTimes.forEachIndexed { index, shipped ->
         assertLabelMatches("fresh card", index, shipped, recomputed[index])
       }
@@ -164,10 +175,10 @@ class AnkiDroidProviderLiveTest {
   }
 
   /**
-   * Out-of-order write-back against the real provider: answers for cards that are not the queue head,
-   * plus a learning chain on one card, must all apply. Uses its own deck so the deck toggle always has
-   * a second deck to flip to. The notes are deleted afterwards; the provider can't delete decks, so
-   * the empty deck is reused on the next run.
+   * Out-of-order write-back against the real provider: answers for cards that are not the queue
+   * head, plus a learning chain on one card, must all apply. Uses its own deck so the deck toggle
+   * always has a second deck to flip to. The notes are deleted afterwards; the provider can't
+   * delete decks, so the empty deck is reused on the next run.
    */
   @Test
   fun writeBackAppliesAnswersOutOfQueueOrder() {
@@ -230,9 +241,9 @@ class AnkiDroidProviderLiveTest {
         ?.toLongOrNull()
 
   /**
-   * A card graduated into the review queue must reach the pool from the cards search with its
-   * due day, text and scheduler state, not as a stateless placeholder, and a subdeck's cards come
-   * with the parent deck as they do in today's scheduler batch.
+   * A card graduated into the review queue must reach the pool from the cards search with its due
+   * day, text and scheduler state, not as a stateless placeholder, and a subdeck's cards come with
+   * the parent deck as they do in today's scheduler batch.
    */
   @Test
   fun poolShipsGraduatedCardsWithDueDayAndState() {
@@ -342,7 +353,8 @@ class AnkiDroidProviderLiveTest {
 
   private fun noteTypeId(name: String): Long? {
     val models = android.net.Uri.parse("content://com.ichi2.anki.flashcards/models")
-    return context.contentResolver.query(models, arrayOf("_id", "name"), null, null, null)?.use { c ->
+    return context.contentResolver.query(models, arrayOf("_id", "name"), null, null, null)?.use { c
+      ->
       var found: Long? = null
       while (found == null && c.moveToNext()) {
         if (c.getString(c.getColumnIndexOrThrow("name")) == name) found = c.getLong(0)
@@ -505,13 +517,12 @@ class AnkiDroidProviderLiveTest {
    * A graduated card is scheduled for tomorrow, so it becomes due, and only then exposes labels, on
    * a later day. This test therefore works across two runs, a day apart:
    *
-   *   1. First run (no due fixture): it creates a card tagged [TEST_TAG], graduates it, and leaves it.
-   *   2. Advance the emulator's clock a day so that card is due:
-   *        adb root
-   *        adb shell date $(date -v+1d "+%m%d%H%M%Y.%S")
-   *        adb shell am force-stop com.ichi2.anki
-   *   3. Second run: it finds the due fixture, compares every button in the review state, fails it,
-   *      compares the relearning state, and deletes the note.
+   * 1. First run (no due fixture): it creates a card tagged [TEST_TAG], graduates it, and leaves
+   *    it.
+   * 2. Advance the emulator's clock a day so that card is due: adb root adb shell date $(date -v+1d
+   *    "+%m%d%H%M%Y.%S") adb shell am force-stop com.ichi2.anki
+   * 3. Second run: it finds the due fixture, compares every button in the review state, fails it,
+   *    compares the relearning state, and deletes the note.
    *
    * It skips when AnkiDroid is absent, and in a normal run leaves nothing behind beyond the fixture
    * it seeded for the next one.
@@ -616,8 +627,8 @@ class AnkiDroidProviderLiveTest {
 
   /**
    * Answer the test note's card through the app's own write-back path (prime-then-answer).
-   * [AnkiDroidBridge.writeAnswersBack] returns the ids it settled in `settled`, so a missing id means
-   * the grade never reached the collection.
+   * [AnkiDroidBridge.writeAnswersBack] returns the ids it settled in `settled`, so a missing id
+   * means the grade never reached the collection.
    */
   private fun answerFirstCard(noteId: Long, ease: Int, assumeSettle: Boolean = false) {
     val answer =
@@ -631,7 +642,8 @@ class AnkiDroidProviderLiveTest {
       )
     val settled = bridge.writeAnswersBack(listOf(answer)).settled
     if (assumeSettle) {
-      // Write-back only answers the card the scheduler presents, so another due card in the deck can
+      // Write-back only answers the card the scheduler presents, so another due card in the deck
+      // can
       // block ours. Callers that can wait for a quiet collection ask for this, not a failure.
       assumeTrue(
         "another card is ahead of the fixture in this deck; run against a quiet collection",

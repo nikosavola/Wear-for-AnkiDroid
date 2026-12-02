@@ -10,16 +10,16 @@ import org.junit.runner.RunWith
 import uniffi.wearos_core.DeckInfo
 import uniffi.wearos_core.WearosCard
 import uniffi.wearos_core.WearosDueBatch
+import uniffi.wearos_core.deserializeDueBatch
 import uniffi.wearos_core.poolForgetDecks
 import uniffi.wearos_core.poolStoreBatch
 import uniffi.wearos_core.serializeDecks
 import uniffi.wearos_core.serializeDueBatch
-import uniffi.wearos_core.deserializeDueBatch
 
 /**
- * Fills a watch emulator with demo decks, since emulators can't pair with a phone without the
- * Play Store Wear OS app. Not a test: it is skipped unless `-e seed true` is passed, so running
- * the instrumented suite against a real watch never overwrites its decks.
+ * Fills a watch emulator with demo decks, since emulators can't pair with a phone without the Play
+ * Store Wear OS app. Not a test: it is skipped unless `-e seed true` is passed, so running the
+ * instrumented suite against a real watch never overwrites its decks.
  *
  * ```
  * adb shell am instrument -w -e seed true -e class fi.nikosavola.wearforankidroid.wear.DemoDeckSeeder \
@@ -27,8 +27,8 @@ import uniffi.wearos_core.deserializeDueBatch
  * ```
  *
  * `-e scale N` multiplies the card counts (default 1), `-e clear true` removes every deck instead.
- * Grades already buffered survive a reseed, so `adb shell pm clear fi.nikosavola.wearforankidroid` first
- * for a fresh day.
+ * Grades already buffered survive a reseed, so `adb shell pm clear fi.nikosavola.wearforankidroid`
+ * first for a fresh day.
  */
 @RunWith(AndroidJUnit4::class)
 class DemoDeckSeeder {
@@ -45,7 +45,10 @@ class DemoDeckSeeder {
     poolForgetDecks(decks.map { it.id })
     for (deck in decks) {
       if (deck.cards.isEmpty()) continue
-      val cards = (0 until scale).flatMap { round -> deck.cards.mapIndexed { i, c -> c.card(deck.id, round, i) } }
+      val cards =
+        (0 until scale).flatMap { round ->
+          deck.cards.mapIndexed { i, c -> c.card(deck.id, round, i) }
+        }
       // Through the same bytes the phone sends, so the batch goes through the real decoder.
       val batch =
         WearosDueBatch(

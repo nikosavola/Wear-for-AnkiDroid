@@ -4,7 +4,9 @@ import android.content.Context
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.tasks.await
 
-/** Send [path] to every connected phone node; returns how many received it (0 when none is near). */
+/**
+ * Send [path] to every connected phone node; returns how many received it (0 when none is near).
+ */
 internal suspend fun sendToConnectedPhones(
   context: Context,
   path: String,

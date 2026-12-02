@@ -18,8 +18,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.foundation.CurvedTextStyle
+import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
@@ -60,7 +60,8 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSession, card: WearosC
 
   // Rich HTML for display; plain text for TTS.
   val displayFront = parsed.displayFront
-  val displayBack = remember(typedDiff) { if (typedDiff != null) htmlForDisplay(typedDiff) else parsed.displayBack }
+  val displayBack =
+    remember(typedDiff) { if (typedDiff != null) htmlForDisplay(typedDiff) else parsed.displayBack }
   val cleanFront = parsed.cleanFront
   val cleanBack = parsed.cleanBack
 
@@ -83,9 +84,7 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSession, card: WearosC
 
   // The field recreates unfocused per card; without this a stale focused flag would keep the
   // swipe/back gesture off for the next card's front.
-  DisposableEffect(card.id, card.ord) {
-    onDispose { typeAnswerFocused = false }
-  }
+  DisposableEffect(card.id, card.ord) { onDispose { typeAnswerFocused = false } }
 
   // Hide-clock: override the app's TimeText with an empty one for the review card only (null keeps
   // the default clock from AppScaffold).
@@ -166,7 +165,8 @@ internal fun TypeAnswerField(
     value = value,
     onValueChange = onValueChange,
     singleLine = true,
-    textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center),
+    textStyle =
+      style.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center),
     cursorBrush =
       Brush.verticalGradient(
         0f to MaterialTheme.colorScheme.primary,

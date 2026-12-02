@@ -1,5 +1,6 @@
 package fi.nikosavola.wearforankidroid.wear
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -8,11 +9,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.wear.compose.foundation.padding
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
+import androidx.wear.compose.foundation.padding
 import androidx.wear.compose.material3.ButtonGroup
 import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.EdgeButtonSize
@@ -22,11 +22,11 @@ import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.SwitchButton
+import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TextToggleButton
 import androidx.wear.compose.material3.TextToggleButtonDefaults
 import androidx.wear.compose.material3.lazy.TransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
-import androidx.wear.compose.material3.Text
 import uniffi.wearos_core.*
 
 @Composable
@@ -37,7 +37,10 @@ internal fun MainActivity.SettingsScreen() {
   ScreenScaffold(
     scrollState = listState,
     edgeButton = {
-      EdgeButton(onClick = { popBackStackAndRunSideEffects() }, buttonSize = EdgeButtonSize.Medium) {
+      EdgeButton(
+        onClick = { popBackStackAndRunSideEffects() },
+        buttonSize = EdgeButtonSize.Medium,
+      ) {
         Icon(painter = painterResource(id = R.drawable.ic_check), contentDescription = "Done")
       }
     },
@@ -184,9 +187,12 @@ internal fun TransformingLazyColumnScope.aboutSection(
   }
 }
 
-/** Version shown in the about block; the watch app has no BuildConfig, so ask the package manager. */
-private fun MainActivity.appVersionName(): String =
-  runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
+/**
+ * Version shown in the about block; the watch app has no BuildConfig, so ask the package manager.
+ */
+private fun MainActivity.appVersionName(): String = runCatching {
+  packageManager.getPackageInfo(packageName, 0).versionName
+}.getOrNull().orEmpty()
 
 /**
  * A labelled group of mutually-exclusive [TextToggleButton]s; the selected one is checked and
