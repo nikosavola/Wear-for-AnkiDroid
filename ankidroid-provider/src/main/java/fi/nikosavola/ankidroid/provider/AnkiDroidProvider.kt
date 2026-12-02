@@ -15,11 +15,11 @@ import fi.nikosavola.ankidroid.provider.AnkiDroidContract.ScheduleColumns
  * (some render card HTML), so call it off the main thread. The caller needs the
  * [AnkiDroidContract.PERMISSION] runtime permission granted.
  */
-class AnkiDroidProvider(private val resolver: ContentResolver) {
-  constructor(context: Context) : this(context.contentResolver)
+public class AnkiDroidProvider(private val resolver: ContentResolver) {
+  public constructor(context: Context) : this(context.contentResolver)
 
   /** Whether AnkiDroid's provider is installed and reachable. */
-  fun isAvailable(): Boolean =
+  public fun isAvailable(): Boolean =
     try {
       val client = resolver.acquireContentProviderClient(AnkiDroidContract.SCHEDULE_URI)
       if (client != null) {
@@ -36,7 +36,7 @@ class AnkiDroidProvider(private val resolver: ContentResolver) {
    * Every deck AnkiDroid lists, or null when the listing failed, for example because AnkiDroid is
    * not set up yet. Never substitutes a stand-in deck.
    */
-  fun listDecks(): List<Deck>? =
+  public fun listDecks(): List<Deck>? =
     try {
       resolver.query(AnkiDroidContract.DECKS_URI, null, null, null, null)?.use { readDecks(it) }
     } catch (e: Exception) {
@@ -68,7 +68,7 @@ class AnkiDroidProvider(private val resolver: ContentResolver) {
   }
 
   /** The deck AnkiDroid has selected (only id and name filled), or null when unreadable. */
-  fun selectedDeck(): Deck? {
+  public fun selectedDeck(): Deck? {
     try {
       resolver.query(AnkiDroidContract.SELECTED_DECK_URI, null, null, null, null)?.use {
         if (it.moveToFirst()) {
@@ -84,7 +84,7 @@ class AnkiDroidProvider(private val resolver: ContentResolver) {
   }
 
   /** [deckId]'s raw options JSON from a fresh deck listing; null if missing or unreadable. */
-  fun deckOptions(deckId: Long): String? =
+  public fun deckOptions(deckId: Long): String? =
     try {
       resolver.query(AnkiDroidContract.DECKS_URI, null, null, null, null)?.use { cursor ->
         val idIdx = cursor.getColumnIndex(DeckColumns.ID)
@@ -105,7 +105,7 @@ class AnkiDroidProvider(private val resolver: ContentResolver) {
    * id. Empty when the column is absent or anything fails, so treat a missing deck as unknown, not
    * zero. The provider may compute counts for the whole collection.
    */
-  fun deckDueTotals(): Map<Long, Int> {
+  public fun deckDueTotals(): Map<Long, Int> {
     val out = mutableMapOf<Long, Int>()
     try {
       resolver.query(AnkiDroidContract.DECKS_URI, null, null, null, null)?.use { c ->
@@ -132,7 +132,7 @@ class AnkiDroidProvider(private val resolver: ContentResolver) {
    * query builds rslib's study queues for that deck. Empty when the provider returns no cursor;
    * provider errors propagate.
    */
-  fun schedule(deckId: Long, limit: Int): List<ScheduledCard> =
+  public fun schedule(deckId: Long, limit: Int): List<ScheduledCard> =
     resolver
       .query(
         AnkiDroidContract.SCHEDULE_URI,
@@ -167,7 +167,7 @@ class AnkiDroidProvider(private val resolver: ContentResolver) {
    * false skips rendering the question and answer; [includeScheduling] false skips the scheduler
    * columns. Provider errors propagate.
    */
-  fun card(
+  public fun card(
     noteId: Long,
     ord: Int,
     includeContent: Boolean = true,
@@ -188,7 +188,7 @@ class AnkiDroidProvider(private val resolver: ContentResolver) {
    * AnkiDroid) or the search failed. [includeContent] false skips rendering question and answer,
    * which AnkiDroid otherwise does for every row.
    */
-  fun searchCards(search: String, includeContent: Boolean = true): List<ProviderCard>? =
+  public fun searchCards(search: String, includeContent: Boolean = true): List<ProviderCard>? =
     try {
       resolver
         .query(
@@ -209,7 +209,7 @@ class AnkiDroidProvider(private val resolver: ContentResolver) {
     }
 
   /** How many cards match [search], without rendering them; null if the search failed. */
-  fun countCards(search: String): Int? =
+  public fun countCards(search: String): Int? =
     try {
       resolver
         .query(AnkiDroidContract.CARDS_URI, arrayOf(CardColumns.ID), search, null, null)
@@ -220,7 +220,7 @@ class AnkiDroidProvider(private val resolver: ContentResolver) {
     }
 
   /** Card ids and their raw `due` for [search], without rendering; empty if the search failed. */
-  fun searchCardPositions(search: String): List<CardPosition> =
+  public fun searchCardPositions(search: String): List<CardPosition> =
     try {
       resolver
         .query(
@@ -252,7 +252,7 @@ class AnkiDroidProvider(private val resolver: ContentResolver) {
    * row separately, so listing a 5000-card deck's whole new queue took 35 s on a Pixel 8 Pro, while
    * windows cost about what they return.
    */
-  fun searchNewCardPositions(decks: DeckSelector, wanted: Int, after: Long): List<CardPosition> {
+  public fun searchNewCardPositions(decks: DeckSelector, wanted: Int, after: Long): List<CardPosition> {
     val found = mutableListOf<CardPosition>()
     var below = after
     var window = NEW_POSITION_WINDOW
@@ -279,7 +279,7 @@ class AnkiDroidProvider(private val resolver: ContentResolver) {
   }
 
   /** Ids of up to [limit] notes matching an Anki browser [search]. Provider errors propagate. */
-  fun searchNoteIds(search: String, limit: Int): List<Long> {
+  public fun searchNoteIds(search: String, limit: Int): List<Long> {
     val ids = mutableListOf<Long>()
     resolver.query(AnkiDroidContract.NOTES_URI, arrayOf("_id"), search, null, null)?.use { cursor ->
       val idIdx = cursor.getColumnIndex("_id")
@@ -291,7 +291,7 @@ class AnkiDroidProvider(private val resolver: ContentResolver) {
   }
 
   /** [noteId]'s field values, or null when the provider has no such note. Errors propagate. */
-  fun noteFields(noteId: Long): NoteFields? {
+  public fun noteFields(noteId: Long): NoteFields? {
     val projection = arrayOf(NoteColumns.MODEL_ID, NoteColumns.FIELDS)
     resolver.query(AnkiDroidContract.noteUri(noteId), projection, null, null, null)?.use { c ->
       val mid = c.getColumnIndex(NoteColumns.MODEL_ID)
@@ -303,7 +303,7 @@ class AnkiDroidProvider(private val resolver: ContentResolver) {
   }
 
   /** Note type [modelId]'s field names and stylesheet, or null if unknown. Errors propagate. */
-  fun noteType(modelId: Long): NoteType? {
+  public fun noteType(modelId: Long): NoteType? {
     val projection = arrayOf(NoteTypeColumns.FIELD_NAMES, NoteTypeColumns.CSS)
     resolver.query(AnkiDroidContract.noteTypeUri(modelId), projection, null, null, null)?.use { c ->
       val names = c.getColumnIndex(NoteTypeColumns.FIELD_NAMES)
@@ -315,7 +315,7 @@ class AnkiDroidProvider(private val resolver: ContentResolver) {
   }
 
   /** The ordinals of [noteId]'s cards. Provider errors propagate. */
-  fun cardOrds(noteId: Long): List<Int> {
+  public fun cardOrds(noteId: Long): List<Int> {
     val ords = mutableListOf<Int>()
     resolver.query(AnkiDroidContract.noteCardsUri(noteId), null, null, null, null)?.use { c ->
       val ordIdx = c.getColumnIndex(CardColumns.ORD)
@@ -329,7 +329,7 @@ class AnkiDroidProvider(private val resolver: ContentResolver) {
    * thrown provider error keeps the rest for a later retry; ids already in [store] are settled
    * without being written again. See [AnswerWriter] for the procedure.
    */
-  fun writeAnswers(answers: List<ReviewAnswer>, store: AppliedAnswerStore): WriteBackOutcome =
+  public fun writeAnswers(answers: List<ReviewAnswer>, store: AppliedAnswerStore): WriteBackOutcome =
     AnswerWriter(this, resolver, store).write(answers)
 
   internal companion object {

@@ -19,7 +19,12 @@ android {
   publishing { singleVariant("release") { withSourcesJar() } }
 }
 
-kotlin { jvmToolchain(21) }
+kotlin {
+  jvmToolchain(21)
+  // Every public declaration needs an explicit visibility and type, so the published API is
+  // deliberate.
+  explicitApi()
+}
 
 dependencies {
   testImplementation(libs.junit)
