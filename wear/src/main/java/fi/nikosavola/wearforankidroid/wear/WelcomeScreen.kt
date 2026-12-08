@@ -108,6 +108,7 @@ private fun TransformingLazyColumnScope.deckLevelRows(
 private fun TransformingLazyColumnScope.emptyDeckPrompt(
   companionPresent: Boolean?,
   onInstall: () -> Unit,
+  onTryDemo: () -> Unit,
 ) {
   item {
     Text(
@@ -115,7 +116,7 @@ private fun TransformingLazyColumnScope.emptyDeckPrompt(
         if (companionPresent == false) {
           stringResource(R.string.no_phone_companion)
         } else {
-          "Tap Refresh to load your decks, or open the phone app and press Sync."
+          "Open the phone app and press Sync, or tap Refresh. You can also try a demo deck."
         },
       style = MaterialTheme.typography.bodyMedium,
       modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
@@ -131,6 +132,15 @@ private fun TransformingLazyColumnScope.emptyDeckPrompt(
       ) {
         Text(stringResource(R.string.no_phone_companion_action))
       }
+    }
+  }
+  item {
+    CompactButton(
+      onClick = onTryDemo,
+      colors = ButtonDefaults.filledTonalButtonColors(),
+      modifier = Modifier.fillMaxWidth(0.7f),
+    ) {
+      Text(stringResource(R.string.try_demo_deck))
     }
   }
 }
@@ -197,7 +207,7 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
       }
 
       if (entries.isEmpty()) {
-        emptyDeckPrompt(phoneCompanionPresent, ::installPhoneCompanion)
+        emptyDeckPrompt(phoneCompanionPresent, ::installPhoneCompanion, ::loadDemoDeck)
       } else {
         // Up one folder. Only shown when we've descended below the root.
         if (folderPath.isNotEmpty()) {

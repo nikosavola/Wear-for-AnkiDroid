@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import uniffi.wearos_core.getBufferedAnswers
+import uniffi.wearos_core.removeBufferedAnswers
 import uniffi.wearos_core.serializeAnswers
 
 private const val TAG = "AnswerUpload"
@@ -26,14 +27,16 @@ internal sealed interface UploadResult {
  * Hand every buffered answer to the phone over the Wearable Data Layer. putDataItem is persisted
  * and delivered by the Data Layer when the phone is next reachable, so this works fully offline.
  * Each send varies `synced_at` so re-sending the same buffered answers after a failed write-back
- * isn't dropped by DataClient's dedup. Failures propagate; callers decide to toast or retry.
+ * isn't dropped by DataClient's dedup. Grades from the demo deck are discarded instead, since the
+ * phone has no such cards. Failures propagate; callers decide to toast or retry.
  */
 internal suspend fun uploadBufferedAnswers(
   context: Context,
   ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ): UploadResult =
   withContext(ioDispatcher) {
-    val answers = getBufferedAnswers()
+    val (demo, answers) = getBufferedAnswers().partition { it.deckId == DEMO_DECK_ID }
+    if (demo.isNotEmpty()) removeBufferedAnswers(demo.map { it.id })
     if (answers.isEmpty()) return@withContext UploadResult.Empty
 
     val bytes = serializeAnswers(answers)

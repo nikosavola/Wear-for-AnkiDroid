@@ -374,6 +374,22 @@ class MainActivity : ComponentActivity() {
     Toast.makeText(this, message, length).show()
   }
 
+  /** Pool the built-in demo deck, for trying the app on a watch with no paired phone. */
+  internal fun loadDemoDeck() {
+    scope.launch {
+      try {
+        withContext(Dispatchers.IO) { installDemoDeck(filesDir) }
+        vm.loadDecks()
+        WearSurfaceUpdater.refresh(this@MainActivity)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Log.e(TAG, "Couldn't load the demo deck: ${e.message}", e)
+        toast("Couldn't load the demo deck")
+      }
+    }
+  }
+
   /**
    * Drop the decks' pooled copies from the watch. They stay in the known list as "Tap to download",
    * so this frees the pool's storage without hiding the decks; a deck with its session open has
