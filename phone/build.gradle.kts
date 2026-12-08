@@ -23,8 +23,8 @@ android {
     // as wear/build.gradle.kts). Scheme: versionCode = release * 10 + formFactor (0 = phone, 1 =
     // wear), so bumping "release" together on both sides keeps them numerically ordered and never
     // collides. Release 4 gives phone 40, wear 41.
-    versionCode = 40
-    versionName = "1.1.0"
+    versionCode = 50
+    versionName = "1.1.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

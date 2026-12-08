@@ -1,0 +1,1 @@
+Try the app without a phone: a built-in demo deck on the empty deck list.
