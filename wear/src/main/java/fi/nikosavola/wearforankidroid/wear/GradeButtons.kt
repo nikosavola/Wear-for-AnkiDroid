@@ -142,7 +142,7 @@ fun GradeEdgeButtons(
                   color = pill.copy(alpha = PILL_FILL_ALPHA).compositeOver(background),
                   cap = StrokeCap.Butt,
                 )
-                .padding(angular = 10.dp, radial = 4.dp),
+                .padding(angular = 6.dp, radial = 4.dp),
           ) {
             curvedText(text = g.text, color = pill, fontSize = 13.sp)
             labels.getOrNull(i)?.let { label ->

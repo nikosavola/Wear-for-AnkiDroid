@@ -48,6 +48,10 @@ import kotlinx.coroutines.withContext
 import uniffi.wearos_core.ReviewSession
 import uniffi.wearos_core.WearosCard
 
+// Share of the screen width.
+private const val ROUND_SIDE_INSET = 0.15f
+private const val HINT_MAX_SWEEP_DEG = 150f
+
 /**
  * Session progress: a determinate ring hugging the round edge, filling clockwise in proportion to
  * cards graduated this session, with the N/M label curved along the top. Callers draw it inside
@@ -73,6 +77,8 @@ internal fun ReviewProgress(session: ReviewSession, progressTrigger: Int, style:
   CircularProgressIndicator(
     progress = { fraction },
     modifier = Modifier.fillMaxSize().padding(2.dp),
+    // The default stroke takes too much of the width card text needs.
+    strokeWidth = 4.dp,
   )
   TopCurvedProgress(label, style)
 }
@@ -101,12 +107,15 @@ private fun TopCurvedProgress(text: String, style: CurvedTextStyle) {
 }
 
 /**
- * Side inset for card text. A full-width line only clears a round display at the vertical center;
- * everywhere else its ends sit under the bezel curve, so text gets extra air there. Square screens
- * have flat edges and keep the width.
+ * Side inset for card text. A round display narrows towards the top, where the first line rests, so
+ * the inset scales with the screen to keep that line inside the progress ring. Square screens have
+ * flat edges and keep the width.
  */
 @Composable
-private fun cardSidePadding(): Dp = if (LocalConfiguration.current.isScreenRound) 20.dp else 14.dp
+private fun cardSidePadding(): Dp {
+  val screen = LocalConfiguration.current
+  return if (screen.isScreenRound) (screen.screenWidthDp * ROUND_SIDE_INSET).dp else 14.dp
+}
 
 /**
  * Front of a review card: progress, an optional undo, the tappable card body, an optional type-in
@@ -179,6 +188,10 @@ internal fun BoxScope.ReviewFront(
         text = if (typeExpected != null) "Type, then tap to check" else "Tap to show answer",
         style = curvedStyle,
         color = hintColor,
+        // Clear of the progress ring.
+        modifier = CurvedModifier.padding(outer = 8.dp, inner = 0.dp, before = 0.dp, after = 0.dp),
+        // The default arc is too short for these hints on small watches and clips them.
+        maxSweepAngle = HINT_MAX_SWEEP_DEG,
       )
     }
   }

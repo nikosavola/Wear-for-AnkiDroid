@@ -174,7 +174,7 @@ internal fun TransformingLazyColumnScope.aboutSection(
           "with or endorsed by either.",
       style = MaterialTheme.typography.labelSmall,
       textAlign = TextAlign.Center,
-      modifier = Modifier.padding(horizontal = 8.dp).transformedHeight(this, transformSpec),
+      modifier = Modifier.padding(horizontal = 16.dp).transformedHeight(this, transformSpec),
     )
   }
   item {
@@ -185,7 +185,7 @@ internal fun TransformingLazyColumnScope.aboutSection(
           "github.com/nikosavola/Wear-for-AnkiDroid",
       style = MaterialTheme.typography.labelSmall,
       textAlign = TextAlign.Center,
-      modifier = Modifier.padding(horizontal = 8.dp).transformedHeight(this, transformSpec),
+      modifier = Modifier.padding(horizontal = 16.dp).transformedHeight(this, transformSpec),
     )
   }
 }
