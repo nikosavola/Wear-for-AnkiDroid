@@ -107,6 +107,7 @@ private fun TransformingLazyColumnScope.deckLevelRows(
  */
 private fun TransformingLazyColumnScope.emptyDeckPrompt(
   companionPresent: Boolean?,
+  transformSpec: TransformationSpec,
   onInstall: () -> Unit,
   onTryDemo: () -> Unit,
 ) {
@@ -138,7 +139,8 @@ private fun TransformingLazyColumnScope.emptyDeckPrompt(
     CompactButton(
       onClick = onTryDemo,
       colors = ButtonDefaults.filledTonalButtonColors(),
-      modifier = Modifier.fillMaxWidth(0.7f),
+      transformation = SurfaceTransformation(transformSpec),
+      modifier = Modifier.fillMaxWidth(0.85f).transformedHeight(this, transformSpec),
     ) {
       Text(stringResource(R.string.try_demo_deck))
     }
@@ -207,7 +209,12 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
       }
 
       if (entries.isEmpty()) {
-        emptyDeckPrompt(phoneCompanionPresent, ::installPhoneCompanion, ::loadDemoDeck)
+        emptyDeckPrompt(
+          companionPresent = phoneCompanionPresent,
+          transformSpec = transformSpec,
+          onInstall = ::installPhoneCompanion,
+          onTryDemo = ::loadDemoDeck,
+        )
       } else {
         // Up one folder. Only shown when we've descended below the root.
         if (folderPath.isNotEmpty()) {
