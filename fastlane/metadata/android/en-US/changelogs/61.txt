@@ -1,0 +1,1 @@
+Card text, grade buttons and hints now fit round screens.
