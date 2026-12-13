@@ -14,13 +14,11 @@ private const val DEMO_DECK_NAME = "Demo deck"
 
 private val DEMO_CARDS =
   listOf(
-    "Welcome to Wear for AnkiDroid" to "Tap the card to reveal the answer.",
-    "How do you read a long answer?" to "Scroll with the bezel, or swipe up and down.",
-    "How do you grade a card?" to
-      "Use the curved buttons along the bottom edge: Again, Hard, Good and Easy.",
-    "What if you misgrade?" to "Open the menu and choose Undo.",
-    "Where do real decks come from?" to
-      "Install the phone app. It sends your AnkiDroid decks here, and your grades go back.",
+    "Welcome!" to "This is a demo deck.",
+    "Long answers?" to "Swipe or turn the bezel.",
+    "Grading?" to "Pick a button below.",
+    "Wrong grade?" to "Tap the undo arrow on top.",
+    "Your own decks?" to "Sync from the phone app.",
   )
 
 /**
