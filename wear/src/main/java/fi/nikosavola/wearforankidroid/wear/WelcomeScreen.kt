@@ -13,8 +13,8 @@ import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.foundation.padding
+import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
-import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.EdgeButtonSize
 import androidx.wear.compose.material3.Icon
@@ -126,24 +126,22 @@ private fun TransformingLazyColumnScope.emptyDeckPrompt(
   }
   if (companionPresent == false) {
     item {
-      CompactButton(
+      Button(
         onClick = onInstall,
         colors = ButtonDefaults.filledTonalButtonColors(),
-        modifier = Modifier.fillMaxWidth(0.7f),
-      ) {
-        Text(stringResource(R.string.no_phone_companion_action))
-      }
+        modifier = Modifier.fillMaxWidth(0.9f),
+        label = { Text(stringResource(R.string.no_phone_companion_action)) },
+      )
     }
   }
   item {
-    CompactButton(
+    Button(
       onClick = onTryDemo,
       colors = ButtonDefaults.filledTonalButtonColors(),
       transformation = SurfaceTransformation(transformSpec),
-      modifier = Modifier.fillMaxWidth(0.85f).transformedHeight(this, transformSpec),
-    ) {
-      Text(stringResource(R.string.try_demo_deck))
-    }
+      modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
+      label = { Text(stringResource(R.string.try_demo_deck)) },
+    )
   }
 }
 
@@ -201,10 +199,8 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
         Text(
           text = title,
           style = MaterialTheme.typography.titleMedium,
-          maxLines = 2,
-          overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
           textAlign = TextAlign.Center,
-          modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+          modifier = Modifier.padding(horizontal = roundTextInset(), vertical = 6.dp),
         )
       }
 
@@ -219,20 +215,19 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
         // Up one folder. Only shown when we've descended below the root.
         if (folderPath.isNotEmpty()) {
           item {
-            CompactButton(
+            Button(
               onClick = { popBackStackAndRunSideEffects() },
               colors = ButtonDefaults.filledTonalButtonColors(),
               icon = {
                 Icon(
                   painter = painterResource(id = R.drawable.ic_arrow_up),
                   contentDescription = null,
-                  modifier = Modifier.size(16.dp),
+                  modifier = Modifier.size(18.dp),
                 )
               },
-              modifier = Modifier.fillMaxWidth(0.7f),
-            ) {
-              Text("Up")
-            }
+              modifier = Modifier.fillMaxWidth(0.9f),
+              label = { Text("Up") },
+            )
           }
         }
 
@@ -249,14 +244,13 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
       }
 
       item {
-        CompactButton(
+        Button(
           onClick = { pushScreen(WatchScreen.Settings) },
           colors = ButtonDefaults.filledTonalButtonColors(),
           icon = { Icon(painterResource(R.drawable.ic_settings), contentDescription = null) },
-          modifier = Modifier.fillMaxWidth(0.7f),
-        ) {
-          Text("Settings")
-        }
+          modifier = Modifier.fillMaxWidth(0.9f),
+          label = { Text("Settings") },
+        )
       }
     }
     ScrollIndicator(listState, Modifier.fillMaxSize())

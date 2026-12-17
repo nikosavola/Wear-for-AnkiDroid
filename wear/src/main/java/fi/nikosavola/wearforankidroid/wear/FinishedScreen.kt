@@ -79,7 +79,9 @@ fun FinishedScreenContent(
         Text(
           text = "Nice Job! 🎉",
           style = MaterialTheme.typography.titleMedium,
-          modifier = Modifier.padding(bottom = 8.dp),
+          textAlign = TextAlign.Center,
+          modifier =
+            Modifier.padding(start = roundTextInset(), end = roundTextInset(), bottom = 8.dp),
         )
       }
       item {

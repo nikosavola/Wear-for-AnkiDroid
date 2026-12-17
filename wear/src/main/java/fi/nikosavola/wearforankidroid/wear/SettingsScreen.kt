@@ -1,11 +1,12 @@
 package fi.nikosavola.wearforankidroid.wear
 
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -13,7 +14,6 @@ import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.foundation.padding
-import androidx.wear.compose.material3.ButtonGroup
 import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.EdgeButtonSize
 import androidx.wear.compose.material3.Icon
@@ -109,7 +109,7 @@ internal fun MainActivity.SettingsScreen() {
       settingSwitchItem(
         checked = ttsEnabled,
         label = "Voice reviews",
-        secondaryLabel = "Read cards aloud (TTS)",
+        secondaryLabel = "Read aloud",
         transformSpec = transformSpec,
       ) {
         ttsEnabled = it
@@ -131,7 +131,7 @@ internal fun MainActivity.SettingsScreen() {
       settingSwitchItem(
         checked = keepScreenOn,
         label = "Keep screen on",
-        secondaryLabel = "During review · uses battery",
+        secondaryLabel = "Uses battery",
         transformSpec = transformSpec,
       ) {
         keepScreenOn = it
@@ -163,7 +163,9 @@ internal fun TransformingLazyColumnScope.aboutSection(
     Text(
       text = "Wear for AnkiDroid ${activity.appVersionName()}",
       style = MaterialTheme.typography.bodyMedium,
-      modifier = Modifier.transformedHeight(this, transformSpec),
+      textAlign = TextAlign.Center,
+      modifier =
+        Modifier.padding(horizontal = roundTextInset()).transformedHeight(this, transformSpec),
     )
   }
   item {
@@ -201,9 +203,10 @@ private fun MainActivity.appVersionName(): String = runCatching {
 
 /**
  * A labelled group of mutually-exclusive [TextToggleButton]s; the selected one is checked and
- * morphs. Groups of more than three options wrap onto extra rows so the labels stay legible at
- * watch width.
+ * morphs. Each button is as wide as its label so the text follows the system font size without
+ * clipping, and the group wraps onto extra rows when the buttons fill the watch's width.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun <T> SettingChoiceRow(
   label: String,
@@ -212,6 +215,9 @@ internal fun <T> SettingChoiceRow(
   onSelect: (T) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val labelStyle = MaterialTheme.typography.labelSmall
+  val measurer = rememberTextMeasurer()
+  val density = LocalDensity.current
   Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
     Text(
       text = label,
@@ -219,19 +225,21 @@ internal fun <T> SettingChoiceRow(
       color = MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.padding(bottom = 2.dp),
     )
-    options.chunked(3).forEach { row ->
-      ButtonGroup(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        row.forEach { (value, text) ->
-          val interactionSource = remember { MutableInteractionSource() }
-          TextToggleButton(
-            checked = value == selected,
-            onCheckedChange = { onSelect(value) },
-            shapes = TextToggleButtonDefaults.variantAnimatedShapes(),
-            interactionSource = interactionSource,
-            modifier = Modifier.weight(1f).animateWidth(interactionSource),
-          ) {
-            Text(text, maxLines = 1, style = MaterialTheme.typography.labelSmall)
-          }
+    FlowRow(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      options.forEach { (value, text) ->
+        val textWidth =
+          with(density) { measurer.measure(text, labelStyle, maxLines = 1).size.width.toDp() }
+        TextToggleButton(
+          checked = value == selected,
+          onCheckedChange = { onSelect(value) },
+          shapes = TextToggleButtonDefaults.variantAnimatedShapes(),
+          modifier = Modifier.width(maxOf(52.dp, textWidth + 12.dp)),
+        ) {
+          Text(text, maxLines = 1, style = labelStyle)
         }
       }
     }

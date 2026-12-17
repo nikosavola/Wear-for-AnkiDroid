@@ -10,17 +10,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material3.MaterialTheme
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.hypot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -28,6 +34,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import uniffi.wearos_core.WearosCard
 
@@ -63,6 +71,7 @@ class GradeEdgeButtonsTest {
     labels: List<String> = emptyList(),
     onGrade: (Int) -> Unit,
   ) {
+    RuntimeEnvironment.setFontScale(1f)
     composeRule.setContent {
       MaterialTheme {
         Box(Modifier.size(200.dp).testTag("host")) {
@@ -171,6 +180,61 @@ class GradeEdgeButtonsTest {
     tapAtFraction(0.1f)
     tapAtFraction(0.9f)
     assertNull("no grade should fire while answering is disabled", graded)
+  }
+
+  @Test
+  @Config(qualifiers = "w192dp-h192dp-small-notlong-round-watch-xhdpi")
+  fun largestSystemFont_pillsStayOnTheBottomArcOfASmallRoundScreen() =
+    assertPillsWithinBottomArc(fontScale = 1.3f)
+
+  @Test
+  @Config(qualifiers = "w227dp-h227dp-small-notlong-round-watch-xhdpi")
+  fun largestSystemFont_pillsStayOnTheBottomArcOfALargeRoundScreen() =
+    assertPillsWithinBottomArc(fontScale = 1.3f)
+
+  @Test
+  @Config(qualifiers = "w192dp-h192dp-small-notlong-round-watch-xhdpi")
+  fun hugeSystemFont_pillsStopGrowingBeforeTheSideEdge() =
+    assertPillsWithinBottomArc(fontScale = 1.5f)
+
+  private fun assertPillsWithinBottomArc(fontScale: Float) {
+    RuntimeEnvironment.setFontScale(fontScale)
+    composeRule.setContent {
+      MaterialTheme {
+        Box(Modifier.fillMaxSize()) {
+          GradeEdgeButtons(
+            card(4, listOf("1m", "6m", "1d", "4d")),
+            enabled = true,
+            colored = true,
+            onGrade = {},
+          )
+        }
+      }
+    }
+    composeRule.waitForIdle()
+    val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
+    val centerX = bitmap.width / 2f
+    val centerY = bitmap.height / 2f
+    var colored = 0
+    for (y in 0 until bitmap.height) {
+      for (x in 0 until bitmap.width) {
+        val pixel = bitmap.getPixel(x, y)
+        val r = pixel shr 16 and 0xff
+        val g = pixel shr 8 and 0xff
+        val b = pixel and 0xff
+        val max = maxOf(r, g, b)
+        val min = minOf(r, g, b)
+        if (max <= 30 || max - min <= 0.35f * max) continue
+        colored++
+        val dx = x + 0.5f - centerX
+        val dy = y + 0.5f - centerY
+        val distance = hypot(dx, dy)
+        val angle = Math.toDegrees(atan2(dx, dy).toDouble())
+        assertTrue("pill pixel at ($x, $y) is outside the screen", distance <= centerX + 0.5f)
+        assertTrue("pill pixel at ($x, $y) is $angle deg from the bottom", abs(angle) <= 89.0)
+      }
+    }
+    assertTrue("expected colored grade pills", colored > 0)
   }
 
   @Test

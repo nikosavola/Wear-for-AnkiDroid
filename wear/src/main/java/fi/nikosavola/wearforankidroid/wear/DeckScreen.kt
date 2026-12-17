@@ -16,7 +16,6 @@ import androidx.wear.compose.foundation.padding
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.Card
-import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.EdgeButtonSize
 import androidx.wear.compose.material3.MaterialTheme
@@ -66,7 +65,8 @@ internal fun MainActivity.DeckScreen(session: ReviewSession) {
           textAlign = TextAlign.Center,
           maxLines = 3,
           overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp),
+          modifier =
+            Modifier.padding(start = roundTextInset(), end = roundTextInset(), bottom = 4.dp),
         )
       }
       item {
@@ -201,9 +201,8 @@ internal fun TransformingLazyColumnScope.newCardControlItems(
         colors = ButtonDefaults.filledVariantButtonColors(),
         transformation = SurfaceTransformation(transformSpec),
         modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
-      ) {
-        Text("Learn new cards")
-      }
+        label = { Text("Learn new cards") },
+      )
     }
   } else {
     item {
@@ -217,31 +216,29 @@ internal fun TransformingLazyColumnScope.newCardControlItems(
     item {
       Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.transformedHeight(this, transformSpec),
+        modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
       ) {
         listOf(5, 10, 20).forEach { n ->
-          CompactButton(
+          Button(
             onClick = {
               setPicking(false)
               onRequestNewCards(n)
             },
             colors = ButtonDefaults.filledVariantButtonColors(),
-            modifier = Modifier.width(56.dp),
-          ) {
-            Text("$n")
-          }
+            modifier = Modifier.weight(1f),
+            label = { Text("$n") },
+          )
         }
       }
     }
     item {
-      CompactButton(
+      Button(
         onClick = { setPicking(false) },
         colors = ButtonDefaults.filledTonalButtonColors(),
         transformation = SurfaceTransformation(transformSpec),
-        modifier = Modifier.transformedHeight(this, transformSpec),
-      ) {
-        Text("Cancel")
-      }
+        modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
+        label = { Text("Cancel") },
+      )
     }
   }
 }

@@ -8,6 +8,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
 import androidx.wear.compose.material3.lazy.ResponsiveTransformationSpec
@@ -55,3 +58,18 @@ fun rememberEdgeMorphSpec(): TransformationSpec {
  */
 fun Modifier.cachedLayer(): Modifier =
   graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+
+// Share of the screen width kept clear on each side of a round display, where the visible chord
+// narrows away from the centre.
+private const val ROUND_TEXT_INSET_FRACTION = 0.14f
+
+/**
+ * Side inset that keeps a text line inside a round display's edge. At large font sizes a line that
+ * fits the rectangle still runs off the circle near the top, so titles and card text inset by a
+ * share of the screen instead of a fixed dp.
+ */
+@Composable
+fun roundTextInset(): Dp {
+  val screen = LocalConfiguration.current
+  return if (screen.isScreenRound) (screen.screenWidthDp * ROUND_TEXT_INSET_FRACTION).dp else 14.dp
+}

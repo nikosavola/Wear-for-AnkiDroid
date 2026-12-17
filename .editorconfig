@@ -19,6 +19,8 @@ ktlint_standard_max-line-length = disabled
 ktlint_standard_wrapping = disabled
 ktlint_standard_argument-list-wrapping = disabled
 ktlint_standard_parameter-list-wrapping = disabled
+# ktfmt keeps an annotated property on one line; this rule wants a newline after the annotation.
+ktlint_standard_annotation = disabled
 # New layout rules in ktlint 14.x that ktfmt already owns. They are disabled so the two don't
 # clash, like the wrapping family above.
 ktlint_standard_multiline-expression-wrapping = disabled

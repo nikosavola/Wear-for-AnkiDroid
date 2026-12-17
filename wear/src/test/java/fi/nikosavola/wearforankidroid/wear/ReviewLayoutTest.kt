@@ -29,6 +29,9 @@ private const val QUESTION = "How do you read a long answer on a round watch fac
 // Progress ring inset plus stroke.
 private const val RING_DP = 6f
 
+// Wear OS's largest system font size, the one Play's reviewer checks.
+private const val LARGE_FONT_SCALE = 1.3f
+
 /** Play rejects a Wear app whose text is cut off by the round screen edge. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -39,11 +42,31 @@ class ReviewLayoutTest {
 
   @Test
   @Config(qualifiers = "w192dp-h192dp-small-notlong-round-watch-xhdpi")
-  fun `the question clears a small round screen`() = assertQuestionInsideRing()
+  fun `the question clears a small round screen`() {
+    RuntimeEnvironment.setFontScale(1f)
+    assertQuestionInsideRing()
+  }
 
   @Test
   @Config(qualifiers = "w227dp-h227dp-small-notlong-round-watch-xhdpi")
-  fun `the question clears a large round screen`() = assertQuestionInsideRing()
+  fun `the question clears a large round screen`() {
+    RuntimeEnvironment.setFontScale(1f)
+    assertQuestionInsideRing()
+  }
+
+  @Test
+  @Config(qualifiers = "w192dp-h192dp-small-notlong-round-watch-xhdpi")
+  fun `a long question clears a small round screen at the largest system font`() {
+    RuntimeEnvironment.setFontScale(LARGE_FONT_SCALE)
+    assertQuestionInsideRing()
+  }
+
+  @Test
+  @Config(qualifiers = "w227dp-h227dp-small-notlong-round-watch-xhdpi")
+  fun `a long question clears a large round screen at the largest system font`() {
+    RuntimeEnvironment.setFontScale(LARGE_FONT_SCALE)
+    assertQuestionInsideRing()
+  }
 
   private fun assertQuestionInsideRing() {
     val dir = tempFolder.newFolder()

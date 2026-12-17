@@ -4,8 +4,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.wear.compose.material3.AlertDialog
+import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
-import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 
@@ -28,7 +28,7 @@ fun DeckRowMenu(
   ) {
     actions.forEachIndexed { index, (label, action) ->
       item(index) {
-        CompactButton(
+        Button(
           onClick = action,
           colors =
             if (label.startsWith("Remove")) {
@@ -36,10 +36,9 @@ fun DeckRowMenu(
             } else {
               ButtonDefaults.filledTonalButtonColors()
             },
-          modifier = Modifier.fillMaxWidth(0.8f),
-        ) {
-          Text(label)
-        }
+          modifier = Modifier.fillMaxWidth(0.9f),
+          label = { Text(label) },
+        )
       }
     }
   }
