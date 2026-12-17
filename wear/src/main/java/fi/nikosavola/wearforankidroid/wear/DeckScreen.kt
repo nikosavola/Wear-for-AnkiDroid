@@ -37,9 +37,7 @@ internal fun MainActivity.DeckScreen(session: ReviewSession) {
   ScreenScaffold(
     scrollState = listState,
     edgeButton = {
-      EdgeButton(onClick = { clearSession() }, buttonSize = EdgeButtonSize.Medium) {
-        Text("Change Deck")
-      }
+      EdgeButton(onClick = { clearSession() }, buttonSize = EdgeButtonSize.Medium) { Text("Decks") }
     },
   ) { contentPadding ->
     TransformingLazyColumn(
@@ -54,7 +52,7 @@ internal fun MainActivity.DeckScreen(session: ReviewSession) {
           text = "Deck stats",
           style = MaterialTheme.typography.labelMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.padding(bottom = 2.dp),
+          modifier = Modifier.padding(top = clockGrowth(), bottom = 2.dp),
         )
       }
       item {
@@ -210,13 +208,14 @@ internal fun TransformingLazyColumnScope.newCardControlItems(
         text = "How many new?",
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.transformedHeight(this, transformSpec),
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(horizontal = roundTextInset()),
       )
     }
     item {
       Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
+        modifier = Modifier.fillMaxWidth(0.9f),
       ) {
         listOf(5, 10, 20).forEach { n ->
           Button(
@@ -225,8 +224,11 @@ internal fun TransformingLazyColumnScope.newCardControlItems(
               onRequestNewCards(n)
             },
             colors = ButtonDefaults.filledVariantButtonColors(),
+            contentPadding = PaddingValues(horizontal = 4.dp),
             modifier = Modifier.weight(1f),
-            label = { Text("$n") },
+            label = {
+              Text("$n", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            },
           )
         }
       }

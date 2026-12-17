@@ -1,9 +1,12 @@
 package fi.nikosavola.wearforankidroid.wear
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.wear.compose.material3.ConfirmationDialog
 import androidx.wear.compose.material3.ConfirmationDialogDefaults
-import androidx.wear.compose.material3.FailureConfirmationDialog
-import androidx.wear.compose.material3.confirmationDialogCurvedText
+import androidx.wear.compose.material3.Text
 
 /**
  * Transient Wear M3 failure feedback for an unreachable phone. [message] drives visibility: it
@@ -13,11 +16,15 @@ import androidx.wear.compose.material3.confirmationDialogCurvedText
 @Composable
 internal fun PhoneFailureDialog(message: String?, onDismissRequest: () -> Unit) {
   if (message == null) return
-  // curvedTextStyle is a composable getter, so it can't be read from inside the plain slot lambda.
-  val curvedStyle = ConfirmationDialogDefaults.curvedTextStyle
-  FailureConfirmationDialog(
+  val haptics = LocalHapticFeedback.current
+  LaunchedEffect(message) { haptics.performHapticFeedback(HapticFeedbackType.Reject) }
+  // Not FailureConfirmationDialog: its curved text drops words at large font sizes.
+  ConfirmationDialog(
     visible = true,
     onDismissRequest = onDismissRequest,
-    curvedText = { confirmationDialogCurvedText(message, curvedStyle) },
-  )
+    text = { Text(message) },
+    colors = ConfirmationDialogDefaults.failureColors(),
+  ) {
+    ConfirmationDialogDefaults.ConnectionFailureIcon()
+  }
 }

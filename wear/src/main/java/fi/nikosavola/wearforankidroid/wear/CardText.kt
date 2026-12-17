@@ -44,7 +44,7 @@ fun HtmlText(
     if (text.spanStyles.any { it.item.fontSize.value > 1f }) {
       LocalTextStyle.current.copy(lineHeight = TextUnit.Unspecified)
     } else {
-      LocalTextStyle.current
+      LocalTextStyle.current.let { it.copy(lineHeight = it.lineHeight * fontScale) }
     }
   Text(
     text = text,

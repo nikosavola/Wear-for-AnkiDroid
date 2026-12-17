@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
@@ -56,7 +57,7 @@ internal fun MainActivity.SettingsScreen() {
         Text(
           text = "Settings",
           style = MaterialTheme.typography.titleMedium,
-          modifier = Modifier.padding(vertical = 6.dp).transformedHeight(this, transformSpec),
+          modifier = Modifier.padding(top = 6.dp + clockGrowth(), bottom = 6.dp),
         )
       }
       item {
@@ -64,7 +65,6 @@ internal fun MainActivity.SettingsScreen() {
           label = "Text size",
           options = listOf(0.9f to "S", 1.0f to "M", 1.3f to "L", 1.6f to "XL", 1.8f to "2XL"),
           selected = fontScale,
-          modifier = Modifier.transformedHeight(this, transformSpec),
           onSelect = { scale ->
             fontScale = scale
             WatchSettings.setFontScale(activity, scale)
@@ -84,9 +84,11 @@ internal fun MainActivity.SettingsScreen() {
           style =
             MaterialTheme.typography.bodyMedium.copy(
               fontSize = (16 * fontScale).sp,
+              lineHeight = TextUnit.Unspecified,
               fontFamily = previewTypeface,
             ),
-          modifier = Modifier.transformedHeight(this, transformSpec),
+          textAlign = TextAlign.Center,
+          modifier = Modifier.padding(horizontal = roundTextInset()),
         )
       }
       item {
@@ -99,7 +101,6 @@ internal fun MainActivity.SettingsScreen() {
               WatchSettings.CardFont.MONOSPACE to "Mono",
             ),
           selected = cardFont,
-          modifier = Modifier.transformedHeight(this, transformSpec),
           onSelect = { font ->
             cardFont = font
             WatchSettings.setCardFont(activity, font)
@@ -120,7 +121,6 @@ internal fun MainActivity.SettingsScreen() {
           label = "Speech rate",
           options = listOf(0.7f to "Slow", 1.0f to "Normal", 1.4f to "Fast"),
           selected = speechRate,
-          modifier = Modifier.transformedHeight(this, transformSpec),
           onSelect = { rate ->
             speechRate = rate
             WatchSettings.setSpeechRate(activity, rate)
@@ -156,7 +156,7 @@ internal fun TransformingLazyColumnScope.aboutSection(
     Text(
       text = "About",
       style = MaterialTheme.typography.titleMedium,
-      modifier = Modifier.padding(vertical = 6.dp).transformedHeight(this, transformSpec),
+      modifier = Modifier.padding(vertical = 6.dp),
     )
   }
   item {
@@ -164,8 +164,7 @@ internal fun TransformingLazyColumnScope.aboutSection(
       text = "Wear for AnkiDroid ${activity.appVersionName()}",
       style = MaterialTheme.typography.bodyMedium,
       textAlign = TextAlign.Center,
-      modifier =
-        Modifier.padding(horizontal = roundTextInset()).transformedHeight(this, transformSpec),
+      modifier = Modifier.padding(horizontal = roundTextInset()),
     )
   }
   item {
@@ -176,7 +175,7 @@ internal fun TransformingLazyColumnScope.aboutSection(
           "with or endorsed by either.",
       style = MaterialTheme.typography.labelSmall,
       textAlign = TextAlign.Center,
-      modifier = Modifier.padding(horizontal = 16.dp).transformedHeight(this, transformSpec),
+      modifier = Modifier.padding(horizontal = 16.dp),
     )
   }
   item {
@@ -187,7 +186,7 @@ internal fun TransformingLazyColumnScope.aboutSection(
           "github.com/nikosavola/Wear-for-AnkiDroid",
       style = MaterialTheme.typography.labelSmall,
       textAlign = TextAlign.Center,
-      modifier = Modifier.padding(horizontal = 16.dp).transformedHeight(this, transformSpec),
+      modifier = Modifier.padding(horizontal = 16.dp),
     )
   }
 }

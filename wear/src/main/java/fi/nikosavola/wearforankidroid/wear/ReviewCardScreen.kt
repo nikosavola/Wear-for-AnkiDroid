@@ -36,7 +36,7 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSession, card: WearosC
   val labelStyle = MaterialTheme.typography.labelSmall
   val curvedStyle =
     remember(labelStyle) {
-      androidx.wear.compose.foundation.CurvedTextStyle(labelStyle.copy(fontSize = 11.sp))
+      androidx.wear.compose.foundation.CurvedTextStyle(labelStyle.copy(fontSize = 12.sp))
     }
 
   // Anki answers embed the question followed by <hr id=answer>; the Rust core returns just the

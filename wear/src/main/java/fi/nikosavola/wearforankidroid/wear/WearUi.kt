@@ -9,6 +9,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
@@ -63,6 +64,9 @@ fun Modifier.cachedLayer(): Modifier =
 // narrows away from the centre.
 private const val ROUND_TEXT_INSET_FRACTION = 0.14f
 
+// Larger text starts lower, under a larger clock, where the screen is wider.
+private const val INSET_SHRINK_PER_SCALE = 0.04f
+
 /**
  * Side inset that keeps a text line inside a round display's edge. At large font sizes a line that
  * fits the rectangle still runs off the circle near the top, so titles and card text inset by a
@@ -71,5 +75,18 @@ private const val ROUND_TEXT_INSET_FRACTION = 0.14f
 @Composable
 fun roundTextInset(): Dp {
   val screen = LocalConfiguration.current
-  return if (screen.isScreenRound) (screen.screenWidthDp * ROUND_TEXT_INSET_FRACTION).dp else 14.dp
+  if (!screen.isScreenRound) return 14.dp
+  val growth = (LocalDensity.current.fontScale - 1f).coerceIn(0f, 1f)
+  return (screen.screenWidthDp * (ROUND_TEXT_INSET_FRACTION - INSET_SHRINK_PER_SCALE * growth)).dp
 }
+
+// How much lower the clock's curved text reaches per step of system font scale.
+private const val CLOCK_GROWTH_DP = 20f
+
+/**
+ * Extra top space that keeps content clear of the clock, which grows with the system font size
+ * while the scaffold's own padding does not. Zero at the default size.
+ */
+@Composable
+fun clockGrowth(): Dp =
+  ((LocalDensity.current.fontScale - 1f).coerceAtLeast(0f) * CLOCK_GROWTH_DP).dp

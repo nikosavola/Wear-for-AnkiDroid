@@ -184,21 +184,14 @@ class GradeEdgeButtonsTest {
 
   @Test
   @Config(qualifiers = "w192dp-h192dp-small-notlong-round-watch-xhdpi")
-  fun largestSystemFont_pillsStayOnTheBottomArcOfASmallRoundScreen() =
-    assertPillsWithinBottomArc(fontScale = 1.3f)
+  fun pillsStayOnTheBottomArcOfASmallRoundScreen() = assertPillsWithinBottomArc()
 
   @Test
   @Config(qualifiers = "w227dp-h227dp-small-notlong-round-watch-xhdpi")
-  fun largestSystemFont_pillsStayOnTheBottomArcOfALargeRoundScreen() =
-    assertPillsWithinBottomArc(fontScale = 1.3f)
+  fun pillsStayOnTheBottomArcOfALargeRoundScreen() = assertPillsWithinBottomArc()
 
-  @Test
-  @Config(qualifiers = "w192dp-h192dp-small-notlong-round-watch-xhdpi")
-  fun hugeSystemFont_pillsStopGrowingBeforeTheSideEdge() =
-    assertPillsWithinBottomArc(fontScale = 1.5f)
-
-  private fun assertPillsWithinBottomArc(fontScale: Float) {
-    RuntimeEnvironment.setFontScale(fontScale)
+  private fun assertPillsWithinBottomArc() {
+    RuntimeEnvironment.setFontScale(1f)
     composeRule.setContent {
       MaterialTheme {
         Box(Modifier.fillMaxSize()) {

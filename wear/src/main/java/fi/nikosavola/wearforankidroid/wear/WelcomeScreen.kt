@@ -200,7 +200,13 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
           text = title,
           style = MaterialTheme.typography.titleMedium,
           textAlign = TextAlign.Center,
-          modifier = Modifier.padding(horizontal = roundTextInset(), vertical = 6.dp),
+          modifier =
+            Modifier.padding(
+              start = roundTextInset(),
+              end = roundTextInset(),
+              top = 6.dp + clockGrowth(),
+              bottom = 6.dp,
+            ),
         )
       }
 

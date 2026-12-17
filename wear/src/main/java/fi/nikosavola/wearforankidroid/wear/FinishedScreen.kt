@@ -81,14 +81,20 @@ fun FinishedScreenContent(
           style = MaterialTheme.typography.titleMedium,
           textAlign = TextAlign.Center,
           modifier =
-            Modifier.padding(start = roundTextInset(), end = roundTextInset(), bottom = 8.dp),
+            Modifier.padding(
+              start = roundTextInset(),
+              end = roundTextInset(),
+              top = clockGrowth(),
+              bottom = 8.dp,
+            ),
         )
       }
       item {
         Text(
           text = "You finished your study queue for now.",
           style = MaterialTheme.typography.bodyMedium,
-          modifier = Modifier.padding(horizontal = 16.dp),
+          textAlign = TextAlign.Center,
+          modifier = Modifier.padding(horizontal = roundTextInset()),
         )
       }
       if (summary.total > 0) recapItem(summary, reviewedToday, transformSpec)
@@ -97,7 +103,8 @@ fun FinishedScreenContent(
           text = "Outstanding reviews: $outstandingCount",
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.padding(vertical = 8.dp),
+          textAlign = TextAlign.Center,
+          modifier = Modifier.padding(horizontal = roundTextInset(), vertical = 8.dp),
         )
       }
       // Learning cards that come due later today: finishing the due queue isn't the end of the
@@ -114,7 +121,8 @@ fun FinishedScreenContent(
               ),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.tertiary,
-            modifier = Modifier.padding(vertical = 4.dp),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = roundTextInset(), vertical = 4.dp),
           )
         }
       }

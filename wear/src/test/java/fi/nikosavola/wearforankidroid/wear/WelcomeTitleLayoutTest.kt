@@ -22,7 +22,7 @@ private const val APP_TITLE = "Wear for AnkiDroid"
 
 /**
  * The picker's title is the first line under the clock, where a round screen's chord is narrowest.
- * At the largest system font size it has to wrap inside the bezel rather than run past the edge.
+ * At a large system font size it has to wrap inside the bezel rather than run past the edge.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -42,13 +42,11 @@ class WelcomeTitleLayoutTest {
 
   @Test
   @Config(qualifiers = "w192dp-h192dp-small-notlong-round-watch-xhdpi")
-  fun `the title clears a small round screen at the largest system font`() =
-    assertTitleInsideScreen()
+  fun `the title clears a small round screen at a large system font`() = assertTitleInsideScreen()
 
   @Test
   @Config(qualifiers = "w227dp-h227dp-small-notlong-round-watch-xhdpi")
-  fun `the title clears a large round screen at the largest system font`() =
-    assertTitleInsideScreen()
+  fun `the title clears a large round screen at a large system font`() = assertTitleInsideScreen()
 
   private fun assertTitleInsideScreen() {
     val node = rule.onNode(hasText(APP_TITLE)).fetchSemanticsNode()

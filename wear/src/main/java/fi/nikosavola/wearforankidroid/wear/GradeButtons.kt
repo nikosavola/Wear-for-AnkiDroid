@@ -4,14 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,13 +27,11 @@ import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,7 +45,10 @@ import androidx.wear.compose.foundation.background
 import androidx.wear.compose.foundation.curvedColumn
 import androidx.wear.compose.foundation.curvedRow
 import androidx.wear.compose.foundation.padding
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.curvedText
 import uniffi.wearos_core.WearosCard
 
@@ -54,21 +56,9 @@ import uniffi.wearos_core.WearosCard
 // pill's thickness past each end, more than any gap that still fits four pills on the bottom arc,
 // so the segments are square-ended and the gap alone separates them.
 private const val GAP_SWEEP_DEG = 3f
-// Four pills share the bottom half-arc. Past this system font scale their labels grow enough that
-// the outer pills would wrap onto the round screen's side edge, so the gaps and side padding
-// tighten to keep all four inside the bezel.
-private const val COMPACT_FONT_SCALE = 1.15f
-private const val COMPACT_GAP_SWEEP_DEG = 2f
-private const val PILL_ANGULAR_PADDING = 6
-private const val COMPACT_PILL_ANGULAR_PADDING = 2
-private const val GRADE_NAME_FONT_SP = 13f
-private const val GRADE_INTERVAL_FONT_SP = 11f
-// Four grade pills fill the bottom half-arc up to about this system font scale on a 192dp screen
-// (and 1.63 on a 227dp one), growing about a percent per dp of extra screen width. Past it the
-// outer pills would be cut by the round screen's side edge, so the curved labels stop growing
-// there.
-private const val PILL_FIT_BASE_DP = 54f
-private const val PILL_FIT_DP_PER_SCALE = 105.5f
+// A two-line answer only just fits above the curved pills on a 192dp watch at the default size, so
+// any larger text puts the grades in ordinary buttons below it.
+private const val MAX_PILL_FONT_SCALE = 1.02f
 // The tap strip covers the bottom this fraction of the screen (where the arc sits), so it doesn't
 // swallow taps meant for the card text / reveal above it.
 private const val TAP_STRIP_FRACTION = 0.42f
@@ -76,13 +66,49 @@ private const val TAP_STRIP_FRACTION = 0.42f
 // clears 4.5:1 even for Again's red at 11sp (it was 4.07:1 at 0.32).
 internal const val PILL_FILL_ALPHA = 0.2f
 
-/** Local density for the curved grade labels, capped so all four pills stay on the bottom arc. */
+/**
+ * Whether the review screen lays everything out in the scrolling column instead of along the bezel.
+ * Either the system font size or the app's own text size ([cardFontScale]) can call for it.
+ */
 @Composable
-private fun cappedPillDensity(): Density {
-  val density = LocalDensity.current
-  val screenWidthDp = LocalConfiguration.current.screenWidthDp.toFloat()
-  val fit = (screenWidthDp - PILL_FIT_BASE_DP) / PILL_FIT_DP_PER_SCALE
-  return if (density.fontScale <= fit) density else Density(density.density, fit.coerceAtLeast(1f))
+internal fun usesLargeTextLayout(cardFontScale: Float): Boolean =
+  LocalDensity.current.fontScale * cardFontScale.coerceAtLeast(1f) > MAX_PILL_FONT_SCALE
+
+/** One interval per grade, or empty when the phone sent none or a mismatched set. */
+private fun intervalLabels(card: WearosCard, grades: List<GradeSpec>): List<String> =
+  card.nextReviewTimes.takeIf { it.size == grades.size }.orEmpty()
+
+/** The grades as full-width buttons for large text, stacked below the answer. */
+@Composable
+internal fun GradeButtonList(
+  card: WearosCard,
+  enabled: Boolean,
+  colored: Boolean,
+  onGrade: (ease: Int) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val grades = remember(card.buttonCount) { gradeSpecs(card) }
+  val labels = intervalLabels(card, grades)
+  val neutral = MaterialTheme.colorScheme.onSurfaceVariant
+  val background = MaterialTheme.colorScheme.background
+  Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    grades.forEachIndexed { i, g ->
+      val tint = if (colored) g.color else neutral
+      Button(
+        onClick = { onGrade(g.ease) },
+        enabled = enabled,
+        colors =
+          ButtonDefaults.buttonColors(
+            containerColor = tint.copy(alpha = PILL_FILL_ALPHA).compositeOver(background),
+            contentColor = tint,
+            secondaryContentColor = tint,
+          ),
+        modifier = Modifier.fillMaxWidth(),
+        secondaryLabel = labels.getOrNull(i)?.let { label -> { Text(label) } },
+        label = { Text(g.text) },
+      )
+    }
+  }
 }
 
 /**
@@ -107,19 +133,13 @@ fun GradeEdgeButtons(
   // Stable across recompositions of the same card so the pointerInput gesture isn't re-registered
   // each frame (gradeSpecs depends only on the button count).
   val grades = remember(card.buttonCount) { gradeSpecs(card) }
-  // One label per button, in gradeSpecs order. A phone that sent no scheduling config yields an
-  // empty list, and a stale/mismatched one would mislabel buttons, so both fall back to names only.
-  val labels = card.nextReviewTimes.takeIf { it.size == grades.size }.orEmpty()
+  val labels = intervalLabels(card, grades)
   // Neutral color for the uncolored mode; read here (a @Composable context), not inside
   // CurvedScope.
   val neutral = MaterialTheme.colorScheme.onSurfaceVariant
   // Segments are opaque (the tint blended over the background) so the answer scrolling underneath
   // never shows through the labels.
   val background = MaterialTheme.colorScheme.background
-  val compactLabels = LocalDensity.current.fontScale > COMPACT_FONT_SCALE
-  val gapSweep = if (compactLabels) COMPACT_GAP_SWEEP_DEG else GAP_SWEEP_DEG
-  val pillPadding = (if (compactLabels) COMPACT_PILL_ANGULAR_PADDING else PILL_ANGULAR_PADDING).dp
-  val pillDensity = cappedPillDensity()
   // Taps on the bottom strip map the x-position to a button (3 or 4 grades, Anki's ease scheme).
   // The handler sits on this root Box because Compose only shares a gesture with the node's direct
   // siblings, here the scrolling answer. It never consumes the down, so everything else on the
@@ -156,31 +176,29 @@ fun GradeEdgeButtons(
             .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to background)),
       )
       chrome()
-      CompositionLocalProvider(LocalDensity provides pillDensity) {
-        CurvedLayout(
-          modifier = Modifier.clearAndSetSemantics {},
-          anchor = 90f,
-          anchorType = AnchorType.Center,
-          angularDirection = CurvedDirection.Angular.Reversed,
-        ) {
-          grades.forEachIndexed { i, g ->
-            if (i > 0) curvedRow(modifier = CurvedModifier.angularSize(gapSweep)) {}
-            val pill = if (colored) g.color else neutral
-            // Name and interval stack radially inside one pill, so the interval makes the pill
-            // thicker, not longer, and four still fit the bottom arc.
-            curvedColumn(
-              angularAlignment = CurvedAlignment.Angular.Center,
-              modifier =
-                CurvedModifier.background(
-                    color = pill.copy(alpha = PILL_FILL_ALPHA).compositeOver(background),
-                    cap = StrokeCap.Butt,
-                  )
-                  .padding(angular = pillPadding, radial = 4.dp),
-            ) {
-              curvedText(text = g.text, color = pill, fontSize = GRADE_NAME_FONT_SP.sp)
-              labels.getOrNull(i)?.let { label ->
-                curvedText(text = label, color = pill, fontSize = GRADE_INTERVAL_FONT_SP.sp)
-              }
+      CurvedLayout(
+        modifier = Modifier.clearAndSetSemantics {},
+        anchor = 90f,
+        anchorType = AnchorType.Center,
+        angularDirection = CurvedDirection.Angular.Reversed,
+      ) {
+        grades.forEachIndexed { i, g ->
+          if (i > 0) curvedRow(modifier = CurvedModifier.angularSize(GAP_SWEEP_DEG)) {}
+          val pill = if (colored) g.color else neutral
+          // Name and interval stack radially inside one pill, so the interval makes the pill
+          // thicker, not longer, and four still fit the bottom arc.
+          curvedColumn(
+            angularAlignment = CurvedAlignment.Angular.Center,
+            modifier =
+              CurvedModifier.background(
+                  color = pill.copy(alpha = PILL_FILL_ALPHA).compositeOver(background),
+                  cap = StrokeCap.Butt,
+                )
+                .padding(angular = 6.dp, radial = 4.dp),
+          ) {
+            curvedText(text = g.text, color = pill, fontSize = 13.sp)
+            labels.getOrNull(i)?.let { label ->
+              curvedText(text = label, color = pill, fontSize = 11.sp)
             }
           }
         }

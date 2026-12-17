@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,10 +28,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.AnchorType
@@ -42,6 +45,7 @@ import androidx.wear.compose.foundation.padding
 import androidx.wear.compose.material3.CircularProgressIndicator
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScrollIndicator
+import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.curvedText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -51,6 +55,7 @@ import uniffi.wearos_core.WearosCard
 // Share of the screen width.
 private const val ROUND_SIDE_INSET = 0.15f
 private const val HINT_MAX_SWEEP_DEG = 150f
+private const val TOP_SLACK_PX = 12
 
 /**
  * Session progress: a determinate ring hugging the round edge, filling clockwise in proportion to
@@ -62,25 +67,34 @@ private const val HINT_MAX_SWEEP_DEG = 150f
 @Suppress(
   "MultipleEmitters",
 ) // Layered into the caller's Box, so the three emitters share its bounds.
-internal fun ReviewProgress(session: ReviewSession, progressTrigger: Int, style: CurvedTextStyle) {
+internal fun ReviewProgress(
+  session: ReviewSession,
+  progressTrigger: Int,
+  style: CurvedTextStyle,
+  scrollState: ScrollState,
+) {
   // Native calls once per grade, not on every draw of the ring.
   val fraction = remember(session, progressTrigger) { session.getProgressFraction() }
   val label = remember(session, progressTrigger) { session.getProgressString() }
-  // Card text scrolled up fades out under the label.
-  val background = MaterialTheme.colorScheme.background
-  Box(
-    modifier =
-      Modifier.fillMaxWidth()
-        .height(44.dp)
-        .background(Brush.verticalGradient(0.5f to background, 1f to Color.Transparent)),
-  )
+  // The label leaves with the clock once the card scrolls, or it would sit on top of the text.
+  val resting = atTop(scrollState)
+  if (resting) {
+    // Card text scrolled up fades out under the label.
+    val background = MaterialTheme.colorScheme.background
+    Box(
+      modifier =
+        Modifier.fillMaxWidth()
+          .height(44.dp + labelGrowth())
+          .background(Brush.verticalGradient(0.5f to background, 1f to Color.Transparent)),
+    )
+  }
   CircularProgressIndicator(
     progress = { fraction },
     modifier = Modifier.fillMaxSize().padding(2.dp),
     // The default stroke takes too much of the width card text needs.
     strokeWidth = 4.dp,
   )
-  TopCurvedProgress(label, style)
+  if (resting) TopCurvedProgress(label, style)
 }
 
 /**
@@ -92,6 +106,7 @@ private fun TopCurvedProgress(text: String, style: CurvedTextStyle) {
   val color = MaterialTheme.colorScheme.onSurfaceVariant
   // TalkBack otherwise reads the bare "N/M".
   val spoken = text.replace("/", " of ") + " done"
+  val outer = 22.dp + clockGrowth()
   CurvedLayout(
     modifier = Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = spoken },
     anchor = 270f,
@@ -101,7 +116,7 @@ private fun TopCurvedProgress(text: String, style: CurvedTextStyle) {
       text = text,
       style = style,
       color = color,
-      modifier = CurvedModifier.padding(outer = 22.dp, inner = 0.dp, before = 0.dp, after = 0.dp),
+      modifier = CurvedModifier.padding(outer = outer, inner = 0.dp, before = 0.dp, after = 0.dp),
     )
   }
 }
@@ -116,6 +131,18 @@ private fun cardSidePadding(): Dp {
   val screen = LocalConfiguration.current
   return if (screen.isScreenRound) (screen.screenWidthDp * ROUND_SIDE_INSET).dp else 14.dp
 }
+
+/** Whether the card still rests at the top; recomposes only when that flips. */
+@Composable
+private fun atTop(scrollState: ScrollState): Boolean {
+  val resting by remember(scrollState) { derivedStateOf { scrollState.value < TOP_SLACK_PX } }
+  return resting
+}
+
+/** Extra top space for the clock and the N/M label under it, which both grow with the font. */
+@Composable
+private fun labelGrowth(): Dp =
+  clockGrowth() + ((LocalDensity.current.fontScale - 1f).coerceAtLeast(0f) * 14f).dp
 
 /**
  * Front of a review card: progress, an optional undo, the tappable card body, an optional type-in
@@ -140,6 +167,8 @@ internal fun BoxScope.ReviewFront(
   onTypeFocusChange: (Boolean) -> Unit,
   onReveal: () -> Unit,
 ) {
+  val largeText = usesLargeTextLayout(fontScale)
+  val hint = if (typeExpected != null) "Type, then tap to check" else "Tap to show answer"
   Column(
     modifier =
       Modifier.fillMaxSize()
@@ -153,7 +182,12 @@ internal fun BoxScope.ReviewFront(
         ) {
           onReveal()
         }
-        .padding(start = cardSidePadding(), end = cardSidePadding(), top = 40.dp, bottom = 34.dp),
+        .padding(
+          start = cardSidePadding(),
+          end = cardSidePadding(),
+          top = 40.dp + labelGrowth(),
+          bottom = 34.dp,
+        ),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,
   ) {
@@ -174,40 +208,58 @@ internal fun BoxScope.ReviewFront(
         onFocusChange = onTypeFocusChange,
       )
     }
+    if (largeText) {
+      Text(
+        text = hint,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(top = 10.dp),
+      )
+    }
   }
   val hintColor = MaterialTheme.colorScheme.onSurfaceVariant
   Box(modifier = Modifier.fillMaxSize().cachedLayer()) {
-    if (showProgress) ReviewProgress(session, progressTrigger, curvedStyle)
-    CurvedLayout(
-      modifier = Modifier.fillMaxSize(),
-      anchor = 90f,
-      anchorType = AnchorType.Center,
-      angularDirection = CurvedDirection.Angular.Reversed,
-    ) {
-      curvedText(
-        text = if (typeExpected != null) "Type, then tap to check" else "Tap to show answer",
-        style = curvedStyle,
-        color = hintColor,
-        // Clear of the progress ring.
-        modifier = CurvedModifier.padding(outer = 8.dp, inner = 0.dp, before = 0.dp, after = 0.dp),
-        // The default arc is too short for these hints on small watches and clips them.
-        maxSweepAngle = HINT_MAX_SWEEP_DEG,
-      )
+    if (showProgress) ReviewProgress(session, progressTrigger, curvedStyle, scrollState)
+    if (!largeText) {
+      CurvedLayout(
+        modifier = Modifier.fillMaxSize(),
+        anchor = 90f,
+        anchorType = AnchorType.Center,
+        angularDirection = CurvedDirection.Angular.Reversed,
+      ) {
+        curvedText(
+          text = hint,
+          style = curvedStyle,
+          color = hintColor,
+          // Clear of the progress ring.
+          modifier =
+            CurvedModifier.padding(outer = 8.dp, inner = 0.dp, before = 0.dp, after = 0.dp),
+          // The default arc is too short for these hints on small watches and clips them.
+          maxSweepAngle = HINT_MAX_SWEEP_DEG,
+        )
+      }
     }
   }
   ScrollIndicator(scrollState, Modifier.fillMaxSize())
   // Undo the previous grade, tucked just left of the progress text at the top. Drawn LAST so it
   // sits above the full-screen reveal-clickable Column, which would otherwise eat the tap. The
   // 48dp target is centered where the 16dp glyph always sat.
-  if (session.canUndo()) {
+  // A larger clock reaches down over the glyph, so it moves level with the N/M label.
+  val undoDrop = if (LocalDensity.current.fontScale > 1.02f) 6.dp + labelGrowth() else 0.dp
+  if (session.canUndo() && atTop(scrollState)) {
     UndoButton(
       onClick = { onUndoLast(session) },
-      modifier = Modifier.align(Alignment.TopCenter).offset(x = (-30).dp),
+      modifier =
+        Modifier.align(Alignment.TopCenter).offset(x = (-30).dp - clockGrowth() / 2, y = undoDrop),
     )
   }
 }
 
-/** Revealed card: front + answer scrolling under the curved grade buttons. */
+/**
+ * Revealed card: front + answer scrolling under the curved grade buttons, or above a list of them
+ * at large font sizes.
+ */
 @Composable
 internal fun BoxScope.ReviewAnswer(
   session: ReviewSession,
@@ -228,6 +280,8 @@ internal fun BoxScope.ReviewAnswer(
   progressTrigger: Int,
   onGrade: (ease: Int, durationMs: Long) -> Unit,
 ) {
+  val largeText = usesLargeTextLayout(fontScale)
+  val grade = { ease: Int -> onGrade(ease, System.currentTimeMillis() - cardStartTime) }
   Column(
     modifier =
       Modifier.fillMaxSize()
@@ -236,7 +290,12 @@ internal fun BoxScope.ReviewAnswer(
         // Extra bottom space so the answer can scroll past the overlay buttons and every line can
         // be brought fully into the clear above them.
         // Top inset clears the curved N/M progress label, which ends about 36dp down.
-        .padding(start = cardSidePadding(), end = cardSidePadding(), top = 40.dp, bottom = 96.dp),
+        .padding(
+          start = cardSidePadding(),
+          end = cardSidePadding(),
+          top = 40.dp + labelGrowth(),
+          bottom = if (largeText) 48.dp else 96.dp,
+        ),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,
   ) {
@@ -266,15 +325,30 @@ internal fun BoxScope.ReviewAnswer(
       forceNative = suppressBackImage,
       modifier = Modifier.fillMaxWidth(),
     )
+    if (largeText) {
+      GradeButtonList(
+        card = card,
+        enabled = gradeEnabled,
+        colored = coloredButtons,
+        onGrade = grade,
+        modifier = Modifier.padding(top = 12.dp),
+      )
+    }
   }
   ScrollIndicator(scrollState, Modifier.fillMaxSize())
-  GradeEdgeButtons(
-    card = card,
-    enabled = gradeEnabled,
-    colored = coloredButtons,
-    onGrade = { ease -> onGrade(ease, System.currentTimeMillis() - cardStartTime) },
-  ) {
-    if (showProgress) ReviewProgress(session, progressTrigger, curvedStyle)
+  if (largeText) {
+    Box(modifier = Modifier.fillMaxSize().cachedLayer()) {
+      if (showProgress) ReviewProgress(session, progressTrigger, curvedStyle, scrollState)
+    }
+  } else {
+    GradeEdgeButtons(
+      card = card,
+      enabled = gradeEnabled,
+      colored = coloredButtons,
+      onGrade = grade,
+    ) {
+      if (showProgress) ReviewProgress(session, progressTrigger, curvedStyle, scrollState)
+    }
   }
 }
 
