@@ -1,0 +1,1 @@
+Text and controls follow the watch font size setting without being cut off.
