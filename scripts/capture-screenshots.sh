@@ -47,7 +47,6 @@ shot settings 2
 # Spanish has four plain cards, so one session covers the review screens.
 watch launch
 watch tap Spanish
-watch tap "Start review"
 shot question 3
 watch tap "Tap to show answer"
 shot answer 4

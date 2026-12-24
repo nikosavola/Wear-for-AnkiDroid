@@ -59,11 +59,13 @@ The full Rust FFI is callable from these tests. JNA loads the host-built `libwea
 - `WriteBackIntegrationTest`: a real ContentResolver against a fake AnkiDroid scheduler provider. It covers the prime-then-answer contract, multi-deck drain and current-card gating. It is the heaviest slice of the sync that CI can run. The watch-to-phone GMS Data Layer hop itself cannot run headless (it needs Play Services and two paired devices) and is verified manually on hardware.
 - `AnswerSyncE2ETest` and `AnkiDroidBridgeTest`: wire round-trip fidelity, read-only mode, re-send dedupe (never double-apply) and settle-vs-retry semantics.
 - `WearSyncServiceTest`: never send clear_answers for grades that didn't settle.
-- `ScreenSweepTest`: opens every watch screen at 192dp and 227dp, at normal and large text, and scrolls it top to bottom. It fails on text closer than `SAFE_MARGIN` to the round edge, controls under 48dp or without a label, and elements that hide others from TalkBack. The frames land in `wear/build/screen-sweep/`, so look at them after a UI change (`just sweep`).
+- `ScreenSweepTest` (watch) and `PhoneScreenSweepTest` (phone): open every screen at several sizes, at normal and large text, and scroll it top to bottom. They fail on text that is cut, broken inside a word or closer than `SAFE_MARGIN` to the round edge, on controls under 48dp or without a label, and on elements that hide others from TalkBack. The frames land in `<module>/build/screen-sweep/`, so look at them after a UI change.
+- `JourneyTest` (watch): does the main tasks by tapping what is visible, and fails when one needs more taps or swipes than its budget. A storyboard of each task lands in `wear/build/journeys/`, with the counts in `costs.csv`. CI uploads these folders as the `screens` artifact. Raise a budget only on purpose.
+- Both use the shared harness in `ui-testing/` (`ScreenSweep`, `Journey`), which is compiled into the test sources of both apps.
 - `GradeEdgeButtonsTest`, `FinishedScreenTest`, `DeckListItemsTest` and `HtmlTextTest`: Compose render and touch tests that drive the real composables under Robolectric (NATIVE graphics).
 
 ### Check a UI change
-1. Run `just sweep` (about 20 seconds, no emulator) and look at the frames of the screens you touched.
+1. Run `just sweep` (about a minute, no emulator) and look at the frames and storyboards of the screens you touched.
 2. On an emulator with both wear debug APKs installed (the app and its androidTest), drive the app by label with `scripts/watch.py <serial>`: `seed`, `launch`, `see`, `tap <label>`, `scroll` and `shot <file>`. `see` lists what a screen reader finds, so a missing label shows up there first.
 3. Walk the matching file in `journeys/`. They use the [Android CLI journey format](https://developer.android.com/tools/agents/android-cli/journeys): plain steps and expectations that an agent or a person carries out.
 
@@ -218,7 +220,10 @@ the `Wearos*` types and owns the pool, the new-limit inference and the `read_onl
 - Cards that do nothing on tap use `StaticCard`, or TalkBack announces them as buttons.
 - ABIs: both apps package only the ABIs the Rust core is built for (`abiFilters`). Dependencies ship more, and a device picking one of those would crash without the core.
 - Clock: list screens pass `clockAtTop` as `timeText`. `ScreenScaffold`'s own clock comes back over scrolled content when scrolling stops. The scaffold also draws the scroll indicator, so don't add another.
-- Deck screen: the deck card (`StartReviewCard`) is the start button. The scripts find it by its content description.
+- Review flow: tapping a deck, or the tile, opens its first card with no screen in between. Decks with cards due come first. The hold menu on a deck row has "Learn new cards", refresh and remove. The finished screen leads to the next deck with cards ready.
+- Leaving a review keeps its session for a while (`WatchViewModel.leaveReview`), so opening the deck again after a stray back swipe continues it, undo included.
+- Undo is offered only while the phone hasn't applied the grade, and also on the finished screen.
+- The finished screen ignores taps until it has faded in, because the last grade button sits where "Next" appears.
 - Release resources: Play services reads `android_wear_capabilities` by name, so `phone/src/main/res/raw/keep.xml` keeps it through shrinking. Check with `aapt2 dump resources` on a release APK, since debug builds always have it.
 - Theme: always black backgrounds (Wear guideline), and phone-rendered card images are white-on-transparent, so there is no light theme.
 - Phone: one lazy list on compact windows (Sync is a FAB, also in the overflow menu), and `SupportingPaneScaffold` from 600dp. The pane scaffold's auto-focus is off (`shouldAutoFocusCurrentDestination = false`, set through the primary constructor because `copy()` resets it). Otherwise the search field grabs focus and the keyboard opens on every launch.
