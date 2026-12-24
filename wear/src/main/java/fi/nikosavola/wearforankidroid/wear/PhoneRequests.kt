@@ -131,12 +131,14 @@ internal fun MainActivity.requestNewCardsFromPhone(deckId: Long, count: Int) =
     "Fetching $count new cards..."
   }
 
-internal fun MainActivity.requestDecksFromPhone() {
+/** The one Sync action: hands over buffered reviews and asks for the current deck list. */
+internal fun MainActivity.syncWithPhone() {
+  triggerAnswersSync(quiet = true)
   refreshPhoneCompanion()
   sendToPhone(
     WearPaths.REQUEST_DECKS,
     onNotConnected = { phoneFailure = "Phone not connected" },
-    onSent = { toast("Refreshing decks list...") },
+    onSent = { toast("Syncing with your phone...") },
     onError = { phoneFailure = "Couldn't reach phone" },
   )
 }

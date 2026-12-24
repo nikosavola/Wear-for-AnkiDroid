@@ -19,6 +19,10 @@
         <item quantity="one">Sync %1$d review</item>
         <item quantity="other">Sync %1$d reviews</item>
     </plurals>
+    <plurals name="reviews_to_sync">
+        <item quantity="one">%1$d review to sync</item>
+        <item quantity="other">%1$d reviews to sync</item>
+    </plurals>
     <plurals name="refresh_decks">
         <item quantity="one">Refresh %1$d deck</item>
         <item quantity="other">Refresh %1$d decks</item>
@@ -27,6 +31,11 @@
         <item quantity="one">Remove %1$d deck</item>
         <item quantity="other">Remove %1$d decks</item>
     </plurals>
+    <plurals name="new_cards">
+        <item quantity="one">%1$d card</item>
+        <item quantity="other">%1$d cards</item>
+    </plurals>
+    <string name="learn_new_cards">Learn new cards</string>
     <string name="app_functions_display_description">Check which flashcard decks are on your watch and how many cards are due.</string>
     <string name="no_phone_companion">Install the phone app to load decks.</string>
     <string name="no_phone_companion_action">Open on phone</string>

@@ -47,7 +47,7 @@ internal fun MainActivity.SettingsScreen() {
     timeText = clockAtTop(listState),
     edgeButton = {
       EdgeButton(
-        onClick = { popBackStackAndRunSideEffects() },
+        onClick = { goBack() },
         buttonSize = EdgeButtonSize.Medium,
       ) {
         Icon(painter = painterResource(id = R.drawable.ic_check), contentDescription = "Done")
@@ -113,12 +113,11 @@ internal fun MainActivity.SettingsScreen() {
       }
       settingSwitchItem(
         checked = ttsEnabled,
-        label = "Voice reviews",
-        secondaryLabel = "Read aloud",
+        label = "Read aloud",
+        secondaryLabel = "Speaks each card",
         transformSpec = transformSpec,
       ) {
-        ttsEnabled = it
-        WatchSettings.setTtsEnabled(activity, it)
+        setReadAloud(it)
       }
       item {
         SettingChoiceRow(

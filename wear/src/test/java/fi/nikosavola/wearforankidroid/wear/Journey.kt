@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
@@ -14,6 +15,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTouchInput
@@ -49,7 +51,10 @@ internal fun ComposeTestRule.topWindow(unmerged: Boolean = false): SemanticsNode
  * until the control is on screen and taps it. It counts the taps and swipes and keeps a frame
  * before each one, marked with where the finger lands. [finish] saves the frames as a storyboard.
  */
-internal class Journey(private val rule: ComposeTestRule, private val dir: File) {
+internal class Journey(
+  private val rule: AndroidComposeTestRule<*, out ComponentActivity>,
+  private val dir: File,
+) {
   var taps = 0
     private set
 
@@ -69,6 +74,13 @@ internal class Journey(private val rule: ComposeTestRule, private val dir: File)
     val center = Offset(size.width / 2f, size.height / 2f)
     record("${++taps}. tap the card", center)
     rule.topWindow().performTouchInput { click(center) }
+    rule.waitForIdle()
+  }
+
+  fun back() {
+    record("swipe back", null)
+    swipes++
+    rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
     rule.waitForIdle()
   }
 

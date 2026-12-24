@@ -5,4 +5,7 @@ internal sealed interface RowMenuTarget {
   data class Deck(val id: Long, val name: String) : RowMenuTarget
 
   data class Folder(val name: String, val deckIds: List<Long>) : RowMenuTarget
+
+  /** Picking how many new cards of the deck [id] to fetch. */
+  data class NewCards(val id: Long) : RowMenuTarget
 }

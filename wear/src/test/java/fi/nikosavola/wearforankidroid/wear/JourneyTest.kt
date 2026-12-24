@@ -3,11 +3,13 @@ package fi.nikosavola.wearforankidroid.wear
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.testing.WorkManagerTestInitHelper
 import java.io.File
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -24,8 +26,6 @@ import uniffi.wearos_core.WearosDueBatch
 import uniffi.wearos_core.poolForgetDecks
 import uniffi.wearos_core.poolStoreBatch
 import uniffi.wearos_core.serializeDecks
-
-private val START = Regex("^(Start|Continue)")
 
 /**
  * The tasks people open the watch app for, with the most taps and swipes each may take. Raise a
@@ -107,8 +107,16 @@ class JourneyTest(private val screenDp: Int) {
       activity.reviewSession?.isRevealed() == false
   }
 
-  private fun awaitSession(deckId: Long) =
+  private fun awaitSession(deckId: Long) {
     rule.waitUntil(5_000) { activity.reviewSession != null && activity.activeDeckId == deckId }
+    awaitCard()
+  }
+
+  // The side is blank until the check for a phone-rendered image is done.
+  private fun awaitCard() {
+    val front = activity.reviewSession?.getCurrentCard()?.front ?: return
+    rule.waitUntil(5_000) { rule.onAllNodesWithText(front).fetchSemanticsNodes().isNotEmpty() }
+  }
 
   private fun openFromTile(deckId: Long) {
     val intent = Intent(activity, MainActivity::class.java)
@@ -119,16 +127,12 @@ class JourneyTest(private val screenDp: Int) {
     awaitSession(deckId)
   }
 
-  private fun startIfAsked() {
-    rule.waitForIdle()
-    if (!onQuestion()) journey.tap(START)
-  }
-
   private fun grade(label: String) {
     val before = activity.cardCompletedTrigger
     journey.tapCard()
     journey.tap(Regex("^$label"))
     rule.waitUntil(5_000) { activity.cardCompletedTrigger > before }
+    awaitCard()
   }
 
   private fun assertCost(name: String, taps: Int, swipes: Int) {
@@ -142,9 +146,8 @@ class JourneyTest(private val screenDp: Int) {
   fun `start the deck with the most due`() {
     journey.tap(Regex("^Spanish"))
     awaitSession(4)
-    startIfAsked()
     assertTrue(onQuestion())
-    assertCost("start-top-deck", taps = 2, swipes = 3)
+    assertCost("start-top-deck", taps = 1, swipes = 1)
   }
 
   @Test
@@ -152,46 +155,40 @@ class JourneyTest(private val screenDp: Int) {
     journey.tap(Regex("^Japanese"))
     journey.tap(Regex("^Core 2k"))
     awaitSession(1)
-    startIfAsked()
     assertTrue(onQuestion())
-    assertCost("start-deck-in-folder", taps = 3, swipes = 0)
+    assertCost("start-deck-in-folder", taps = 2, swipes = 0)
   }
 
   @Test
   fun `start a deck from the tile`() {
     openFromTile(4)
-    startIfAsked()
     assertTrue(onQuestion())
-    assertCost("start-from-tile", taps = 1, swipes = 0)
+    assertCost("start-from-tile", taps = 0, swipes = 0)
   }
 
   @Test
   fun `review a deck to the end`() {
     openFromTile(3)
-    startIfAsked()
     repeat(DUE[2]) { grade("Easy") }
     rule.waitUntil(5_000) { activity.reviewSession?.getCurrentCard() == null }
-    assertCost("review-to-the-end", taps = 5, swipes = 0)
+    assertCost("review-to-the-end", taps = 4, swipes = 0)
   }
 
   @Test
   fun `go on to another deck after finishing one`() {
     openFromTile(3)
-    startIfAsked()
     repeat(DUE[2]) { grade("Easy") }
     journey = newJourney()
     journey.tap(Regex("Sync and back"))
     journey.tap(Regex("^Spanish"))
     awaitSession(4)
-    startIfAsked()
     assertTrue(onQuestion())
-    assertCost("next-deck", taps = 3, swipes = 5)
+    assertCost("next-deck", taps = 2, swipes = 5)
   }
 
   @Test
   fun `take back a wrong grade`() {
     openFromTile(4)
-    startIfAsked()
     val first = activity.reviewSession?.getCurrentCard()?.id
     grade("Easy")
     journey = newJourney()
@@ -201,16 +198,42 @@ class JourneyTest(private val screenDp: Int) {
   }
 
   @Test
+  fun `return to a review left by accident`() {
+    openFromTile(4)
+    grade("Easy")
+    journey = newJourney()
+    journey.back()
+    journey.tap(Regex("^Spanish"))
+    assertTrue(onQuestion())
+    assertEquals("1/24", activity.reviewSession?.getProgressString())
+    assertTrue(journey.isShown(Regex("^Undo")))
+    assertCost("return-to-review", taps = 1, swipes = 2)
+  }
+
+  @Test
+  fun `learn new cards of a deck that still has cards due`() {
+    journey.hold(Regex("^Spanish"))
+    journey.tap(Regex("^Learn new cards"))
+    assertTrue(journey.isShown(Regex("^10 cards")))
+    assertCost("learn-new", taps = 2, swipes = 1)
+  }
+
+  @Test
+  fun `sync an empty watch for the first time`() {
+    forget()
+    rule.runOnUiThread { activity.vm.loadDecks() }
+    rule.waitUntil(5_000) { activity.vm.deckEntries().isEmpty() }
+    journey.tap(Regex("^Sync"))
+    assertCost("first-sync", taps = 1, swipes = 0)
+  }
+
+  @Test
   fun `have cards read aloud from the middle of a review`() {
     openFromTile(4)
-    startIfAsked()
-    // Back to the deck screen, where the switch is.
-    rule.runOnUiThread { activity.onBackPressedDispatcher.onBackPressed() }
     journey = newJourney()
-    journey.tap(Regex("^Voice"))
-    assertTrue(activity.ttsEnabled)
-    startIfAsked()
-    assertCost("voice-on", taps = 2, swipes = 5)
+    journey.tap(Regex("^Read aloud"))
+    assertTrue(activity.ttsEnabled && onQuestion())
+    assertCost("voice-on", taps = 1, swipes = 0)
   }
 }
 
