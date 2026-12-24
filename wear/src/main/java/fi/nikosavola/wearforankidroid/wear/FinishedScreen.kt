@@ -2,6 +2,8 @@ package fi.nikosavola.wearforankidroid.wear
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -192,6 +195,8 @@ private fun TransformingLazyColumnScope.recapItem(
   }
 }
 
+private const val APPEAR_MS = 400
+
 /** Computes this session's summary and wires the Activity's actions into the screen above. */
 @Composable
 internal fun MainActivity.FinishedScreen(session: ReviewSession) {
@@ -206,6 +211,10 @@ internal fun MainActivity.FinishedScreen(session: ReviewSession) {
     vm.refreshDecks()
     countsAreCurrent = true
   }
+  // Fades in where the grades were, so the end of a double tap must not land on a button.
+  val appeared = remember(session, cardCompletedTrigger) { Animatable(0f) }
+  LaunchedEffect(appeared) { appeared.animateTo(1f, tween(APPEAR_MS)) }
+  val whenShown = { action: () -> Unit -> if (appeared.value == 1f) action() }
   val thisDeck = vm.cachedDecks.firstOrNull { it.deckId == deckId }
   val formatTime = timeFormatter(LocalContext.current)
   FinishedScreenContent(
@@ -213,6 +222,7 @@ internal fun MainActivity.FinishedScreen(session: ReviewSession) {
     reviewedToday = reviewedToday,
     outstandingCount = outstandingAnswersCount,
     transformSpec = rememberEdgeMorphSpec(),
+    modifier = Modifier.graphicsLayer { alpha = appeared.value },
     onBackToDecks = {
       triggerAnswersSync(quiet = true)
       goBack()
@@ -222,11 +232,13 @@ internal fun MainActivity.FinishedScreen(session: ReviewSession) {
         moreLater(it.learningLater, it.nextLearningDueSecs?.times(1000), formatTime)
       },
     next = if (countsAreCurrent) vm.cachedDecks.mostDueFirst().firstOrNull() else null,
-    onStartNext = {
-      triggerAnswersSync(quiet = true)
-      selectDeck(it)
+    onStartNext = { next ->
+      whenShown {
+        triggerAnswersSync(quiet = true)
+        selectDeck(next)
+      }
     },
-    onUndo = if (canUndo) ({ undoLastAnswer(session) }) else null,
+    onUndo = { whenShown { undoLastAnswer(session) } }.takeIf { canUndo },
     onLearnNewCards = { pickingNewCount = true },
   )
   if (pickingNewCount && deckId != null) NewCardsMenu(deckId) { pickingNewCount = false }
