@@ -22,7 +22,9 @@ import androidx.wear.compose.foundation.CurvedTextStyle
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
+import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.TimeText
 import uniffi.wearos_core.*
 
 @Composable
@@ -86,13 +88,20 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSession, card: WearosC
   // swipe/back gesture off for the next card's front.
   DisposableEffect(card.id, card.ord) { onDispose { typeAnswerFocused = false } }
 
-  // Hide-clock: override the app's TimeText with an empty one for the review card only (null keeps
-  // the default clock from AppScaffold).
-  val emptyTimeText: @Composable () -> Unit = {}
-  val reviewTimeText = if (hideClock) emptyTimeText else null
+  val showClock = !hideClock && atTop(scrollState)
   PrefetchUpcomingImages(session, card.id, cardCompletedTrigger)
   PrefetchUpcomingText(session, card.id, card.ord)
-  ScreenScaffold(scrollState = scrollState, timeText = reviewTimeText) {
+  ScreenScaffold(
+    scrollState = scrollState,
+    timeText = { if (showClock) TimeText() },
+    // Inside the progress ring, which hugs the same edge.
+    scrollIndicator = {
+      ScrollIndicator(
+        scrollState,
+        Modifier.align(Alignment.CenterEnd).padding(end = if (hideProgress) 0.dp else 6.dp),
+      )
+    },
+  ) {
     if (!isRevealed) {
       ReviewFront(
         session,
@@ -104,6 +113,7 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSession, card: WearosC
         fontScale = fontScale,
         cardFont = cardFont,
         showProgress = !hideProgress,
+        clockShown = !hideClock,
         progressTrigger = cardCompletedTrigger,
         onUndoLast = { undoLastAnswer(it) },
         typeExpected = typeExpected,
@@ -129,6 +139,7 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSession, card: WearosC
         cardFont = cardFont,
         coloredButtons = coloredGradeButtons,
         showProgress = !hideProgress,
+        clockShown = !hideClock,
         progressTrigger = cardCompletedTrigger,
         curvedStyle = curvedStyle,
         // The back bitmap shows the nothing-typed answer; a diff must not sit under it.

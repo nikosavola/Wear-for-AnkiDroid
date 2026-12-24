@@ -1,5 +1,6 @@
 package fi.nikosavola.wearforankidroid.wear
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -33,6 +35,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -43,9 +47,10 @@ import androidx.wear.compose.foundation.CurvedModifier
 import androidx.wear.compose.foundation.CurvedTextStyle
 import androidx.wear.compose.foundation.padding
 import androidx.wear.compose.material3.CircularProgressIndicator
+import androidx.wear.compose.material3.CircularProgressIndicatorDefaults
 import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.TimeTextDefaults
 import androidx.wear.compose.material3.curvedText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -56,41 +61,98 @@ import uniffi.wearos_core.WearosCard
 private const val ROUND_SIDE_INSET = 0.15f
 private const val HINT_MAX_SWEEP_DEG = 150f
 private const val TOP_SLACK_PX = 12
+// Height the curved hint needs at the bottom of the front.
+private val HINT_FADE = 40.dp
+
+// Ring inset plus stroke.
+private val RING_WIDTH = 6.dp
+private val EDGE_FADE = 18.dp
+private const val CLOCK_SIDE_GAP_DEG = 5f
+
+/**
+ * Fades card text out before the round edge, so scrolled lines never run under the progress ring or
+ * the bezel labels. [topFade] and [bottomFade] are the heights kept clear for those labels.
+ */
+@Composable
+private fun EdgeScrim(topFade: Dp, modifier: Modifier = Modifier, bottomFade: Dp = 0.dp) {
+  val background = MaterialTheme.colorScheme.background
+  val round = LocalConfiguration.current.isScreenRound
+  Canvas(modifier.fillMaxSize()) {
+    if (round) {
+      val radius = size.minDimension / 2
+      val solid = radius - RING_WIDTH.toPx()
+      drawRect(
+        Brush.radialGradient(
+          (solid - EDGE_FADE.toPx()) / radius to Color.Transparent,
+          solid / radius to background,
+          radius = radius,
+        ),
+      )
+    }
+    val top = topFade.toPx()
+    if (top > 0f) {
+      drawRect(
+        Brush.verticalGradient(0.5f to background, 1f to Color.Transparent, endY = top),
+        size = size.copy(height = top),
+      )
+    }
+    val bottom = bottomFade.toPx()
+    if (bottom > 0f) {
+      val start = size.height - bottom
+      drawRect(
+        Brush.verticalGradient(0f to Color.Transparent, 0.5f to background, startY = start),
+        topLeft = Offset(0f, start),
+      )
+    }
+  }
+}
+
+/** Half the arc the clock covers at the top of the ring, which grows with the system font size. */
+@Composable
+private fun clockHalfSweep(): Float {
+  val style = TimeTextDefaults.timeTextStyle()
+  val measurer = rememberTextMeasurer()
+  val widthPx =
+    remember(measurer, style) {
+      // The widest time in either format.
+      val text = TextStyle(fontSize = style.fontSize, fontWeight = style.fontWeight)
+      measurer.measure("00:00", text).size.width
+    }
+  val widthDp = with(LocalDensity.current) { widthPx.toDp().value }
+  val radiusDp = LocalConfiguration.current.screenWidthDp / 2f - RING_WIDTH.value
+  val sweep = Math.toDegrees((widthDp / radiusDp).toDouble()).toFloat()
+  return minOf(sweep, TimeTextDefaults.MaxSweepAngle) / 2 + CLOCK_SIDE_GAP_DEG
+}
 
 /**
  * Session progress: a determinate ring hugging the round edge, filling clockwise in proportion to
  * cards graduated this session, with the N/M label curved along the top. Callers draw it inside
  * their single cached overlay layer, above the card body so an opaque card image can't cover it.
  * [progressTrigger] is the Activity's grade counter, so answering or undoing refreshes the ring.
+ * With [clockShown] the ring starts and ends on either side of the clock.
  */
 @Composable
 @Suppress(
   "MultipleEmitters",
-) // Layered into the caller's Box, so the three emitters share its bounds.
+) // Layered into the caller's Box, so the emitters share its bounds.
 internal fun ReviewProgress(
   session: ReviewSession,
   progressTrigger: Int,
   style: CurvedTextStyle,
   scrollState: ScrollState,
+  clockShown: Boolean,
 ) {
   // Native calls once per grade, not on every draw of the ring.
   val fraction = remember(session, progressTrigger) { session.getProgressFraction() }
   val label = remember(session, progressTrigger) { session.getProgressString() }
   // The label leaves with the clock once the card scrolls, or it would sit on top of the text.
   val resting = atTop(scrollState)
-  if (resting) {
-    // Card text scrolled up fades out under the label.
-    val background = MaterialTheme.colorScheme.background
-    Box(
-      modifier =
-        Modifier.fillMaxWidth()
-          .height(44.dp + labelGrowth())
-          .background(Brush.verticalGradient(0.5f to background, 1f to Color.Transparent)),
-    )
-  }
+  val clockGap = if (clockShown) clockHalfSweep() else 0f
   CircularProgressIndicator(
     progress = { fraction },
     modifier = Modifier.fillMaxSize().padding(2.dp),
+    startAngle = CircularProgressIndicatorDefaults.StartAngle + clockGap,
+    endAngle = CircularProgressIndicatorDefaults.StartAngle - clockGap,
     // The default stroke takes too much of the width card text needs.
     strokeWidth = 4.dp,
   )
@@ -134,10 +196,15 @@ private fun cardSidePadding(): Dp {
 
 /** Whether the card still rests at the top; recomposes only when that flips. */
 @Composable
-private fun atTop(scrollState: ScrollState): Boolean {
+internal fun atTop(scrollState: ScrollState): Boolean {
   val resting by remember(scrollState) { derivedStateOf { scrollState.value < TOP_SLACK_PX } }
   return resting
 }
+
+/** Height of the fade under the clock and the N/M label; both leave once the card scrolls. */
+@Composable
+private fun topFade(scrollState: ScrollState): Dp =
+  if (atTop(scrollState)) 44.dp + labelGrowth() else 0.dp
 
 /** Extra top space for the clock and the N/M label under it, which both grow with the font. */
 @Composable
@@ -159,6 +226,7 @@ internal fun BoxScope.ReviewFront(
   fontScale: Float,
   cardFont: WatchSettings.CardFont,
   showProgress: Boolean,
+  clockShown: Boolean,
   progressTrigger: Int,
   onUndoLast: (ReviewSession) -> Unit,
   typeExpected: String?,
@@ -220,7 +288,10 @@ internal fun BoxScope.ReviewFront(
   }
   val hintColor = MaterialTheme.colorScheme.onSurfaceVariant
   Box(modifier = Modifier.fillMaxSize().cachedLayer()) {
-    if (showProgress) ReviewProgress(session, progressTrigger, curvedStyle, scrollState)
+    EdgeScrim(topFade = topFade(scrollState), bottomFade = if (largeText) 0.dp else HINT_FADE)
+    if (showProgress) {
+      ReviewProgress(session, progressTrigger, curvedStyle, scrollState, clockShown)
+    }
     if (!largeText) {
       CurvedLayout(
         modifier = Modifier.fillMaxSize(),
@@ -241,17 +312,15 @@ internal fun BoxScope.ReviewFront(
       }
     }
   }
-  ScrollIndicator(scrollState, Modifier.fillMaxSize())
   // Undo the previous grade, tucked just left of the progress text at the top. Drawn LAST so it
   // sits above the full-screen reveal-clickable Column, which would otherwise eat the tap. The
-  // 48dp target is centered where the 16dp glyph always sat.
-  // A larger clock reaches down over the glyph, so it moves level with the N/M label.
-  val undoDrop = if (LocalDensity.current.fontScale > 1.02f) 6.dp + labelGrowth() else 0.dp
+  // 48dp target is centered on the 16dp glyph, level with the N/M label and clear of the clock.
   if (session.canUndo() && atTop(scrollState)) {
     UndoButton(
       onClick = { onUndoLast(session) },
       modifier =
-        Modifier.align(Alignment.TopCenter).offset(x = (-30).dp - clockGrowth() / 2, y = undoDrop),
+        Modifier.align(Alignment.TopCenter)
+          .offset(x = (-34).dp - clockGrowth() / 2, y = 6.dp + labelGrowth()),
     )
   }
 }
@@ -277,11 +346,18 @@ internal fun BoxScope.ReviewAnswer(
   suppressBackImage: Boolean,
   coloredButtons: Boolean,
   showProgress: Boolean,
+  clockShown: Boolean,
   progressTrigger: Int,
   onGrade: (ease: Int, durationMs: Long) -> Unit,
 ) {
   val largeText = usesLargeTextLayout(fontScale)
   val grade = { ease: Int -> onGrade(ease, System.currentTimeMillis() - cardStartTime) }
+  val chrome: @Composable () -> Unit = {
+    EdgeScrim(topFade = topFade(scrollState))
+    if (showProgress) {
+      ReviewProgress(session, progressTrigger, curvedStyle, scrollState, clockShown)
+    }
+  }
   Column(
     modifier =
       Modifier.fillMaxSize()
@@ -335,20 +411,16 @@ internal fun BoxScope.ReviewAnswer(
       )
     }
   }
-  ScrollIndicator(scrollState, Modifier.fillMaxSize())
   if (largeText) {
-    Box(modifier = Modifier.fillMaxSize().cachedLayer()) {
-      if (showProgress) ReviewProgress(session, progressTrigger, curvedStyle, scrollState)
-    }
+    Box(modifier = Modifier.fillMaxSize().cachedLayer()) { chrome() }
   } else {
     GradeEdgeButtons(
       card = card,
       enabled = gradeEnabled,
       colored = coloredButtons,
       onGrade = grade,
-    ) {
-      if (showProgress) ReviewProgress(session, progressTrigger, curvedStyle, scrollState)
-    }
+      chrome = chrome,
+    )
   }
 }
 
