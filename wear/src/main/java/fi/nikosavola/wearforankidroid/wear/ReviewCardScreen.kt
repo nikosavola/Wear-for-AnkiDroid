@@ -13,10 +13,12 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.CurvedTextStyle
@@ -163,6 +165,7 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSession, card: WearosC
         on = ttsEnabled,
         onToggle = { on ->
           setReadAloud(on)
+          toast(if (on) "Read aloud on" else "Read aloud off")
           speak(if (isRevealed) cleanBack else cleanFront)
         },
         modifier =
@@ -221,8 +224,9 @@ internal fun TypeAnswerField(
   )
 }
 
-// Fits beside the N/M label inside the ring; the touch target around it is a full 48dp.
-private val TOP_GLYPH_SIZE = 20.dp
+/** Fits beside the N/M label inside the ring; the touch target around it is a full 48dp. */
+@Composable
+private fun topGlyphSize(): Dp = 20.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
 
 /** Undo the previous grade. */
 @Composable
@@ -238,7 +242,7 @@ internal fun UndoButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
       painter = painterResource(R.drawable.ic_undo),
       contentDescription = "Undo",
       tint = MaterialTheme.colorScheme.onSurface,
-      modifier = Modifier.size(TOP_GLYPH_SIZE),
+      modifier = Modifier.size(topGlyphSize()),
     )
   }
 }
@@ -259,7 +263,7 @@ internal fun ReadAloudButton(
       contentDescription = "Read aloud",
       tint =
         if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-      modifier = Modifier.size(TOP_GLYPH_SIZE),
+      modifier = Modifier.size(topGlyphSize()),
     )
   }
 }
