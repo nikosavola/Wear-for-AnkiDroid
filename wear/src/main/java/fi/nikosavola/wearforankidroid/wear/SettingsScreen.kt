@@ -188,13 +188,22 @@ internal fun TransformingLazyColumnScope.aboutSection(
     )
   }
   item {
+    var showAddress by remember { mutableStateOf(false) }
     Button(
-      onClick = { activity.openPrivacyPolicy() },
+      onClick = { activity.openPrivacyPolicy(onUnreachable = { showAddress = true }) },
       colors = ButtonDefaults.filledTonalButtonColors(),
       transformation = SurfaceTransformation(transformSpec),
       modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
       label = { Text("Privacy policy") },
-      secondaryLabel = { Text("Opens on your phone") },
+      secondaryLabel = {
+        // Zero-width spaces, as in the source address above.
+        val address = PRIVACY_POLICY_ADDRESS.replace("/", "/\u200B")
+        Text(
+          text =
+            if (showAddress) "Can't reach your phone. Visit $address" else "Opens on your phone",
+          maxLines = 6,
+        )
+      },
     )
   }
 }
