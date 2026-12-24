@@ -1,0 +1,12 @@
+<journey name="Folders and the row menu">
+  <description>Nested decks open as folders, and a long press offers refresh and remove.</description>
+  <actions>
+    <action>Tap the "Japanese" folder</action>
+    <action>Verify that its subdecks are listed under the title "Japanese"</action>
+    <action>Go back</action>
+    <action>Press and hold the "Spanish" deck</action>
+    <action>Verify that a menu offers to refresh and to remove the deck, with a close button at the bottom</action>
+    <action>Tap the close button</action>
+    <action>Verify that the deck list is shown again with "Spanish" still in it</action>
+  </actions>
+</journey>

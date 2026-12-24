@@ -1,0 +1,11 @@
+<journey name="Undo a grade">
+  <description>A mis-tap can be taken back.</description>
+  <actions>
+    <action>Tap the "Spanish" deck</action>
+    <action>Tap the "Start review" card</action>
+    <action>Tap the middle of the screen</action>
+    <action>Tap "Again"</action>
+    <action>Tap "Undo"</action>
+    <action>Verify that the card that was just graded is shown again</action>
+  </actions>
+</journey>

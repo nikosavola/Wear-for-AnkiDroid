@@ -1,0 +1,12 @@
+<journey name="Change the text size">
+  <description>Settings apply at once and fit the screen.</description>
+  <actions>
+    <action>Scroll down and tap "Settings"</action>
+    <action>Tap "2XL"</action>
+    <action>Verify that the sample text below the sizes grew and is not cut off</action>
+    <action>Scroll to the end of the list</action>
+    <action>Verify that every row on the way was readable once it reached the middle of the screen, and that no word was broken in two</action>
+    <action>Go back, then open the "Spanish" deck and start a review</action>
+    <action>Verify that the question is larger than the default text size and clear of the round edge</action>
+  </actions>
+</journey>
