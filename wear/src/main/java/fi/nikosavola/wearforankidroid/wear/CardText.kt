@@ -79,6 +79,9 @@ private const val MAX_RUN_WIDTH_FRACTION = 0.3f
  */
 private const val EMPHASIS_SLOPE = 0.5f
 
+/** Smallest a sized run may get: 12sp at the default text size. */
+private const val MIN_RUN_SCALE = 0.75f
+
 /** The attribute the core's font-size pass marks text runs with, carrying the scale to apply. */
 private const val FONT_SIZE_ANNOTATION = "fs"
 
@@ -89,7 +92,8 @@ private const val FONT_SIZE_ANNOTATION = "fs"
  * Android's HTML import drops font-size styles, so the core wraps sized runs in `<annotation
  * fs="scale">` tags instead; Compose turns those into string annotations, which are folded back
  * into font-size spans here (the one thing Compose's importer left out). Sizes above the base grow
- * at [EMPHASIS_SLOPE] of their step and no span exceeds [maxScale] times the base.
+ * at [EMPHASIS_SLOPE] of their step and no span exceeds [maxScale] times the base, or goes below
+ * [MIN_RUN_SCALE] of it.
  */
 internal fun cardTextFromHtml(html: String, maxScale: Float = Float.MAX_VALUE): AnnotatedString {
   val parsed = AnnotatedString.fromHtml(html.replace(IMG_TAG, ""))
@@ -97,7 +101,7 @@ internal fun cardTextFromHtml(html: String, maxScale: Float = Float.MAX_VALUE): 
     parsed.spanStyles +
       parsed.getStringAnnotations(FONT_SIZE_ANNOTATION, 0, parsed.length).mapNotNull { range ->
         range.item.toFloatOrNull()?.let {
-          val scale = if (it > 1f) 1f + (it - 1f) * EMPHASIS_SLOPE else it
+          val scale = if (it > 1f) 1f + (it - 1f) * EMPHASIS_SLOPE else maxOf(it, MIN_RUN_SCALE)
           val size = SpanStyle(fontSize = minOf(scale, maxScale).em)
           AnnotatedString.Range(size, range.start, range.end)
         }
