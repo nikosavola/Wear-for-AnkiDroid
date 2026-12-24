@@ -4,6 +4,7 @@
 
 uniffi::setup_scaffolding!();
 
+mod balance;
 mod css;
 mod day;
 mod db;
@@ -12,6 +13,7 @@ mod html;
 mod models;
 mod pool;
 mod proto;
+mod queue;
 mod sched;
 mod session;
 mod sync;
@@ -23,6 +25,7 @@ mod util;
 // definition site, so the module layout does not change the generated Kotlin API.
 // db is re-exported by name so DB_CONN and get_db_connection stay reachable only as `crate::db::...`.
 // That keeps them plain `pub` in a private module without tripping `redundant_pub_crate`.
+pub use balance::labels_show_load_balancer;
 pub use css::*;
 pub use day::*;
 pub use db::{

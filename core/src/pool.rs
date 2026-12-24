@@ -6,31 +6,27 @@
 //! reconciled by AnkiDroid on write-back. This module only decides *what is due today* from the
 //! stored pool and refreshes the interval previews the watch UI shows.
 
-use crate::day::{day_index, elapsed_days_between};
+use crate::balance::{Balancer, Due, due_card};
+use crate::day::{Clock, day_index, elapsed_days_between};
 use crate::db::get_db_connection;
 use crate::models::{CoreError, WearosCard, WearosDueBatch};
-use crate::proto::{decode_card, decode_deck_config, encode_card, encode_deck_config};
-use crate::sched::{
-    DeckScheduleConfig, REVIEW_MIX_AFTER, REVIEW_MIX_BEFORE, REVIEW_MIX_MIXED,
-    preview_labels_for_buttons,
+use crate::proto::{
+    DeckExtras, decode_card, decode_deck_config, decode_deck_extras, encode_card,
+    encode_deck_config, encode_deck_extras,
 };
-use rusqlite::{Connection, OptionalExtension, params};
-use std::cmp::Ordering;
+use crate::queue::{DayQueue, DeckTree, Grade, PoolRow, StudyQueue, Today, build};
+use crate::sched::{
+    DeckScheduleConfig, LEARN_AHEAD_SECS, QUEUE_NEW, as_on_ankidroids_buttons, button_labels_at,
+};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
+use std::collections::{HashMap, HashSet};
 
-/// Anki's learn-ahead window: a learning card due within this many seconds of `now` joins today's
-/// queue, so the user can start it early instead of waiting for the exact step time.
-pub const LEARN_AHEAD_SECS: i64 = 1_200;
-
-/// `grade_log.kind` values: the kind of card *before* the grade. 1 (learning/relearning) is written
-/// by the grading task; the queue only counts new (0) and review (2) against the daily limits.
+/// `grade_log.kind` values: the queue the card was in before the grade. All but the intraday
+/// learning cards count against the daily limits.
 pub const GRADE_KIND_NEW: i64 = 0;
 pub const GRADE_KIND_LEARNING: i64 = 1;
 pub const GRADE_KIND_REVIEW: i64 = 2;
-
-/// AnkiDroid's `queue` value for intraday (sub-day) learning cards.
-const QUEUE_INTRADAY_LEARN: i32 = 1;
-/// AnkiDroid's `queue` value for interday learning cards (a learning step of a day or more).
-const QUEUE_DAY_LEARN: i32 = 3;
+pub const GRADE_KIND_DAY_LEARNING: i64 = 3;
 
 /// A deck's stored pool summary for the watch's deck list.
 #[derive(uniffi::Record)]
@@ -46,11 +42,17 @@ pub struct PoolDeckSummary {
     pub total_cards: i32,
 }
 
+/// Whether the watch graded row `p` after the phone read a batch at `?1`: the answer is still
+/// buffered, or the phone confirmed it later than that.
+const GRADED_SINCE: &str = "(EXISTS (
+    SELECT 1 FROM buffered_answers b WHERE b.note_id = p.note_id AND b.card_ord = p.ord
+) OR (p.graded = 1 AND p.settled_at_ms > ?1))";
+
 /// Store or refresh a deck's whole pool.
 ///
-/// Replaces the deck's stored cards with the batch's, except that any card still carrying a
-/// buffered answer keeps its existing local row: the watch's own state is newer than the phone's
-/// until that answer is applied.
+/// Replaces the deck's stored cards with the batch's, except for the cards the phone read before it
+/// applied the watch's latest grade. Those stay as the watch graded them, also when they were graded
+/// in another deck.
 #[uniffi::export]
 pub fn pool_store_batch(batch: WearosDueBatch) -> Result<(), CoreError> {
     let mut conn = get_db_connection()?;
@@ -59,53 +61,75 @@ pub fn pool_store_batch(batch: WearosDueBatch) -> Result<(), CoreError> {
 
     tx.execute(
         "INSERT OR REPLACE INTO pool_decks
-             (deck_id, name, config, rollover_hour, fetched_at_ms, queue_day)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+             (deck_id, name, config, rollover_hour, fetched_at_ms, queue_day, extras, first_day)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         params![
             deck_id,
             batch.deck_name,
             batch.schedule_config.map(encode_deck_config),
             batch.rollover_hour,
             batch.fetched_at_ms,
-            batch.queue_day
+            batch.queue_day,
+            encode_deck_extras(DeckExtras {
+                subdecks: batch.subdecks,
+                due_counts: batch.due_counts,
+                due_siblings: batch.due_siblings,
+            }),
+            batch.first_day
         ],
     )?;
 
-    // Drop the deck's stored rows, keeping any whose card has a buffered answer (matched on note +
-    // template ordinal, which is unique per card in Anki).
+    // An older phone build doesn't say when it read the batch.
+    let read_at_ms = if batch.fetched_at_ms > 0 { batch.fetched_at_ms } else { i64::MAX };
+    let mut graded_since = HashMap::new();
+    let mut stmt = tx.prepare(&format!(
+        "SELECT p.card_id FROM pool_deck_cards p WHERE p.graded = 1 AND {GRADED_SINCE}"
+    ))?;
+    for card_id in stmt.query_map(params![read_at_ms], |r| r.get::<_, i64>(0))? {
+        let card_id = card_id?;
+        let graded = stored_rows(&tx, card_id)?.into_iter().find(|row| row.graded);
+        graded_since.extend(graded.map(|row| (card_id, row)));
+    }
+    drop(stmt);
     tx.execute(
-        "DELETE FROM pool_cards
-          WHERE deck_id = ?1
-            AND NOT EXISTS (
-                SELECT 1 FROM buffered_answers b
-                WHERE b.note_id = pool_cards.note_id AND b.card_ord = pool_cards.ord
-            )",
-        params![deck_id],
+        &format!("DELETE FROM pool_deck_cards AS p WHERE p.deck_id = ?2 AND NOT {GRADED_SINCE}"),
+        params![read_at_ms, deck_id],
     )?;
 
     for (position, card) in batch.cards.into_iter().enumerate() {
         let card_id = card.id;
         let note_id = card.note_id;
         let ord = card.ord;
-        let due_day = card.due_day;
-        let due_at_secs = card.due_at_secs;
-        let is_new = card.state.as_ref().is_some_and(|s| s.queue == 0);
-        let blob = encode_card(card);
-        // OR IGNORE keeps the kept local row on the card_id conflict; the rest were just deleted.
+        let row = match graded_since.get(&card_id) {
+            Some(graded) => graded.in_deck(deck_id, card.deck_id)?,
+            None => StoredRow {
+                deck_id,
+                due_day: card.due_day,
+                due_at_secs: card.due_at_secs,
+                is_new: card.state.as_ref().is_some_and(|s| s.queue == QUEUE_NEW),
+                graded: false,
+                settled_at_ms: None,
+                card: encode_card(card),
+            },
+        };
+        // OR IGNORE keeps the rows that the delete above spared.
         tx.execute(
-            "INSERT OR IGNORE INTO pool_cards
-                 (card_id, deck_id, note_id, ord, position, card, due_day, due_at_secs, is_new, graded)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0)",
+            "INSERT OR IGNORE INTO pool_deck_cards
+                 (card_id, deck_id, note_id, ord, position, card, due_day, due_at_secs, is_new,
+                  graded, settled_at_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 card_id,
                 deck_id,
                 note_id,
                 ord,
                 position as i64,
-                blob,
-                due_day,
-                due_at_secs,
-                is_new
+                row.card,
+                row.due_day,
+                row.due_at_secs,
+                row.is_new,
+                row.graded,
+                row.settled_at_ms
             ],
         )?;
     }
@@ -122,12 +146,12 @@ pub fn pool_forget_decks(keep_deck_ids: Vec<i64>) -> Result<(), CoreError> {
     let tx = conn.transaction()?;
 
     if keep_deck_ids.is_empty() {
-        tx.execute("DELETE FROM pool_cards", [])?;
+        tx.execute("DELETE FROM pool_deck_cards", [])?;
         tx.execute("DELETE FROM pool_decks", [])?;
     } else {
         let placeholders = vec!["?"; keep_deck_ids.len()].join(", ");
         tx.execute(
-            &format!("DELETE FROM pool_cards WHERE deck_id NOT IN ({placeholders})"),
+            &format!("DELETE FROM pool_deck_cards WHERE deck_id NOT IN ({placeholders})"),
             rusqlite::params_from_iter(keep_deck_ids.iter()),
         )?;
         tx.execute(
@@ -178,7 +202,7 @@ pub fn pool_needs_reconcile(deck_id: i64, now_ms: i64) -> Result<bool, CoreError
 #[uniffi::export]
 pub fn pool_card_ids() -> Result<Vec<i64>, CoreError> {
     let conn = get_db_connection()?;
-    let mut stmt = conn.prepare("SELECT card_id FROM pool_cards")?;
+    let mut stmt = conn.prepare("SELECT DISTINCT card_id FROM pool_deck_cards")?;
     let ids = stmt.query_map([], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?;
     Ok(ids)
 }
@@ -191,29 +215,29 @@ pub fn pool_deck_summaries(
     utc_offset_secs: i32,
 ) -> Result<Vec<PoolDeckSummary>, CoreError> {
     let conn = get_db_connection()?;
-    let mut stmt = conn.prepare("SELECT deck_id, name, rollover_hour FROM pool_decks")?;
-    let decks: Vec<(i64, String, i32)> = stmt
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut stmt = conn.prepare("SELECT deck_id FROM pool_decks")?;
+    let decks = stmt.query_map([], |r| r.get(0))?.collect::<Result<Vec<i64>, _>>()?;
     drop(stmt);
 
     let mut summaries = Vec::with_capacity(decks.len());
-    for (deck_id, name, rollover_hour) in decks {
-        let due_now = today_batch_for(&conn, deck_id, now_ms, utc_offset_secs)?.cards.len();
+    for deck_id in decks {
         let total_cards: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM pool_cards WHERE deck_id = ?1",
+            "SELECT COUNT(*) FROM pool_deck_cards WHERE deck_id = ?1",
             params![deck_id],
             |r| r.get(0),
         )?;
-        let (learning_later, next_learning_due_secs) =
-            learning_later_stats(&conn, deck_id, now_ms, utc_offset_secs, rollover_hour)?;
+        let day = DeckDay::load(&conn, deck_id, now_ms, utc_offset_secs)?;
+        let ahead = day.clock.now_secs + LEARN_AHEAD_SECS;
+        let later =
+            || day.queue.learning.iter().filter_map(|r| r.due_at_secs).filter(|at| *at > ahead);
+        let learning_later = later().count();
         summaries.push(PoolDeckSummary {
             deck_id,
-            name,
-            due_now: due_now as i32,
-            learning_later,
-            next_learning_due_secs,
+            due_now: (day.queue.learning.len() - learning_later + day.queue.main.len()) as i32,
+            learning_later: learning_later as i32,
+            next_learning_due_secs: later().min(),
             total_cards: total_cards as i32,
+            name: day.name,
         });
     }
 
@@ -221,93 +245,232 @@ pub fn pool_deck_summaries(
     Ok(summaries)
 }
 
-/// Build today's queue for one deck.
-///
-/// Learning cards come when due (within the learn-ahead window), then review cards due today or
-/// overdue up to the daily review limit, then new cards up to the daily new limit. See
-/// [`crate::pool`] for how the pool is stored.
+/// Today's cards for one deck in the order Anki would show them right now.
 #[uniffi::export]
 pub fn pool_today_batch(
     deck_id: i64,
     now_ms: i64,
     utc_offset_secs: i32,
 ) -> Result<WearosDueBatch, CoreError> {
-    let conn = get_db_connection()?;
-    today_batch_for(&conn, deck_id, now_ms, utc_offset_secs)
+    let StudyDay { batch, queue, .. } = pool_study_queue(deck_id, now_ms, utc_offset_secs)?;
+    Ok(WearosDueBatch { cards: queue.iter().map(|c| c.card.clone()).collect(), ..batch })
 }
 
-/// A card as stored in the pool, plus the columns that decide which bucket it falls into.
-struct PoolRow {
-    card: WearosCard,
-    due_day: Option<i64>,
-    due_at_secs: Option<i64>,
-    is_new: bool,
-    /// Set once the card has been graded locally since it was stored, which invalidates the phone's
-    /// shipped interval labels.
-    graded: bool,
-    position: i64,
+/// What a review session starts from.
+pub struct StudyDay {
+    /// The deck's batch without its cards.
+    pub batch: WearosDueBatch,
+    pub queue: StudyQueue,
+    pub balancer: Option<Balancer>,
 }
 
-fn today_batch_for(
-    conn: &Connection,
+/// Today's queue for a review session (crate-internal).
+pub fn pool_study_queue(
     deck_id: i64,
     now_ms: i64,
     utc_offset_secs: i32,
-) -> Result<WearosDueBatch, CoreError> {
-    let stored = load_deck(conn, deck_id)?;
-    let config = stored.config.map(|b| decode_deck_config(&b)).transpose()?;
-    let today = day_index(now_ms, utc_offset_secs, stored.rollover_hour);
-    let fetched_day = day_index(stored.fetched_at_ms, utc_offset_secs, stored.rollover_hour);
-    let learn_cutoff = now_ms.div_euclid(1_000) + LEARN_AHEAD_SECS;
-
-    let queue = build_today_queue(
-        load_pool_rows(conn, deck_id)?,
-        config.as_ref(),
-        today,
-        stored.queue_day == Some(today),
-        learn_cutoff,
-        graded_today(conn, deck_id, today, GRADE_KIND_REVIEW)?,
-        graded_today(conn, deck_id, today, GRADE_KIND_NEW)?,
-    );
-    let cards = queue
-        .into_iter()
-        .map(|row| {
-            finalize_card(
-                row,
-                config.as_ref(),
-                now_ms,
-                utc_offset_secs,
-                stored.rollover_hour,
-                today,
-                fetched_day,
-            )
-        })
-        .collect();
-
-    Ok(WearosDueBatch {
-        deck_id,
-        deck_name: stored.name,
-        cards,
-        schedule_config: config,
-        rollover_hour: stored.rollover_hour,
-        fetched_at_ms: stored.fetched_at_ms,
-        queue_day: None,
-    })
+) -> Result<StudyDay, CoreError> {
+    let conn = get_db_connection()?;
+    let day = DeckDay::load(&conn, deck_id, now_ms, utc_offset_secs)?;
+    let balancer = day.balancer(&conn, deck_id, utc_offset_secs)?;
+    Ok(day.into_study_day(balancer, deck_id, now_ms, utc_offset_secs))
 }
 
-/// The deck's stored row: name, config bytes, rollover hour, fetch time, and the day whose
-/// AnkiDroid queue it carries.
+/// A pooled deck and its queue for the current Anki day.
+struct DeckDay {
+    name: String,
+    config: Option<DeckScheduleConfig>,
+    extras: DeckExtras,
+    rollover_hour: i32,
+    fetched_at_ms: i64,
+    first_day: Option<i64>,
+    /// The pool's own cards by due day, for the load balancer.
+    due: Vec<Due>,
+    any_graded: bool,
+    clock: Clock,
+    today: i64,
+    queue: DayQueue,
+}
+
+impl DeckDay {
+    fn load(
+        conn: &Connection,
+        deck_id: i64,
+        now_ms: i64,
+        utc_offset_secs: i32,
+    ) -> Result<Self, CoreError> {
+        let stored = load_deck(conn, deck_id)?;
+        let config = stored.config.map(|b| decode_deck_config(&b)).transpose()?;
+        let extras = stored.extras.map(|b| decode_deck_extras(&b)).transpose()?.unwrap_or_default();
+        let clock = Clock::new(now_ms, utc_offset_secs, stored.rollover_hour);
+        let today = day_index(now_ms, utc_offset_secs, stored.rollover_hour);
+        let rows = load_pool_rows(conn, deck_id)?;
+        let tree = DeckTree::new(deck_id, config.as_ref(), &extras.subdecks);
+        let due = rows
+            .iter()
+            .filter_map(|r| due_card(&r.card, r.due_day, &tree, stored.first_day))
+            .collect();
+        let any_graded = rows.iter().any(|r| r.graded);
+        let queue = build(
+            rows,
+            &Today {
+                tree,
+                grades: grades_on(conn, deck_id, today)?,
+                clock,
+                day: today,
+                day_ends_at: clock.now_secs + i64::from(clock.secs_until_rollover()),
+                collection_day: stored.first_day.map(|first| today - first),
+                has_ankis_queue: stored.queue_day == Some(today),
+            },
+        );
+        Ok(Self {
+            name: stored.name,
+            config,
+            extras,
+            due,
+            any_graded,
+            rollover_hour: stored.rollover_hour,
+            fetched_at_ms: stored.fetched_at_ms,
+            first_day: stored.first_day,
+            clock,
+            today,
+            queue,
+        })
+    }
+
+    /// Anki's load balancer for today, or `None` when the collection has it off.
+    fn balancer(
+        &self,
+        conn: &Connection,
+        deck_id: i64,
+        utc_offset_secs: i32,
+    ) -> Result<Option<Balancer>, CoreError> {
+        let (counts, Some(today)) = (&self.extras.due_counts, self.clock.day) else {
+            return Ok(None);
+        };
+        if counts.is_empty() {
+            return Ok(None);
+        }
+        let tree = DeckTree::new(deck_id, self.config.as_ref(), &self.extras.subdecks);
+        let mut due = graded_elsewhere(conn, deck_id)?;
+        let moved = self.any_graded || !due.is_empty();
+        due.extend(self.due.iter().copied());
+        let siblings = &self.extras.due_siblings;
+        Ok(Balancer::new(counts, siblings, &due, tree.easy_days(), moved, today, utc_offset_secs))
+    }
+
+    fn into_study_day(
+        self,
+        balancer: Option<Balancer>,
+        deck_id: i64,
+        now_ms: i64,
+        utc_offset_secs: i32,
+    ) -> StudyDay {
+        let tree = DeckTree::new(deck_id, self.config.as_ref(), &self.extras.subdecks);
+        let fetched_day = day_index(self.fetched_at_ms, utc_offset_secs, self.rollover_hour);
+        let finalize = |mut row: PoolRow| {
+            if let Some(state) = row.card.state.as_mut() {
+                if state.last_review_secs > 0 {
+                    state.elapsed_days = elapsed_days_between(
+                        state.last_review_secs,
+                        now_ms,
+                        utc_offset_secs,
+                        self.rollover_hour,
+                    ) as f64;
+                }
+                state.due_day = state.due_day.or(row.due_day);
+            }
+            if let (Some(config), Some(state)) =
+                (tree.config_of(&row.card), row.card.state.as_ref())
+            {
+                let balancing =
+                    balancer.as_ref().map(|b| b.for_card(config, state, row.card.note_id));
+                row.card.next_review_times = if has_ankidroids_labels(&row, self.today, fetched_day)
+                {
+                    let shipped = &row.card.next_review_times;
+                    as_on_ankidroids_buttons(shipped, config, state, self.clock, balancing)
+                } else {
+                    button_labels_at(config, state, self.clock, balancing, row.card.button_count)
+                };
+            }
+            row.card
+        };
+        let queue = StudyQueue::new(
+            self.queue.learning.into_iter().map(finalize).collect(),
+            self.queue.main.into_iter().map(finalize).collect(),
+            self.clock.now_secs,
+        );
+        let batch = WearosDueBatch {
+            deck_id,
+            deck_name: self.name,
+            cards: Vec::new(),
+            schedule_config: self.config,
+            rollover_hour: self.rollover_hour,
+            fetched_at_ms: self.fetched_at_ms,
+            queue_day: None,
+            subdecks: self.extras.subdecks,
+            first_day: self.first_day,
+            due_counts: self.extras.due_counts,
+            due_siblings: self.extras.due_siblings,
+        };
+        StudyDay { batch, queue, balancer }
+    }
+}
+
+/// The cards graded in other pooled decks, which this deck's counts have on their old day.
+fn graded_elsewhere(conn: &Connection, deck_id: i64) -> Result<Vec<Due>, CoreError> {
+    let mut stmt = conn.prepare(
+        "SELECT deck_id FROM pool_deck_cards p
+          WHERE graded = 1 AND deck_id != ?1 AND due_day IS NOT NULL AND NOT EXISTS (
+              SELECT 1 FROM pool_deck_cards own WHERE own.deck_id = ?1 AND own.card_id = p.card_id
+          ) GROUP BY deck_id",
+    )?;
+    let decks = stmt.query_map(params![deck_id], |r| r.get(0))?.collect::<Result<Vec<i64>, _>>()?;
+    let own: HashSet<i64> = load_pool_rows(conn, deck_id)?.iter().map(|r| r.card.id).collect();
+    let mut due: Vec<Due> = Vec::new();
+    for other in decks {
+        let stored = load_deck(conn, other)?;
+        let config = stored.config.map(|b| decode_deck_config(&b)).transpose()?;
+        let extras = stored.extras.map(|b| decode_deck_extras(&b)).transpose()?.unwrap_or_default();
+        let tree = DeckTree::new(other, config.as_ref(), &extras.subdecks);
+        for row in load_pool_rows(conn, other)?.iter().filter(|r| r.graded) {
+            let is_known =
+                own.contains(&row.card.id) || due.iter().any(|d| d.card_id == row.card.id);
+            due.extend(
+                due_card(&row.card, row.due_day, &tree, stored.first_day).filter(|_| !is_known),
+            );
+        }
+    }
+    Ok(due)
+}
+
+/// Whether the card still shows the interval labels AnkiDroid computed for it, which are exact only
+/// for an ungraded card from its queue for today. An older phone build doesn't mark that queue, so
+/// there "ungraded and fetched today" has to do.
+fn has_ankidroids_labels(row: &PoolRow, today: i64, fetched_day: i64) -> bool {
+    !row.graded
+        && !row.card.next_review_times.is_empty()
+        && row.card.queued_day.map_or_else(
+            || row.due_day.is_none() && row.due_at_secs.is_none() && fetched_day == today,
+            |day| day == today,
+        )
+}
+
+/// The deck's stored row, with the config and the rest still encoded.
 struct StoredDeck {
     name: String,
     config: Option<Vec<u8>>,
     rollover_hour: i32,
     fetched_at_ms: i64,
+    /// The day whose AnkiDroid queue the pool carries.
     queue_day: Option<i64>,
+    extras: Option<Vec<u8>>,
+    first_day: Option<i64>,
 }
 
 fn load_deck(conn: &Connection, deck_id: i64) -> Result<StoredDeck, CoreError> {
     Ok(conn.query_row(
-        "SELECT name, config, rollover_hour, fetched_at_ms, queue_day
+        "SELECT name, config, rollover_hour, fetched_at_ms, queue_day, extras, first_day
          FROM pool_decks WHERE deck_id = ?1",
         params![deck_id],
         |r| {
@@ -317,6 +480,8 @@ fn load_deck(conn: &Connection, deck_id: i64) -> Result<StoredDeck, CoreError> {
                 rollover_hour: r.get(2)?,
                 fetched_at_ms: r.get(3)?,
                 queue_day: r.get(4)?,
+                extras: r.get(5)?,
+                first_day: r.get(6)?,
             })
         },
     )?)
@@ -325,7 +490,7 @@ fn load_deck(conn: &Connection, deck_id: i64) -> Result<StoredDeck, CoreError> {
 fn load_pool_rows(conn: &Connection, deck_id: i64) -> Result<Vec<PoolRow>, CoreError> {
     let mut stmt = conn.prepare(
         "SELECT card, due_day, due_at_secs, is_new, graded, position
-         FROM pool_cards WHERE deck_id = ?1",
+         FROM pool_deck_cards WHERE deck_id = ?1",
     )?;
     let mapped = stmt.query_map(params![deck_id], |r| {
         Ok((
@@ -353,293 +518,200 @@ fn load_pool_rows(conn: &Connection, deck_id: i64) -> Result<Vec<PoolRow>, CoreE
     Ok(rows)
 }
 
-/// Split the stored rows into today's buckets and assemble them the way rslib's v3 queue builder
-/// does: intraday learning first, then the cards AnkiDroid itself queued for today, then the main
-/// queue (reviews with interday learning and new cards merged in per the deck's
-/// `interdayLearningMix` / `newMix`), each bucket ordered and cut to the daily limits.
-///
-/// When the phone shipped AnkiDroid's complete queue for today (`anki_queue_is_today`), that queue
-/// is the whole day: AnkiDroid already applied every limit, including deck-level overrides the
-/// provider doesn't expose, so nothing from the pool is added on top.
-fn build_today_queue(
-    rows: Vec<PoolRow>,
-    config: Option<&DeckScheduleConfig>,
-    today: i64,
-    anki_queue_is_today: bool,
-    learn_cutoff: i64,
-    reviews_graded: i64,
-    new_graded: i64,
-) -> Vec<PoolRow> {
-    let mut learning = Vec::new();
-    let mut queued = Vec::new();
-    let mut reviews = Vec::new();
-    let mut day_learning = Vec::new();
-    let mut new_cards = Vec::new();
-    for row in rows {
-        if let Some(at) = row.due_at_secs {
-            // A learning card past the window waits for a later queue; one beyond today is dropped.
-            if at <= learn_cutoff {
-                learning.push(row);
-            }
-        } else if is_intraday_learning(&row) {
-            // Today's batch ships intraday learning cards without a due time; like rslib v3 they
-            // sit outside the review limit.
-            learning.push(row);
-        } else if is_queued_today(&row, today) {
-            queued.push(row);
-        } else if anki_queue_is_today {
-            // AnkiDroid's complete queue is the whole day; the rest waits for a later one.
-        } else if row.is_new {
-            new_cards.push(row);
-        } else if row.due_day.is_none_or(|d| d <= today) {
-            if is_day_learning(&row) {
-                day_learning.push(row);
-            } else {
-                reviews.push(row);
-            }
-        }
-    }
-
-    // A today-batch learning card has no due time because AnkiDroid already had it due.
-    learning.sort_by_key(|r| r.due_at_secs.unwrap_or(i64::MIN));
-    queued.sort_by_key(|r| r.position);
-    // Overdue and stale today-batch cards (due_day None) first, then by the order the phone listed
-    // them.
-    let by_due_then_position = |a: &PoolRow, b: &PoolRow| match (a.due_day, b.due_day) {
-        (None, None) => a.position.cmp(&b.position),
-        (None, Some(_)) => Ordering::Less,
-        (Some(_), None) => Ordering::Greater,
-        (Some(x), Some(y)) => x.cmp(&y).then(a.position.cmp(&b.position)),
-    };
-    reviews.sort_by(by_due_then_position);
-    day_learning.sort_by(by_due_then_position);
-    new_cards.sort_by_key(|r| r.position);
-
-    // v3 gathers interday learning before reviews, and both draw on the review limit.
-    if let Some(limit) = config.map(|c| i64::from(c.reviews_per_day).saturating_sub(reviews_graded))
-    {
-        let limit = limit.max(0) as usize;
-        day_learning.truncate(limit);
-        reviews.truncate(limit - day_learning.len());
-    }
-    if let Some(limit) = config.map(|c| i64::from(c.new_per_day).saturating_sub(new_graded)) {
-        new_cards.truncate(limit.max(0) as usize);
-    }
-
-    let day_learn_mix = config.map_or(REVIEW_MIX_MIXED, |c| c.interday_learning_mix);
-    let new_mix = config.map_or(REVIEW_MIX_MIXED, |c| c.new_mix);
-    let main = merge(merge(reviews, day_learning, day_learn_mix), new_cards, new_mix);
-
-    let mut selected = learning;
-    selected.extend(queued);
-    selected.extend(main);
-    selected
-}
-
-/// rslib's `merge_day_learning` / `merge_new`: put `other` after, before, or spread evenly through
-/// `reviews`.
-fn merge<T>(reviews: Vec<T>, other: Vec<T>, mix: i32) -> Vec<T> {
-    match mix {
-        REVIEW_MIX_AFTER => reviews.into_iter().chain(other).collect(),
-        REVIEW_MIX_BEFORE => other.into_iter().chain(reviews).collect(),
-        _ => intersperse(reviews, other),
-    }
-}
-
-/// rslib's `Intersperser`: spreads `two` evenly through `one`, using its exact float comparison so
-/// ties fall the same way.
-fn intersperse<T>(one: Vec<T>, two: Vec<T>) -> Vec<T> {
-    let ratio = (one.len() + 1) as f32 / (two.len() + 1) as f32;
-    let mut out = Vec::with_capacity(one.len() + two.len());
-    let (mut one, mut two) = (one.into_iter().peekable(), two.into_iter().peekable());
-    let (mut one_idx, mut two_idx) = (0usize, 0usize);
-    loop {
-        let take_two = match (one.peek().is_some(), two.peek().is_some()) {
-            (true, true) => ((two_idx + 1) as f32 * ratio) < (one_idx + 1) as f32,
-            (false, true) => true,
-            (true, false) => false,
-            (false, false) => break,
-        };
-        if take_two {
-            out.extend(two.next());
-            two_idx += 1;
-        } else {
-            out.extend(one.next());
-            one_idx += 1;
-        }
-    }
-    out
-}
-
-/// An untouched card from AnkiDroid's own queue for `today`.
-fn is_queued_today(row: &PoolRow, today: i64) -> bool {
-    row.card.queued_day == Some(today) && row.due_day.is_none() && !row.graded
-}
-
-/// A due card sitting in AnkiDroid's interday learning queue.
-fn is_day_learning(row: &PoolRow) -> bool {
-    row.card.state.as_ref().is_some_and(|s| s.queue == QUEUE_DAY_LEARN)
-}
-
-/// A card from today's batch that is in AnkiDroid's intraday learning queue.
-fn is_intraday_learning(row: &PoolRow) -> bool {
-    row.due_day.is_none()
-        && row.card.state.as_ref().is_some_and(|s| s.queue == QUEUE_INTRADAY_LEARN)
-}
-
-/// Refresh a queued card's elapsed days and decide whether its shipped interval labels are still
-/// usable. The phone's labels are exact only for an untouched today-batch card fetched the same
-/// Anki day; everything else gets recomputed from the deck config and the card's state.
-fn finalize_card(
-    mut row: PoolRow,
-    config: Option<&DeckScheduleConfig>,
-    now_ms: i64,
-    utc_offset_secs: i32,
-    rollover_hour: i32,
-    today: i64,
-    fetched_day: i64,
-) -> WearosCard {
-    if let Some(state) = row.card.state.as_mut()
-        && state.last_review_secs > 0
-    {
-        state.elapsed_days =
-            elapsed_days_between(state.last_review_secs, now_ms, utc_offset_secs, rollover_hour)
-                as f64;
-    }
-
-    // Only AnkiDroid's own queue carries its labels; an older phone build doesn't mark that queue,
-    // so fall back to "untouched and fetched today".
-    let keep_shipped = !row.graded
-        && !row.card.next_review_times.is_empty()
-        && match row.card.queued_day {
-            Some(day) => day == today,
-            None => {
-                row.card.due_day.is_none() && row.card.due_at_secs.is_none() && fetched_day == today
-            }
-        };
-    if !keep_shipped && let (Some(config), Some(state)) = (config, row.card.state.as_ref()) {
-        row.card.next_review_times =
-            preview_labels_for_buttons(config, state, now_ms, row.card.button_count);
-    }
-    row.card
-}
-
-/// How many grades of `kind` were logged for the deck on `day`.
-fn graded_today(conn: &Connection, deck_id: i64, day: i64, kind: i64) -> Result<i64, CoreError> {
-    Ok(conn.query_row(
-        "SELECT COUNT(*) FROM grade_log WHERE deck_id = ?1 AND day = ?2 AND kind = ?3",
-        params![deck_id, day, kind],
-        |r| r.get(0),
-    )?)
-}
-
-/// Count of learning cards due later today beyond the learn-ahead window, and the earliest such due
-/// time. Learning cards pushed past the day's rollover belong to a future queue and are ignored.
-fn learning_later_stats(
-    conn: &Connection,
-    deck_id: i64,
-    now_ms: i64,
-    utc_offset_secs: i32,
-    rollover_hour: i32,
-) -> Result<(i32, Option<i64>), CoreError> {
-    let today = day_index(now_ms, utc_offset_secs, rollover_hour);
-    let cutoff = now_ms.div_euclid(1_000) + LEARN_AHEAD_SECS;
+/// The day's grades that matter to the deck: those given while studying it, those of its cards given
+/// while studying another deck above or below it, and those of siblings of its cards anywhere.
+fn grades_on(conn: &Connection, deck_id: i64, day: i64) -> Result<Vec<Grade>, CoreError> {
     let mut stmt = conn.prepare(
-        "SELECT due_at_secs FROM pool_cards
-         WHERE deck_id = ?1 AND due_at_secs IS NOT NULL AND due_at_secs > ?2
-         ORDER BY due_at_secs ASC",
+        "WITH own AS (SELECT card_id, note_id FROM pool_deck_cards WHERE deck_id = ?1)
+         SELECT card_id, note_id, kind, buries,
+                deck_id = ?1 OR card_id IN (SELECT card_id FROM own) AS is_in_deck
+           FROM grade_log
+          WHERE day = ?2 AND (is_in_deck OR note_id IN (SELECT note_id FROM own))",
     )?;
-    let rows = stmt.query_map(params![deck_id, cutoff], |r| r.get::<_, i64>(0))?;
-
-    let mut count = 0;
-    let mut next = None;
-    for secs in rows {
-        let secs = secs?;
-        if day_index(secs.saturating_mul(1_000), utc_offset_secs, rollover_hour) != today {
-            continue;
-        }
-        count += 1;
-        next = Some(next.map_or(secs, |n: i64| n.min(secs)));
-    }
-    Ok((count, next))
+    let grades = stmt
+        .query_map(params![deck_id, day], |r| {
+            Ok(Grade {
+                card_id: r.get(0)?,
+                note_id: r.get(1)?,
+                kind: r.get(2)?,
+                buries: r.get(3)?,
+                is_in_deck: r.get(4)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    Ok(grades)
 }
 
-/// The full stored card, for the grading flow (crate-internal; not exported to Kotlin).
-pub fn pool_card(card_id: i64) -> Result<Option<WearosCard>, CoreError> {
-    let conn = get_db_connection()?;
-    let blob: Option<Vec<u8>> = conn
-        .query_row("SELECT card FROM pool_cards WHERE card_id = ?1", params![card_id], |r| r.get(0))
-        .optional()?;
-    blob.map(|b| decode_card(&b)).transpose()
+/// What a grade replaced in the pool, so undo can put it back.
+pub struct PoolUndo {
+    card_id: i64,
+    rows: Vec<StoredRow>,
+    grade_log_id: i64,
 }
 
-/// A pooled card's full stored row, for the session's pool-mode undo (crate-internal).
-pub struct PoolCardSnapshot {
-    pub card: WearosCard,
-    pub due_day: Option<i64>,
-    pub due_at_secs: Option<i64>,
-    pub graded: bool,
-}
-
-/// Read a card's stored row exactly as it is, so a grade can be reversed (crate-internal).
-pub fn pool_card_snapshot(card_id: i64) -> Result<Option<PoolCardSnapshot>, CoreError> {
-    let conn = get_db_connection()?;
-    let row = conn
-        .query_row(
-            "SELECT card, due_day, due_at_secs, graded FROM pool_cards WHERE card_id = ?1",
-            params![card_id],
-            |r| {
-                Ok((
-                    r.get::<_, Vec<u8>>(0)?,
-                    r.get::<_, Option<i64>>(1)?,
-                    r.get::<_, Option<i64>>(2)?,
-                    r.get::<_, i64>(3)? != 0,
-                ))
-            },
-        )
-        .optional()?;
-    row.map(|(blob, due_day, due_at_secs, graded)| {
-        Ok(PoolCardSnapshot { card: decode_card(&blob)?, due_day, due_at_secs, graded })
-    })
-    .transpose()
-}
-
-/// Write a card's new local state and due placement back to the pool (crate-internal).
-///
-/// `graded` marks it as locally changed so its shipped interval labels are not trusted again; a
-/// graded card is never new, even if its new state still sits in the new queue.
-pub fn pool_update_card(
-    card: WearosCard,
+/// A card's stored row in one deck, as it was.
+struct StoredRow {
+    deck_id: i64,
+    card: Vec<u8>,
     due_day: Option<i64>,
     due_at_secs: Option<i64>,
+    is_new: bool,
     graded: bool,
-) -> Result<(), CoreError> {
-    let conn = get_db_connection()?;
-    let card_id = card.id;
-    let is_new = !graded && card.state.as_ref().is_some_and(|s| s.queue == 0);
-    let blob = encode_card(card);
-    conn.execute(
-        "UPDATE pool_cards
-            SET card = ?2, due_day = ?3, due_at_secs = ?4, is_new = ?5, graded = ?6
-          WHERE card_id = ?1",
-        params![card_id, blob, due_day, due_at_secs, is_new, graded],
+    /// When the phone confirmed the grade.
+    settled_at_ms: Option<i64>,
+}
+
+impl StoredRow {
+    /// The card with the same state in another deck, where it is in `subdeck`.
+    fn in_deck(&self, deck_id: i64, subdeck: Option<i64>) -> Result<Self, CoreError> {
+        let card = WearosCard { deck_id: subdeck, ..decode_card(&self.card)? };
+        Ok(Self { deck_id, card: encode_card(card), ..*self })
+    }
+}
+
+/// What the grade log keeps about a grade.
+pub struct LoggedGrade {
+    pub day: i64,
+    /// A `GRADE_KIND_*`.
+    pub kind: i64,
+    /// The siblings it buries, see [`crate::queue::buried_siblings`].
+    pub buries: i64,
+}
+
+/// Store a graded card with its new state and due time in every deck that holds it, and log the
+/// grade for the daily limits (crate-internal).
+pub fn pool_apply_grade(
+    card: &WearosCard,
+    deck_id: i64,
+    grade: &LoggedGrade,
+) -> Result<PoolUndo, CoreError> {
+    let mut conn = get_db_connection()?;
+    // Takes the write lock before reading, or a batch being stored would fail the grade at once.
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let rows = stored_rows(&tx, card.id)?;
+    for row in &rows {
+        // A deck's row says which of its subdecks the card is in.
+        let stored = WearosCard { deck_id: decode_card(&row.card)?.deck_id, ..card.clone() };
+        write_row(
+            &tx,
+            card.id,
+            &StoredRow {
+                deck_id: row.deck_id,
+                card: encode_card(stored),
+                due_day: card.due_day,
+                due_at_secs: card.due_at_secs,
+                is_new: false,
+                graded: true,
+                settled_at_ms: None,
+            },
+        )?;
+    }
+    let grade_log_id = log_grade(&tx, deck_id, card, grade)?;
+    tx.commit()?;
+    Ok(PoolUndo { card_id: card.id, rows, grade_log_id })
+}
+
+/// Reverse [`pool_apply_grade`] (crate-internal).
+pub fn pool_undo_grade(undo: &PoolUndo) -> Result<(), CoreError> {
+    let mut conn = get_db_connection()?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    for row in stored_rows(&tx, undo.card_id)? {
+        if let Some(before) = undo.rows.iter().find(|r| r.deck_id == row.deck_id) {
+            write_row(&tx, undo.card_id, before)?;
+        } else if let Some(other) = undo.rows.first().filter(|_| row.graded) {
+            // This deck arrived after the grade and got the card as graded.
+            let subdeck = decode_card(&row.card)?.deck_id;
+            write_row(&tx, undo.card_id, &other.in_deck(row.deck_id, subdeck)?)?;
+        }
+    }
+    tx.execute("DELETE FROM grade_log WHERE id = ?1", params![undo.grade_log_id])?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn stored_rows(conn: &Connection, card_id: i64) -> Result<Vec<StoredRow>, CoreError> {
+    let mut stmt = conn.prepare(
+        "SELECT deck_id, card, due_day, due_at_secs, is_new, graded, settled_at_ms
+         FROM pool_deck_cards WHERE card_id = ?1",
+    )?;
+    let rows = stmt
+        .query_map(params![card_id], |r| {
+            Ok(StoredRow {
+                deck_id: r.get(0)?,
+                card: r.get(1)?,
+                due_day: r.get(2)?,
+                due_at_secs: r.get(3)?,
+                is_new: r.get(4)?,
+                graded: r.get(5)?,
+                settled_at_ms: r.get(6)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    Ok(rows)
+}
+
+fn write_row(tx: &Transaction, card_id: i64, row: &StoredRow) -> Result<(), CoreError> {
+    tx.execute(
+        "UPDATE pool_deck_cards
+            SET card = ?3, due_day = ?4, due_at_secs = ?5, is_new = ?6, graded = ?7,
+                settled_at_ms = ?8
+          WHERE deck_id = ?1 AND card_id = ?2",
+        params![
+            row.deck_id,
+            card_id,
+            row.card,
+            row.due_day,
+            row.due_at_secs,
+            row.is_new,
+            row.graded,
+            row.settled_at_ms
+        ],
     )?;
     Ok(())
 }
 
-/// Log one grade for the daily limits, returning the row id so it can be undone (crate-internal).
-pub fn pool_log_grade(deck_id: i64, card_id: i64, day: i64, kind: i64) -> Result<i64, CoreError> {
-    let conn = get_db_connection()?;
+fn log_grade(
+    conn: &Connection,
+    deck_id: i64,
+    card: &WearosCard,
+    grade: &LoggedGrade,
+) -> Result<i64, CoreError> {
     conn.execute(
-        "INSERT INTO grade_log (deck_id, card_id, day, kind) VALUES (?1, ?2, ?3, ?4)",
-        params![deck_id, card_id, day, kind],
+        "INSERT INTO grade_log (deck_id, card_id, note_id, day, kind, buries)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![deck_id, card.id, card.note_id, grade.day, grade.kind, grade.buries],
     )?;
     Ok(conn.last_insert_rowid())
 }
 
-/// Remove a grade previously logged by [`pool_log_grade`] (crate-internal).
-pub fn pool_unlog_grade(id: i64) -> Result<(), CoreError> {
-    let conn = get_db_connection()?;
-    conn.execute("DELETE FROM grade_log WHERE id = ?1", params![id])?;
-    Ok(())
+/// A look at the stored rows for the tests.
+#[cfg(test)]
+pub mod inspect {
+    use super::{
+        CoreError, LoggedGrade, WearosCard, decode_card, get_db_connection, log_grade, stored_rows,
+    };
+
+    pub struct PooledCard {
+        pub card: WearosCard,
+        pub due_day: Option<i64>,
+        pub due_at_secs: Option<i64>,
+        pub graded: bool,
+    }
+
+    /// The card's row in the first deck that holds it.
+    pub fn pooled_card(card_id: i64) -> Option<PooledCard> {
+        let row =
+            stored_rows(&get_db_connection().unwrap(), card_id).unwrap().into_iter().next()?;
+        Some(PooledCard {
+            card: decode_card(&row.card).unwrap(),
+            due_day: row.due_day,
+            due_at_secs: row.due_at_secs,
+            graded: row.graded,
+        })
+    }
+
+    pub fn log(deck_id: i64, card_id: i64, day: i64, kind: i64) -> Result<i64, CoreError> {
+        let card = WearosCard { id: card_id, ..Default::default() };
+        log_grade(&get_db_connection()?, deck_id, &card, &LoggedGrade { day, kind, buries: 0 })
+    }
 }

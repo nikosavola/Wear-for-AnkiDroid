@@ -2,6 +2,7 @@
 //! session grading.
 
 use super::{cleanup_db, db_test_guard, sm2_deck_config};
+use crate::pool::inspect::{log, pooled_card};
 use crate::*;
 
 // ---- Multi-day card pool (pool.rs) ----
@@ -38,7 +39,7 @@ fn pool_card_full(
         due_day,
         due_at_secs,
         state,
-        queued_day: None,
+        ..Default::default()
     }
 }
 
@@ -49,8 +50,7 @@ fn pool_batch(deck_id: i64, name: &str, cards: Vec<WearosCard>) -> WearosDueBatc
         cards,
         rollover_hour: DEFAULT_ROLLOVER_HOUR,
         fetched_at_ms: POOL_NOW_MS,
-        schedule_config: None,
-        queue_day: None,
+        ..Default::default()
     }
 }
 
@@ -137,6 +137,7 @@ fn daily_limits_cap_reviews_and_new_cards_then_reset_next_day() {
         fetched_at_ms: POOL_NOW_MS,
         schedule_config: Some(config),
         queue_day: None,
+        ..Default::default()
     };
     pool_store_batch(batch).unwrap();
 
@@ -145,20 +146,29 @@ fn daily_limits_cap_reviews_and_new_cards_then_reset_next_day() {
         batch.cards.iter().filter(|c| c.state.as_ref().is_some_and(|s| s.queue == queue)).count()
     };
     assert_eq!(count_queue(&today, 2), 2, "reviews_per_day caps the review bucket");
-    assert_eq!(count_queue(&today, 0), 1, "new_per_day caps the new bucket");
+    assert_eq!(count_queue(&today, 0), 0, "reviews that fill their limit leave no new cards");
 
-    // Two review grades and one new grade for today exhaust both limits.
-    pool_log_grade(9, 1, POOL_DAY, 2).unwrap();
-    pool_log_grade(9, 2, POOL_DAY, 2).unwrap();
-    pool_log_grade(9, 4, POOL_DAY, 0).unwrap();
+    log(9, 1, POOL_DAY, 2).unwrap();
+    log(9, 2, POOL_DAY, 2).unwrap();
     let drained = pool_today_batch(9, POOL_NOW_MS, 0).unwrap();
     assert_eq!(count_queue(&drained, 2), 0, "spent reviews stay spent for the day");
-    assert_eq!(count_queue(&drained, 0), 0, "spent new cards stay spent for the day");
 
     // The next Anki day resets the counts.
     let next = pool_today_batch(9, POOL_NOW_MS + 86_400_000, 0).unwrap();
     assert_eq!(count_queue(&next, 2), 2);
-    assert_eq!(count_queue(&next, 0), 1);
+
+    let roomy = parse_deck_schedule_config(
+        serde_json::json!({ "new": { "perDay": 1 }, "rev": { "perDay": 20 } }).to_string(),
+    )
+    .unwrap();
+    let new_cards =
+        (14..=15).map(|id| pool_card_full(id, "N", None, None, Some(pool_card_state(0))));
+    pool_store_batch(pool_config_batch(10, roomy, new_cards.collect())).unwrap();
+    let today = pool_today_batch(10, POOL_NOW_MS, 0).unwrap();
+    assert_eq!(count_queue(&today, 0), 1, "new_per_day caps the new bucket");
+    log(10, 14, POOL_DAY, 0).unwrap();
+    let drained = pool_today_batch(10, POOL_NOW_MS, 0).unwrap();
+    assert_eq!(count_queue(&drained, 0), 0, "spent new cards stay spent for the day");
 
     cleanup_db(&path);
 }
@@ -185,6 +195,11 @@ fn a_today_batch_learning_card_leads_the_queue_outside_the_review_limit() {
     assert_eq!(ids, vec![2, 1], "the learning card comes first and the review still fits");
 
     cleanup_db(&path);
+}
+
+/// Today's queue by the letter on each card's front.
+fn queue_kinds(deck_id: i64, now_ms: i64) -> String {
+    pool_today_batch(deck_id, now_ms, 0).unwrap().cards.iter().map(|c| c.front.as_str()).collect()
 }
 
 fn queue_ids(deck_id: i64, now_ms: i64) -> Vec<i64> {
@@ -214,13 +229,13 @@ fn offline_days_spread_new_cards_through_reviews_per_the_decks_new_mix() {
         }
         let config = parse_deck_schedule_config(options.to_string()).unwrap();
         pool_store_batch(pool_config_batch(deck, config, cards(deck))).unwrap();
-        queue_ids(deck, POOL_NOW_MS).iter().map(|id| id % 100).collect::<Vec<_>>()
+        queue_kinds(deck, POOL_NOW_MS)
     };
 
     // rslib's Intersperser over 4 reviews and 2 new cards.
-    assert_eq!(with_mix(1, None), vec![1, 5, 2, 3, 6, 4], "Anki's default mixes them in");
-    assert_eq!(with_mix(2, Some(1)), vec![1, 2, 3, 4, 5, 6], "new after reviews");
-    assert_eq!(with_mix(3, Some(2)), vec![5, 6, 1, 2, 3, 4], "new before reviews");
+    assert_eq!(with_mix(1, None), "RNRRNR", "Anki's default mixes them in");
+    assert_eq!(with_mix(2, Some(1)), "RRRRNN", "new after reviews");
+    assert_eq!(with_mix(3, Some(2)), "NNRRRR", "new before reviews");
 
     cleanup_db(&path);
 }
@@ -241,8 +256,8 @@ fn interday_learning_mixes_into_reviews_and_draws_on_the_review_limit() {
     pool_store_batch(pool_config_batch(13, config, cards)).unwrap();
 
     assert_eq!(
-        queue_ids(13, POOL_NOW_MS),
-        vec![1, 2, 4],
+        queue_kinds(13, POOL_NOW_MS),
+        "RRD",
         "the interday learning card is gathered first, takes a review slot, and goes after"
     );
 
@@ -357,12 +372,8 @@ fn restoring_a_batch_keeps_a_card_with_a_buffered_answer_and_replaces_the_rest()
     let y_new = pool_card_full(2, "new-y", None, None, Some(pool_card_state(2)));
     pool_store_batch(pool_batch(1, "Deck", vec![x_new, y_new])).unwrap();
 
-    assert_eq!(
-        pool_card(1).unwrap().unwrap().front,
-        "old-x",
-        "the buffered card keeps local state"
-    );
-    assert_eq!(pool_card(2).unwrap().unwrap().front, "new-y", "the un-buffered card is refreshed");
+    assert_eq!(pooled_card(1).unwrap().card.front, "old-x", "the buffered card keeps local state");
+    assert_eq!(pooled_card(2).unwrap().card.front, "new-y", "the un-buffered card is refreshed");
 
     cleanup_db(&path);
 }
@@ -399,6 +410,7 @@ fn pool_queue_keeps_shipped_labels_for_a_fresh_today_card_and_recomputes_otherwi
         fetched_at_ms: POOL_NOW_MS,
         schedule_config: Some(config.clone()),
         queue_day: None,
+        ..Default::default()
     };
     pool_store_batch(batch).unwrap();
 
@@ -486,6 +498,7 @@ fn pool_config_batch(
         fetched_at_ms: POOL_NOW_MS,
         schedule_config: Some(config),
         queue_day: None,
+        ..Default::default()
     }
 }
 
@@ -527,6 +540,7 @@ fn grading_a_review_card_good_in_a_pool_session_schedules_it_for_its_interval_an
 
     let session = ReviewSession::from_pool(1, now_ms, 0).unwrap();
     assert_eq!(session.get_total_cards(), 1, "the daily review limit caps today's queue");
+    let graded = session.get_current_card().unwrap().id;
     session.answer_card(3, 1_000).unwrap();
     assert_eq!(
         session.get_progress_string(),
@@ -534,7 +548,7 @@ fn grading_a_review_card_good_in_a_pool_session_schedules_it_for_its_interval_an
         "Good schedules a day+ interval, so it graduates"
     );
 
-    let snap = pool_card_snapshot(1).unwrap().unwrap();
+    let snap = pooled_card(graded).unwrap();
     assert_eq!(
         snap.due_day,
         Some(today + 25),
@@ -568,7 +582,7 @@ fn grading_a_new_card_again_in_a_pool_session_requeues_it_at_its_first_step() {
     assert_eq!(session.get_progress_string(), "0/1", "Again requeues the card this session");
     assert_eq!(session.get_current_card().unwrap().id, 1);
 
-    let snap = pool_card_snapshot(1).unwrap().unwrap();
+    let snap = pooled_card(1).unwrap();
     let due_at = snap.due_at_secs.unwrap();
     assert!(
         due_at >= before + 60 && due_at <= after + 60,
@@ -653,7 +667,7 @@ fn a_learning_card_whose_next_step_is_an_hour_away_leaves_the_session_and_return
     assert_eq!(session.get_progress_string(), "1/1", "a step an hour out leaves the session");
     assert!(session.get_current_card().is_none());
 
-    let due_at_ms = pool_card_snapshot(1).unwrap().unwrap().due_at_secs.unwrap() * 1_000;
+    let due_at_ms = pooled_card(1).unwrap().due_at_secs.unwrap() * 1_000;
     let window_ms = 20 * 60 * 1_000;
     let inside = pool_today_batch(1, due_at_ms - window_ms, 0).unwrap();
     assert!(inside.cards.iter().any(|c| c.id == 1), "due inside the learn-ahead window");
@@ -674,6 +688,7 @@ fn undo_in_a_pool_session_restores_the_stored_row_and_the_grade_log() {
     pool_store_batch(pool_config_batch(1, config, cards)).unwrap();
 
     let session = ReviewSession::from_pool(1, now_ms, 0).unwrap();
+    let graded = session.get_current_card().unwrap().id;
     session.answer_card(3, 0).unwrap();
     assert!(
         pool_today_batch(1, now_ms, 0).unwrap().cards.is_empty(),
@@ -681,16 +696,16 @@ fn undo_in_a_pool_session_restores_the_stored_row_and_the_grade_log() {
     );
 
     let back = session.undo_last_answer().unwrap().unwrap();
-    assert_eq!(back.id, 1);
+    assert_eq!(back.id, graded);
     assert_eq!(session.get_progress_string(), "0/1");
 
-    let snap = pool_card_snapshot(1).unwrap().unwrap();
+    let snap = pooled_card(graded).unwrap();
     assert_eq!(snap.due_day, Some(today), "the pre-grade due day is restored");
     assert!(!snap.graded, "the graded flag is restored");
 
     let after = pool_today_batch(1, now_ms, 0).unwrap();
     assert_eq!(after.cards.len(), 1);
-    assert_eq!(after.cards[0].id, 1, "un-logging the grade frees the review limit again");
+    assert_eq!(after.cards[0].id, graded, "un-logging the grade frees the review limit again");
 
     cleanup_db(&path);
 }
@@ -709,7 +724,7 @@ fn a_pool_grade_stamps_last_review_on_the_stored_card_state() {
     session.answer_card(3, 0).unwrap();
     let after = crate::util::unix_secs();
 
-    let state = pool_card_snapshot(1).unwrap().unwrap().card.state.unwrap();
+    let state = pooled_card(1).unwrap().card.state.unwrap();
     assert!(
         state.last_review_secs >= before && state.last_review_secs <= after,
         "the stored card is stamped with the review time: got {}",
@@ -733,9 +748,217 @@ fn a_session_built_from_a_batch_leaves_the_card_pool_untouched() {
     let session = ReviewSession::new(pool_batch(1, "Deck", vec![card]));
     session.answer_card(3, 0).unwrap();
 
-    let snap = pool_card_snapshot(1).unwrap().unwrap();
+    let snap = pooled_card(1).unwrap();
     assert_eq!(snap.due_day, Some(today), "the stored row is untouched");
     assert!(!snap.graded, "a batch-built session never writes the pool");
 
+    cleanup_db(&path);
+}
+
+#[test]
+fn a_pool_from_an_older_version_keeps_its_cards_and_grades() {
+    let _guard = db_test_guard();
+    let path = pool_db("migration");
+    let old = rusqlite::Connection::open(&path).unwrap();
+    old.execute_batch(
+        "DROP TABLE pool_deck_cards;
+         CREATE TABLE pool_cards (
+            card_id INTEGER PRIMARY KEY, deck_id INTEGER NOT NULL, note_id INTEGER NOT NULL,
+            ord INTEGER NOT NULL, position INTEGER NOT NULL, card BLOB NOT NULL, due_day INTEGER,
+            due_at_secs INTEGER, is_new INTEGER NOT NULL, graded INTEGER NOT NULL DEFAULT 0);",
+    )
+    .unwrap();
+    let card = crate::proto::encode_card(pool_review_card(1, POOL_DAY + 25));
+    old.execute(
+        "INSERT INTO pool_cards VALUES (1, 7, 10, 0, 0, ?1, ?2, NULL, 0, 1)",
+        rusqlite::params![card, POOL_DAY + 25],
+    )
+    .unwrap();
+
+    init_database(path.clone()).unwrap();
+    init_database(path.clone()).unwrap();
+
+    let kept = pooled_card(1).unwrap();
+    assert_eq!(kept.due_day, Some(POOL_DAY + 25));
+    assert!(kept.graded, "a grade given before the update is still on its new day");
+    cleanup_db(&path);
+}
+
+#[test]
+fn a_card_pooled_with_a_deck_and_its_subdeck_is_graded_in_both() {
+    let _guard = db_test_guard();
+    let path = pool_db("shared_card");
+    let (now_ms, today) = pool_real_today();
+    let config = pool_schedule_config(&[1.0, 10.0], 20, 1);
+    let in_subdeck = WearosCard { deck_id: Some(2), ..pool_review_card(1, today) };
+    let subdeck =
+        Subdeck { deck_id: 2, name: "Sub".to_string(), schedule_config: Some(config.clone()) };
+    pool_store_batch(WearosDueBatch {
+        subdecks: vec![subdeck],
+        ..pool_config_batch(1, config.clone(), vec![in_subdeck])
+    })
+    .unwrap();
+    let cards = vec![pool_review_card(1, today), pool_review_card(2, today)];
+    pool_store_batch(pool_config_batch(2, config, cards)).unwrap();
+
+    let session = ReviewSession::from_pool(1, now_ms, 0).unwrap();
+    session.answer_card(3, 1_000).unwrap();
+    assert!(
+        pool_today_batch(2, now_ms, 0).unwrap().cards.is_empty(),
+        "it spent the limit there too"
+    );
+
+    session.undo_last_answer().unwrap();
+    assert_eq!(pool_today_batch(2, now_ms, 0).unwrap().cards.len(), 1);
+    cleanup_db(&path);
+}
+
+/// A deck with one review card due today, Good on which lands 23 to 27 days out.
+fn balanced_batch(deck_id: i64, card_id: i64, today: i64, busy: &[i64]) -> WearosDueBatch {
+    let config = DeckScheduleConfig { config_id: 1, ..pool_schedule_config(&[1.0], 20, 200) };
+    let mut card = pool_review_card(card_id, today);
+    card.state.as_mut().unwrap().fuzz_seed = Some(card_id);
+    let mut counts = vec![0; 99];
+    for day in busy {
+        counts[*day as usize] = 100;
+    }
+    WearosDueBatch {
+        due_counts: vec![DueCounts { config_id: 1, first_day: today, counts }],
+        ..pool_config_batch(deck_id, config, vec![card])
+    }
+}
+
+fn good_lands_in_days(deck_id: i64, now_ms: i64, today: i64) -> i64 {
+    let session = ReviewSession::from_pool(deck_id, now_ms, 0).unwrap();
+    let card = session.get_current_card().unwrap();
+    session.answer_card(3, 0).unwrap();
+    pooled_card(card.id).unwrap().due_day.unwrap() - today
+}
+
+#[test]
+fn a_review_lands_on_the_only_quiet_day_of_its_range() {
+    let _guard = db_test_guard();
+    let path = pool_db("quiet_day");
+    let (now_ms, today) = pool_real_today();
+    for quiet in 23..=27 {
+        let busy: Vec<i64> = (0..99).filter(|day| *day != quiet).collect();
+        pool_store_batch(balanced_batch(quiet, quiet, today, &busy)).unwrap();
+        assert_eq!(good_lands_in_days(quiet, now_ms, today), quiet);
+    }
+    cleanup_db(&path);
+}
+
+#[test]
+fn a_grade_in_one_deck_takes_the_day_from_another_deck_with_the_same_preset() {
+    let _guard = db_test_guard();
+    let path = pool_db("shared_preset");
+    let (now_ms, today) = pool_real_today();
+    let busy: Vec<i64> = (0..99).filter(|day| *day != 24 && *day != 26).collect();
+    let lands = |other_deck_graded: bool, seed: i64| {
+        pool_forget_decks(Vec::new()).unwrap();
+        if other_deck_graded {
+            // Fifty cards already moved to day 24 from another deck.
+            let moved = (1_000..1_050).map(|id| pool_review_card(id, today)).collect();
+            let batch = balanced_batch(1, 1, today, &busy);
+            pool_store_batch(WearosDueBatch { cards: moved, ..batch }).unwrap();
+            for id in 1_000..1_050 {
+                let grade = LoggedGrade { day: today, kind: 2, buries: 0 };
+                pool_apply_grade(&pool_review_card(id, today + 24), 1, &grade).unwrap();
+            }
+        }
+        pool_store_batch(balanced_batch(2, seed, today, &busy)).unwrap();
+        good_lands_in_days(2, now_ms, today)
+    };
+    let seeds: Vec<i64> = (1..40).filter(|seed| lands(false, *seed) == 24).collect();
+    assert_ne!(seeds.len(), 0);
+    assert!(seeds.iter().all(|seed| lands(true, *seed) == 26));
+    cleanup_db(&path);
+}
+
+/// Stores the batch as the phone read it at `read_at_ms`.
+fn stored_at(read_at_ms: i64, batch: WearosDueBatch) {
+    pool_store_batch(WearosDueBatch { fetched_at_ms: read_at_ms, ..batch }).unwrap();
+}
+
+#[test]
+fn a_deck_that_arrives_after_a_grade_gets_the_card_as_graded() {
+    let _guard = db_test_guard();
+    let path = pool_db("late_deck");
+    let (now_ms, today) = pool_real_today();
+    let batch = |deck_id, cards| {
+        pool_config_batch(deck_id, pool_schedule_config(&[1.0, 10.0], 20, 200), cards)
+    };
+    stored_at(now_ms, batch(1, vec![pool_review_card(1, today)]));
+    let session = ReviewSession::from_pool(1, now_ms, 0).unwrap();
+    session.answer_card(3, 1_000).unwrap();
+
+    stored_at(now_ms, batch(2, vec![pool_review_card(1, today), pool_review_card(2, today)]));
+    assert_eq!(queue_ids(2, now_ms), [2], "the answer is still on its way to the phone");
+
+    session.undo_last_answer().unwrap();
+    assert_eq!(queue_ids(2, now_ms).len(), 2);
+    assert_eq!(queue_ids(1, now_ms), [1]);
+    cleanup_db(&path);
+}
+
+#[test]
+fn a_batch_read_before_the_phone_confirmed_a_grade_does_not_bring_the_card_back() {
+    let _guard = db_test_guard();
+    let path = pool_db("overtaken");
+    let (now_ms, today) = pool_real_today();
+    let config = || pool_schedule_config(&[1.0, 10.0], 20, 200);
+    let batch = |deck_id| pool_config_batch(deck_id, config(), vec![pool_review_card(1, today)]);
+    stored_at(now_ms - 60_000, batch(1));
+    let answer =
+        ReviewSession::from_pool(1, now_ms, 0).unwrap().answer_card(3, 1_000).unwrap().unwrap();
+
+    remove_buffered_answers(vec![answer.id]).unwrap();
+    stored_at(now_ms - 1_000, batch(1));
+    stored_at(now_ms - 1_000, batch(2));
+    assert_eq!(queue_ids(1, now_ms), [0i64; 0]);
+    assert_eq!(queue_ids(2, now_ms), [0i64; 0]);
+
+    stored_at(now_ms + 60_000, batch(1));
+    assert_eq!(queue_ids(1, now_ms), [1], "the phone's newer word counts");
+    cleanup_db(&path);
+}
+
+#[test]
+fn a_grade_buries_the_siblings_in_an_unrelated_deck_without_using_up_its_limit() {
+    let _guard = db_test_guard();
+    let path = pool_db("sibling_elsewhere");
+    let (now_ms, today) = pool_real_today();
+    for bury_reviews in [true, false] {
+        pool_forget_decks(Vec::new()).unwrap();
+        let config =
+            DeckScheduleConfig { bury_reviews, ..pool_schedule_config(&[1.0, 10.0], 20, 1) };
+        let sibling = WearosCard { note_id: 10, ord: 1, ..pool_review_card(2, today) };
+        let cards = vec![sibling, pool_review_card(3, today + 1)];
+        pool_store_batch(pool_config_batch(1, config.clone(), vec![pool_review_card(1, today)]))
+            .unwrap();
+        pool_store_batch(pool_config_batch(2, config, cards)).unwrap();
+
+        let session = ReviewSession::from_pool(1, now_ms, 0).unwrap();
+        session.answer_card(3, 1_000).unwrap();
+        let left: &[i64] = if bury_reviews { &[] } else { &[2] };
+        assert_eq!(queue_ids(2, now_ms), left);
+        session.undo_last_answer().unwrap();
+        assert_eq!(queue_ids(2, now_ms), [2]);
+    }
+    cleanup_db(&path);
+}
+
+#[test]
+fn a_card_buried_on_the_phone_waits_for_the_next_day() {
+    let _guard = db_test_guard();
+    let path = pool_db("buried");
+    let buried = |card| WearosCard { buried_until_day: Some(POOL_DAY + 1), ..card };
+    let step = pool_card_full(1, "L", None, Some(POOL_NOW_SECS - 60), Some(pool_card_state(1)));
+    let review = pool_review_card(2, POOL_DAY - 1);
+    let new = pool_card_full(3, "N", None, None, Some(pool_card_state(0)));
+    let cards = [step, review, new].map(buried).to_vec();
+    pool_store_batch(pool_config_batch(1, pool_schedule_config(&[1.0], 20, 200), cards)).unwrap();
+    assert_eq!(queue_ids(1, POOL_NOW_MS), [0i64; 0]);
+    assert_eq!(queue_ids(1, POOL_NOW_MS + 86_400_000).len(), 3);
     cleanup_db(&path);
 }

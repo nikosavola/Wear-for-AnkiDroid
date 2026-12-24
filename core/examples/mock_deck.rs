@@ -30,6 +30,9 @@ fn main() {
             due_at_secs: None,
             state: None,
             queued_day: None,
+            deck_id: None,
+            new_position: None,
+            buried_until_day: None,
         };
         WearosDueBatch {
             deck_id: 9001,
@@ -39,6 +42,10 @@ fn main() {
             fetched_at_ms: 0,
             schedule_config: None,
             queue_day: None,
+            subdecks: Vec::new(),
+            first_day: None,
+            due_counts: Vec::new(),
+            due_siblings: Vec::new(),
         }
     } else {
         let deck_id: i64 = rest[0].parse().expect("deck_id must be an integer");
@@ -59,6 +66,9 @@ fn main() {
                     due_at_secs: None,
                     state: None,
                     queued_day: None,
+                    deck_id: None,
+                    new_position: None,
+                    buried_until_day: None,
                 }
             })
             .collect();
@@ -70,6 +80,10 @@ fn main() {
             fetched_at_ms: 0,
             schedule_config: None,
             queue_day: None,
+            subdecks: Vec::new(),
+            first_day: None,
+            due_counts: Vec::new(),
+            due_siblings: Vec::new(),
         }
     };
 

@@ -3,13 +3,28 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[cfg(test)]
+thread_local! {
+    static TEST_CLOCK_MS: std::cell::Cell<Option<i64>> = const { std::cell::Cell::new(None) };
+}
+
+/// Fixes the time this thread's test sees; `None` goes back to the system clock.
+#[cfg(test)]
+pub fn set_test_clock(ms: Option<i64>) {
+    TEST_CLOCK_MS.set(ms);
+}
+
 /// Whole seconds since the Unix epoch. Returns 0 for a clock set before it instead of panicking.
 pub fn unix_secs() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+    (unix_millis() / 1000) as i64
 }
 
 /// Milliseconds since the Unix epoch, used to build unique answer ids.
 pub fn unix_millis() -> u128 {
+    #[cfg(test)]
+    if let Some(ms) = TEST_CLOCK_MS.get() {
+        return ms as u128;
+    }
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis())
 }
 

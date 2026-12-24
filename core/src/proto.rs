@@ -3,7 +3,9 @@
 //! `sync.rs` wraps [`encode_due_batch`] and [`decode_due_batch`] in zstd for the transfer.
 
 use crate::day::DEFAULT_ROLLOVER_HOUR;
-use crate::models::{CoreError, DeckInfo, WearosAnswer, WearosCard, WearosDueBatch};
+use crate::models::{
+    CoreError, DeckInfo, DueCounts, DueSibling, Subdeck, WearosAnswer, WearosCard, WearosDueBatch,
+};
 use crate::sched::{CardScheduleState, DeckScheduleConfig};
 use prost::Message;
 
@@ -34,6 +36,12 @@ struct CardPb {
     due_at_secs: Option<i64>,
     #[prost(int64, optional, tag = "11")]
     queued_day: Option<i64>,
+    #[prost(int64, optional, tag = "12")]
+    deck_id: Option<i64>,
+    #[prost(int64, optional, tag = "13")]
+    new_position: Option<i64>,
+    #[prost(int64, optional, tag = "14")]
+    buried_until_day: Option<i64>,
 }
 
 /// Scheduler state for one card, read from `FlashCardsContract.Card`.
@@ -68,6 +76,10 @@ struct CardStatePb {
     fsrs_retention: Option<f64>,
     #[prost(double, optional, tag = "12")]
     fsrs_decay: Option<f64>,
+    #[prost(int32, tag = "13")]
+    lapses: i32,
+    #[prost(int64, optional, tag = "14")]
+    due_day: Option<i64>,
 }
 
 #[derive(Clone, PartialEq, prost::Message)]
@@ -90,10 +102,59 @@ struct DueBatchPb {
     fetched_at_ms: i64,
     #[prost(int64, optional, tag = "7")]
     queue_day: Option<i64>,
+    #[prost(message, repeated, tag = "8")]
+    subdecks: Vec<SubdeckPb>,
+    #[prost(int64, optional, tag = "9")]
+    first_day: Option<i64>,
+    #[prost(message, repeated, tag = "10")]
+    due_counts: Vec<DueCountsPb>,
+    #[prost(message, repeated, tag = "11")]
+    due_siblings: Vec<DueSiblingPb>,
+}
+
+#[derive(Clone, PartialEq, prost::Message)]
+struct DueSiblingPb {
+    #[prost(int64, tag = "1")]
+    config_id: i64,
+    #[prost(int64, tag = "2")]
+    note_id: i64,
+    #[prost(int64, tag = "3")]
+    due_day: i64,
+}
+
+#[derive(Clone, PartialEq, prost::Message)]
+struct DueCountsPb {
+    #[prost(int64, tag = "1")]
+    config_id: i64,
+    #[prost(int64, tag = "2")]
+    first_day: i64,
+    #[prost(int32, repeated, tag = "3")]
+    counts: Vec<i32>,
+}
+
+#[derive(Clone, PartialEq, prost::Message)]
+struct SubdeckPb {
+    #[prost(int64, tag = "1")]
+    deck_id: i64,
+    #[prost(string, tag = "2")]
+    name: String,
+    #[prost(message, optional, tag = "3")]
+    schedule_config: Option<DeckConfigPb>,
+}
+
+#[derive(Clone, PartialEq, prost::Message)]
+struct DeckExtrasPb {
+    #[prost(message, repeated, tag = "1")]
+    subdecks: Vec<SubdeckPb>,
+    #[prost(message, repeated, tag = "2")]
+    due_counts: Vec<DueCountsPb>,
+    #[prost(message, repeated, tag = "3")]
+    due_siblings: Vec<DueSiblingPb>,
 }
 
 /// The deck scheduling config, from AnkiDroid's deck `OPTIONS` JSON.
 #[derive(Clone, PartialEq, prost::Message)]
+#[expect(clippy::struct_excessive_bools, reason = "each mirrors one of Anki's deck options")]
 struct DeckConfigPb {
     #[prost(double, repeated, tag = "1")]
     learn_steps: Vec<f64>,
@@ -133,6 +194,31 @@ struct DeckConfigPb {
     // Additive: absent decodes to None (false), matching decks whose cards carry no FSRS state.
     #[prost(bool, optional, tag = "17")]
     fsrs_cards_in_deck: Option<bool>,
+    #[prost(bool, optional, tag = "18")]
+    fsrs: Option<bool>,
+    // Additive: absent restores Anki's defaults, which are 0 or off for the rest.
+    #[prost(double, optional, tag = "19")]
+    initial_ease: Option<f64>,
+    #[prost(int32, optional, tag = "20")]
+    leech_threshold: Option<i32>,
+    #[prost(bool, tag = "21")]
+    leech_suspend: bool,
+    #[prost(bool, tag = "22")]
+    bury_new: bool,
+    #[prost(bool, tag = "23")]
+    bury_reviews: bool,
+    #[prost(bool, tag = "24")]
+    bury_interday_learning: bool,
+    #[prost(int32, tag = "25")]
+    new_gather_priority: i32,
+    #[prost(int32, tag = "26")]
+    new_sort_order: i32,
+    #[prost(int32, tag = "27")]
+    review_order: i32,
+    #[prost(int64, tag = "28")]
+    config_id: i64,
+    #[prost(double, repeated, tag = "29")]
+    easy_days: Vec<f64>,
 }
 
 impl From<WearosCard> for CardPb {
@@ -149,6 +235,9 @@ impl From<WearosCard> for CardPb {
             due_day: c.due_day,
             due_at_secs: c.due_at_secs,
             queued_day: c.queued_day,
+            deck_id: c.deck_id,
+            new_position: c.new_position,
+            buried_until_day: c.buried_until_day,
         }
     }
 }
@@ -168,6 +257,8 @@ impl From<CardScheduleState> for CardStatePb {
             fuzz_seed: s.fuzz_seed,
             fsrs_retention: s.fsrs_retention,
             fsrs_decay: s.fsrs_decay,
+            lapses: s.lapses,
+            due_day: s.due_day,
         }
     }
 }
@@ -187,6 +278,8 @@ impl From<CardStatePb> for CardScheduleState {
             fuzz_seed: s.fuzz_seed,
             fsrs_retention: s.fsrs_retention,
             fsrs_decay: s.fsrs_decay,
+            lapses: s.lapses,
+            due_day: s.due_day,
         }
     }
 }
@@ -211,6 +304,18 @@ impl From<DeckScheduleConfig> for DeckConfigPb {
             new_mix: c.new_mix,
             interday_learning_mix: c.interday_learning_mix,
             fsrs_cards_in_deck: Some(c.fsrs_cards_in_deck),
+            fsrs: c.fsrs,
+            initial_ease: Some(c.initial_ease),
+            leech_threshold: Some(c.leech_threshold),
+            leech_suspend: c.leech_suspend,
+            bury_new: c.bury_new,
+            bury_reviews: c.bury_reviews,
+            bury_interday_learning: c.bury_interday_learning,
+            new_gather_priority: c.new_gather_priority,
+            new_sort_order: c.new_sort_order,
+            review_order: c.review_order,
+            config_id: c.config_id,
+            easy_days: c.easy_days,
         }
     }
 }
@@ -236,8 +341,18 @@ impl From<DeckConfigPb> for DeckScheduleConfig {
             new_mix: c.new_mix,
             interday_learning_mix: c.interday_learning_mix,
             fsrs_cards_in_deck: c.fsrs_cards_in_deck.unwrap_or(false),
-            // Not transferred: only the phone consults the preset id when flagging FSRS-ness.
-            config_id: 0,
+            config_id: c.config_id,
+            easy_days: c.easy_days,
+            fsrs: c.fsrs,
+            initial_ease: c.initial_ease.unwrap_or(defaults.initial_ease),
+            leech_threshold: c.leech_threshold.unwrap_or(defaults.leech_threshold),
+            leech_suspend: c.leech_suspend,
+            bury_new: c.bury_new,
+            bury_reviews: c.bury_reviews,
+            bury_interday_learning: c.bury_interday_learning,
+            new_gather_priority: c.new_gather_priority,
+            new_sort_order: c.new_sort_order,
+            review_order: c.review_order,
         }
     }
 }
@@ -256,6 +371,53 @@ impl From<CardPb> for WearosCard {
             due_day: c.due_day,
             due_at_secs: c.due_at_secs,
             queued_day: c.queued_day,
+            deck_id: c.deck_id,
+            new_position: c.new_position,
+            buried_until_day: c.buried_until_day,
+        }
+    }
+}
+
+impl From<DueSibling> for DueSiblingPb {
+    fn from(s: DueSibling) -> Self {
+        Self { config_id: s.config_id, note_id: s.note_id, due_day: s.due_day }
+    }
+}
+
+impl From<DueSiblingPb> for DueSibling {
+    fn from(s: DueSiblingPb) -> Self {
+        Self { config_id: s.config_id, note_id: s.note_id, due_day: s.due_day }
+    }
+}
+
+impl From<DueCounts> for DueCountsPb {
+    fn from(c: DueCounts) -> Self {
+        Self { config_id: c.config_id, first_day: c.first_day, counts: c.counts }
+    }
+}
+
+impl From<DueCountsPb> for DueCounts {
+    fn from(c: DueCountsPb) -> Self {
+        Self { config_id: c.config_id, first_day: c.first_day, counts: c.counts }
+    }
+}
+
+impl From<Subdeck> for SubdeckPb {
+    fn from(d: Subdeck) -> Self {
+        Self {
+            deck_id: d.deck_id,
+            name: d.name,
+            schedule_config: d.schedule_config.map(DeckConfigPb::from),
+        }
+    }
+}
+
+impl From<SubdeckPb> for Subdeck {
+    fn from(d: SubdeckPb) -> Self {
+        Self {
+            deck_id: d.deck_id,
+            name: d.name,
+            schedule_config: d.schedule_config.map(DeckScheduleConfig::from),
         }
     }
 }
@@ -270,6 +432,10 @@ impl From<WearosDueBatch> for DueBatchPb {
             rollover_hour: Some(b.rollover_hour),
             fetched_at_ms: b.fetched_at_ms,
             queue_day: b.queue_day,
+            subdecks: b.subdecks.into_iter().map(Into::into).collect(),
+            first_day: b.first_day,
+            due_counts: b.due_counts.into_iter().map(Into::into).collect(),
+            due_siblings: b.due_siblings.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -284,6 +450,10 @@ impl From<DueBatchPb> for WearosDueBatch {
             rollover_hour: b.rollover_hour.unwrap_or(DEFAULT_ROLLOVER_HOUR),
             fetched_at_ms: b.fetched_at_ms,
             queue_day: b.queue_day,
+            subdecks: b.subdecks.into_iter().map(Into::into).collect(),
+            first_day: b.first_day,
+            due_counts: b.due_counts.into_iter().map(Into::into).collect(),
+            due_siblings: b.due_siblings.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -307,6 +477,32 @@ pub fn encode_card(card: WearosCard) -> Vec<u8> {
 /// Decode protobuf bytes produced by [`encode_card`].
 pub fn decode_card(bytes: &[u8]) -> Result<WearosCard, CoreError> {
     Ok(CardPb::decode(bytes)?.into())
+}
+
+/// What the pool stores with a deck besides its options.
+#[derive(Default)]
+pub struct DeckExtras {
+    pub subdecks: Vec<Subdeck>,
+    pub due_counts: Vec<DueCounts>,
+    pub due_siblings: Vec<DueSibling>,
+}
+
+pub fn encode_deck_extras(extras: DeckExtras) -> Vec<u8> {
+    DeckExtrasPb {
+        subdecks: extras.subdecks.into_iter().map(Into::into).collect(),
+        due_counts: extras.due_counts.into_iter().map(Into::into).collect(),
+        due_siblings: extras.due_siblings.into_iter().map(Into::into).collect(),
+    }
+    .encode_to_vec()
+}
+
+pub fn decode_deck_extras(bytes: &[u8]) -> Result<DeckExtras, CoreError> {
+    let extras = DeckExtrasPb::decode(bytes)?;
+    Ok(DeckExtras {
+        subdecks: extras.subdecks.into_iter().map(Into::into).collect(),
+        due_counts: extras.due_counts.into_iter().map(Into::into).collect(),
+        due_siblings: extras.due_siblings.into_iter().map(Into::into).collect(),
+    })
 }
 
 /// Encode a deck schedule config as protobuf bytes (infallible).
@@ -434,6 +630,7 @@ mod tests {
             rollover_hour: None,
             fetched_at_ms: 0,
             queue_day: None,
+            ..Default::default()
         };
         let decoded = decode_due_batch(&old.encode_to_vec()).unwrap();
         assert_eq!(decoded.rollover_hour, DEFAULT_ROLLOVER_HOUR);
