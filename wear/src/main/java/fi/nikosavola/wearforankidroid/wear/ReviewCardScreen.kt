@@ -89,6 +89,9 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSession, card: WearosC
   // swipe/back gesture off for the next card's front.
   DisposableEffect(card.id, card.ord) { onDispose { typeAnswerFocused = false } }
 
+  // Asked again when the phone confirms answers, which ends the undo.
+  val canUndo =
+    remember(session, cardCompletedTrigger, outstandingAnswersCount) { session.canUndo() }
   val showClock = !hideClock && atTop(scrollState)
   PrefetchUpcomingImages(session, card.id, cardCompletedTrigger)
   PrefetchUpcomingText(session, card.id, card.ord)
@@ -116,7 +119,7 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSession, card: WearosC
         showProgress = !hideProgress,
         clockShown = !hideClock,
         progressTrigger = cardCompletedTrigger,
-        onUndoLast = { undoLastAnswer(it) },
+        onUndo = { undoLastAnswer(session) }.takeIf { canUndo },
         typeExpected = typeExpected,
         typed = typed,
         onTypeChange = { typed = it },

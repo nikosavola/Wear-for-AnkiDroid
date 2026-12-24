@@ -242,6 +242,13 @@ pub fn get_buffered_answers() -> Result<Vec<WearosAnswer>, CoreError> {
     Ok(answers)
 }
 
+/// Whether the answer `id` still waits on the watch. The phone's confirmation removes it.
+pub fn is_answer_buffered(id: &str) -> Result<bool, CoreError> {
+    let conn = get_db_connection()?;
+    let sql = "SELECT EXISTS(SELECT 1 FROM buffered_answers WHERE id = ?1)";
+    Ok(conn.query_row(sql, params![id], |row| row.get(0))?)
+}
+
 /// Snapshot of the local answer buffer for status UI: how many reviews are waiting to reach the
 /// phone, and how old the oldest one is (seconds; 0 when the buffer is empty).
 #[derive(uniffi::Record)]

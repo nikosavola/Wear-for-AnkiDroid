@@ -232,7 +232,7 @@ internal fun BoxScope.ReviewFront(
   showProgress: Boolean,
   clockShown: Boolean,
   progressTrigger: Int,
-  onUndoLast: (ReviewSession) -> Unit,
+  onUndo: (() -> Unit)?,
   typeExpected: String?,
   typed: String,
   onTypeChange: (String) -> Unit,
@@ -323,9 +323,9 @@ internal fun BoxScope.ReviewFront(
   // Undo the previous grade, tucked just left of the progress text at the top. Drawn LAST so it
   // sits above the full-screen reveal-clickable Column, which would otherwise eat the tap. The
   // 48dp target is centered on the 16dp glyph, level with the N/M label and clear of the clock.
-  if (session.canUndo() && atTop(scrollState)) {
+  if (onUndo != null && atTop(scrollState)) {
     UndoButton(
-      onClick = { onUndoLast(session) },
+      onClick = onUndo,
       modifier =
         Modifier.align(Alignment.TopCenter)
           .offset(x = (-34).dp - clockGrowth() / 2, y = 6.dp + labelGrowth()),

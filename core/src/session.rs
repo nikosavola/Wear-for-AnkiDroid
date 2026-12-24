@@ -12,7 +12,7 @@
 //! graduation so the session always ends.
 
 use crate::day::day_index;
-use crate::db::{get_db_connection, remove_buffered_answers, save_answer};
+use crate::db::{get_db_connection, is_answer_buffered, remove_buffered_answers, save_answer};
 use crate::models::{CoreError, WearosAnswer, WearosCard, WearosDueBatch};
 use crate::pool::{
     GRADE_KIND_LEARNING, GRADE_KIND_NEW, GRADE_KIND_REVIEW, LEARN_AHEAD_SECS, PoolCardSnapshot,
@@ -523,7 +523,7 @@ fn advanced_state_and_labels(
 impl ReviewSession {
     /// Whether there's a graded review to step back to.
     pub fn can_undo(&self) -> bool {
-        !self.history.lock().unwrap().is_empty()
+        self.history.lock().unwrap().last().is_some_and(|event| still_ours(&event.answer.id))
     }
 
     /// Undo the most recent grade: reverse its queue effect (pull the requeued copy back off the tail
@@ -531,6 +531,9 @@ impl ReviewSession {
     /// never reaches the phone. Returns the card that is current again, or `None` if nothing to undo.
     pub fn undo_last_answer(&self) -> Result<Option<WearosCard>, CoreError> {
         let _op = self.op_lock.lock().unwrap();
+        if !self.can_undo() {
+            return Ok(None);
+        }
         let popped = self.history.lock().unwrap().pop();
         let Some(event) = popped else {
             return Ok(None);
@@ -620,6 +623,12 @@ impl ReviewSession {
         drop(history); // release the lock before returning (clippy::significant_drop_tightening)
         s
     }
+}
+
+/// False once AnkiDroid has the answer. Undoing it here can't take it back there, so grading the card
+/// again would review it twice.
+fn still_ours(answer_id: &str) -> bool {
+    is_answer_buffered(answer_id).unwrap_or(true)
 }
 
 /// The interval label AnkiDroid computed for the button `ease` selects, e.g. "10m" or "4d". Maps the

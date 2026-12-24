@@ -356,6 +356,49 @@ fn test_again_requeues_without_hitting_the_cap() {
 }
 
 #[test]
+fn test_undo_ends_once_the_phone_has_the_answer() {
+    let _guard = db_test_guard();
+    let temp_dir = std::env::temp_dir();
+    let db_path = temp_dir.join("test_wearos_undo_settled.db").to_string_lossy().to_string();
+    cleanup_db(&db_path);
+    init_database(db_path.clone()).unwrap();
+
+    let card = |id| WearosCard {
+        id,
+        note_id: id,
+        button_count: 4,
+        next_review_times: ["1d", "2d", "3d", "4d"].map(String::from).to_vec(),
+        ord: 0,
+        front: format!("Q{id}"),
+        back: format!("A{id}"),
+        due_day: None,
+        due_at_secs: None,
+        state: None,
+        queued_day: None,
+    };
+    let session = ReviewSession::new(WearosDueBatch {
+        deck_id: 1,
+        deck_name: "Test".to_string(),
+        cards: vec![card(1), card(2)],
+        rollover_hour: 4,
+        fetched_at_ms: 0,
+        schedule_config: None,
+        queue_day: None,
+    });
+    session.answer_card(3, 1000).unwrap();
+    assert!(session.can_undo());
+
+    let sent = get_buffered_answers().unwrap().remove(0).id;
+    remove_buffered_answers(vec![sent]).unwrap();
+    assert!(!session.can_undo());
+    assert!(session.undo_last_answer().unwrap().is_none());
+    assert_eq!(session.get_progress_string(), "1/2");
+    assert_eq!(session.get_summary().total, 1);
+
+    cleanup_db(&db_path);
+}
+
+#[test]
 fn test_undo_reverses_a_requeue() {
     let _guard = db_test_guard();
     let temp_dir = std::env::temp_dir();
