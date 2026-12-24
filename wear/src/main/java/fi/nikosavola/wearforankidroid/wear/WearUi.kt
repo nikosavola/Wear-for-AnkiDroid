@@ -3,6 +3,8 @@ package fi.nikosavola.wearforankidroid.wear
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -12,8 +14,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
+import androidx.wear.compose.material3.TimeText
 import androidx.wear.compose.material3.lazy.ResponsiveTransformationSpec
 import androidx.wear.compose.material3.lazy.TransformationSpec
 import androidx.wear.compose.material3.lazy.TransformationVariableSpec
@@ -35,6 +39,28 @@ fun Modifier.rotaryScroll(state: ScrollableState): Modifier {
     RotaryScrollableDefaults.behavior(scrollableState = state),
     focusRequester = focusRequester,
   )
+}
+
+// Rows above this line are under the clock.
+private val CLOCK_BOTTOM = 22.dp
+
+/**
+ * A clock that stays away while the screen is scrolled. The scaffold's default one comes back when
+ * scrolling stops, on top of whatever content is there.
+ */
+@Composable
+fun clockAtTop(listState: TransformingLazyColumnState): @Composable () -> Unit {
+  val clockBottom = with(LocalDensity.current) { CLOCK_BOTTOM.toPx() }
+  val atTop by
+    remember(listState, clockBottom) {
+      derivedStateOf {
+        // On a small screen the first row rests above the line, so the resting list counts too.
+        val first = listState.layoutInfo.visibleItems.firstOrNull()
+        val belowClock = first != null && first.index == 0 && first.offset >= clockBottom
+        belowClock || !listState.canScrollBackward
+      }
+    }
+  return { if (atTop) TimeText() }
 }
 
 /**

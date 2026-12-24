@@ -20,7 +20,6 @@ import androidx.wear.compose.material3.EdgeButtonSize
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
-import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.TransformationSpec
@@ -160,8 +159,6 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
     remember(entries, folderPath) {
       deckChildren(entries.map { DeckInfo(it.id, it.name) }, folderPath)
     }
-  // Reset scroll to the top whenever we descend into or pop out of a folder.
-  LaunchedEffect(folderPath) { listState.scrollToItem(0) }
 
   var rowMenu by remember { mutableStateOf<RowMenuTarget?>(null) }
 
@@ -170,6 +167,7 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
 
   ScreenScaffold(
     scrollState = listState,
+    timeText = clockAtTop(listState),
     edgeButton = {
       EdgeButton(
         onClick = {
@@ -259,7 +257,6 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
         )
       }
     }
-    ScrollIndicator(listState, Modifier.fillMaxSize())
     DeckPickerRowMenu(
       target = rowMenu,
       onDismiss = { rowMenu = null },
