@@ -10,6 +10,14 @@
         <item quantity="one">%1$d learning card due in %2$d min</item>
         <item quantity="other">%1$d learning cards due in %2$d min</item>
     </plurals>
+    <plurals name="refresh_decks">
+        <item quantity="one">Refresh %1$d deck</item>
+        <item quantity="other">Refresh %1$d decks</item>
+    </plurals>
+    <plurals name="remove_decks">
+        <item quantity="one">Remove %1$d deck</item>
+        <item quantity="other">Remove %1$d decks</item>
+    </plurals>
     <string name="app_functions_display_description">Check which flashcard decks are on your watch and how many cards are due.</string>
     <string name="no_phone_companion">Install the phone app to load decks.</string>
     <string name="no_phone_companion_action">Open on phone</string>
