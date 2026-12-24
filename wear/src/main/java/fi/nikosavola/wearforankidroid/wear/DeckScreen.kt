@@ -4,8 +4,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -16,6 +20,7 @@ import androidx.wear.compose.foundation.padding
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.Card
+import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.EdgeButtonSize
 import androidx.wear.compose.material3.MaterialTheme
@@ -31,6 +36,7 @@ import uniffi.wearos_core.*
 internal fun MainActivity.DeckScreen(session: ReviewSession) {
   val activity = this
   var pickingNewCount by remember { mutableStateOf(false) }
+  val due = remember(session, cardCompletedTrigger) { session.remainingBatch().cards.size }
   val listState = rememberTransformingLazyColumnState()
   val transformSpec = rememberEdgeMorphSpec()
   ScreenScaffold(
@@ -48,14 +54,6 @@ internal fun MainActivity.DeckScreen(session: ReviewSession) {
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       item {
-        Text(
-          text = "Deck stats",
-          style = MaterialTheme.typography.labelMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.padding(top = clockGrowth(), bottom = 2.dp),
-        )
-      }
-      item {
         // Leaf name only and capped, so a long path cannot push the stats off screen.
         Text(
           text = deckLeafName(session.getDeckName()),
@@ -64,27 +62,26 @@ internal fun MainActivity.DeckScreen(session: ReviewSession) {
           maxLines = 3,
           overflow = TextOverflow.Ellipsis,
           modifier =
-            Modifier.padding(start = roundTextInset(), end = roundTextInset(), bottom = 4.dp),
+            Modifier.padding(
+              start = roundTextInset(),
+              end = roundTextInset(),
+              top = clockGrowth(),
+              bottom = 4.dp,
+            ),
         )
       }
       item {
-        DeckStatsCard(
-          session,
-          transformation = SurfaceTransformation(transformSpec),
-          modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
-        )
-      }
-      item {
-        Button(
+        StartReviewCard(
+          due = due,
+          reviewedToday = reviewedToday,
+          progress = session.getProgressString(),
           onClick = {
             requestReviewNotificationsIfNeeded()
             pushScreen(WatchScreen.Review)
           },
           transformation = SurfaceTransformation(transformSpec),
-          modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
-        ) {
-          Text("Start Review")
-        }
+          modifier = Modifier.fillMaxWidth(0.95f).transformedHeight(this, transformSpec),
+        )
       }
       // Study new cards ahead of the daily queue limit. Only available when we know the deck id.
       if (activeDeckId != null) {
@@ -102,7 +99,7 @@ internal fun MainActivity.DeckScreen(session: ReviewSession) {
             ttsEnabled = it
             WatchSettings.setTtsEnabled(activity, it)
           },
-          label = { Text("Voice Reviews") },
+          label = { Text("Voice reviews") },
           secondaryLabel = { Text(if (ttsEnabled) "Speaker on" else "Speaker off") },
           transformation = SurfaceTransformation(transformSpec),
           modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
@@ -116,13 +113,19 @@ internal fun MainActivity.DeckScreen(session: ReviewSession) {
             transformation = SurfaceTransformation(transformSpec),
             modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
           ) {
-            Text("Sync $outstandingAnswersCount Reviews")
+            Text(
+              pluralStringResource(
+                R.plurals.sync_reviews,
+                outstandingAnswersCount,
+                outstandingAnswersCount,
+              ),
+            )
           }
         }
         if (outstandingOldestSecs >= 86_400) {
           item {
             Text(
-              text = "⚠ Oldest unsynced ${humanAge(outstandingOldestSecs)} ago",
+              text = "Oldest unsynced ${humanAge(outstandingOldestSecs)} ago",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.error,
               textAlign = TextAlign.Center,
@@ -135,48 +138,55 @@ internal fun MainActivity.DeckScreen(session: ReviewSession) {
   }
 }
 
+/** The deck's counts and its main action in one card: tapping it starts or continues the review. */
 @Composable
-private fun MainActivity.DeckStatsCard(
-  session: ReviewSession,
-  transformation: SurfaceTransformation,
+internal fun StartReviewCard(
+  due: Int,
+  reviewedToday: Int,
+  progress: String,
+  onClick: () -> Unit,
   modifier: Modifier = Modifier,
+  transformation: SurfaceTransformation? = null,
 ) {
-  val statsDescription =
-    "${session.getTotalCards()} due" +
-      (if (reviewedToday > 0) ", $reviewedToday reviewed today" else "") +
-      ", progress ${session.getProgressString()}"
-  // Wear's Card is always clickable; replacing its semantics stops TalkBack announcing a button
-  // that does nothing.
+  val action = if (progress.startsWith("0/")) "Start review" else "Continue $progress"
+  val description =
+    "$action, $due due" + if (reviewedToday > 0) ", $reviewedToday reviewed today" else ""
+  val content = MaterialTheme.colorScheme.onPrimaryContainer
   Card(
-    onClick = {},
+    onClick = onClick,
+    colors =
+      CardDefaults.cardColors(
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = content,
+      ),
     transformation = transformation,
-    modifier = modifier.clearAndSetSemantics { contentDescription = statsDescription },
+    // One spoken line instead of the separate numerals and labels.
+    modifier =
+      modifier.clearAndSetSemantics {
+        contentDescription = description
+        role = Role.Button
+        onClick(label = action) {
+          onClick()
+          true
+        }
+      },
   ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        StatNumeral(
-          label = "Due",
-          value = "${session.getTotalCards()}",
-          color = MaterialTheme.colorScheme.primary,
-        )
+    Column(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+        StatNumeral(label = "Due", value = "$due", color = content, labelColor = content)
         if (reviewedToday > 0) {
-          Spacer(modifier = Modifier.width(32.dp))
           StatNumeral(
             label = "Today",
             value = "$reviewedToday",
-            color = MaterialTheme.colorScheme.tertiary,
+            color = content,
+            labelColor = content,
           )
         }
       }
-      Text(
-        text = "Progress ${session.getProgressString()}",
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
+      Text(text = action, style = MaterialTheme.typography.labelMedium)
     }
   }
 }
@@ -195,7 +205,7 @@ internal fun TransformingLazyColumnScope.newCardControlItems(
     item {
       Button(
         onClick = { setPicking(true) },
-        colors = ButtonDefaults.filledVariantButtonColors(),
+        colors = ButtonDefaults.filledTonalButtonColors(),
         transformation = SurfaceTransformation(transformSpec),
         modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
         label = { Text("Learn new cards") },

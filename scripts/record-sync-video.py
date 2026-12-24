@@ -38,6 +38,8 @@ ROW_HOLD_S = 6.0
 SYNC_TIMEOUT_S = 240
 CANVAS = (1920, 1080)
 BACKGROUND = "0x101418"
+# The deck card speaks its counts, so its text is only in the content description.
+START_REVIEW = r"(Start review|Continue \d+/\d+)"
 
 ADB = Path(os.environ.get("ANDROID_HOME", Path.home() / "Library/Android/sdk")) / "platform-tools/adb"
 
@@ -71,12 +73,14 @@ def tap(serial: str, x: int, y: int) -> None:
     shell(serial, f"input tap {x} {y}")
 
 
-def wait_for_text(serial: str, pattern: str, seconds: float) -> ET.Element | None:
+def wait_for_text(
+    serial: str, pattern: str, seconds: float, attribute: str = "text"
+) -> ET.Element | None:
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         root = dump(serial)
         for node in root.iter("node"):
-            if re.match(pattern, node.get("text", "")):
+            if re.match(pattern, node.get(attribute, "")):
                 return node
         time.sleep(0.5)
     return None
@@ -170,13 +174,13 @@ def keep_awake(serial: str, stop: threading.Event) -> None:
 
 
 def watch_walk(watch: str) -> None:
-    """Open the first deck, show its stats, then start the review to show the first card.
+    """Open the first deck, show its counts, then start the review to show the first card.
 
     Only reads: no card is graded, so nothing is written back to AnkiDroid.
     """
     for _ in range(4):
         root = dump(watch)
-        if any(n.get("text") == "Deck stats" for n in root.iter("node")):
+        if any(re.match(START_REVIEW, n.get("content-desc", "")) for n in root.iter("node")):
             break
         rows = [
             n for n in root.iter("node")
@@ -192,9 +196,7 @@ def watch_walk(watch: str) -> None:
         tap(watch, *center(bounds(rows[0])))
         time.sleep(2.5)
     time.sleep(3)
-    shell(watch, "input swipe 240 420 240 150 300")
-    time.sleep(1.5)
-    start = wait_for_text(watch, r"Start Review", 5)
+    start = wait_for_text(watch, START_REVIEW, 5, attribute="content-desc")
     if start is not None:
         time.sleep(1.5)
         tap(watch, *center(bounds(start)))

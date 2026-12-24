@@ -63,14 +63,14 @@ swipe_up
 # Spanish has four plain cards, so one session covers the review screens.
 tap 227 190
 sleep 2
-tap 227 395
+tap 227 227
 sleep 2
 shot question
 tap 227 227
 sleep 2
 shot answer
 
-# Good is the second pill from the right; the grade strip maps x position to ease.
+# Good is the second pill from the right; a tap grades by the pill under it.
 tap 300 400
 for _ in 1 2 3; do
   tap 227 227

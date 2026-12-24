@@ -117,12 +117,18 @@ fun DeckCard(
  * deck/session counts where the number is the point.
  */
 @Composable
-fun StatNumeral(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+fun StatNumeral(
+  label: String,
+  value: String,
+  color: Color,
+  modifier: Modifier = Modifier,
+  labelColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
   Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier) {
     Text(
       text = label.uppercase(),
       style = MaterialTheme.typography.labelSmall,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      color = labelColor,
     )
     Text(text = value, style = MaterialTheme.typography.numeralMedium, color = color)
   }
