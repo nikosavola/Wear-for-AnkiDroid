@@ -48,9 +48,6 @@ internal sealed interface WatchScreen {
 
   data object Settings : WatchScreen
 
-  /** Deck overview; shows the finished recap once the session has no current card. */
-  data object Session : WatchScreen
-
   /** The card in front of the user; falls back to the finished recap if the queue empties. */
   data object Review : WatchScreen
 }
@@ -133,6 +130,7 @@ class MainActivity : ComponentActivity() {
           WearSyncService.ACTION_BATCH_UPDATED -> {
             vm.loadDecks()
             val arrived = intent.getLongExtra(WearSyncService.EXTRA_DECK_ID, -1L)
+            vm.dropLeftSession(arrived)
             val pending = pendingDeckId
             if (pending != null) {
               scope.launch {
@@ -242,8 +240,7 @@ class MainActivity : ComponentActivity() {
     if (deckId < 0) return
     intent.removeExtra(EXTRA_OPEN_DECK_ID)
     // The ongoing-activity chip carries the deck too; tapping it must not restart a live session.
-    if (vm.hasSessionFor(deckId)) return
-    loadDeckSession(deckId)
+    if (!vm.resumeReview(deckId)) loadDeckSession(deckId)
   }
 
   override fun onDestroy() {
@@ -269,34 +266,28 @@ class MainActivity : ComponentActivity() {
     backStack.add(screen)
   }
 
-  /**
-   * Pop the top entry and run the side effects a system back would: leaving the deck overview ends
-   * the session. Pop and clear live together here so the two can't drift at the call sites.
-   */
-  internal fun popBackStackAndRunSideEffects() {
+  /** What a system back does. */
+  internal fun goBack() {
     if (backStack.size <= 1) return
-    if (backStack.last() == WatchScreen.Session) {
-      clearSession()
+    if (backStack.last() == WatchScreen.Review) {
+      vm.leaveReview()
     } else {
       backStack.removeAt(backStack.lastIndex)
     }
   }
 
-  /**
-   * Free the native [ReviewSession] and drop its [WatchScreen.Session]/[WatchScreen.Review]
-   * entries.
-   */
+  /** Free the native [ReviewSession] and drop its [WatchScreen.Review] entry. */
   internal fun clearSession() {
     vm.replaceSession(null, null)
-    backStack.removeAll { it == WatchScreen.Session || it == WatchScreen.Review }
+    backStack.removeAll { it == WatchScreen.Review }
     ReviewOngoing.hide(this)
   }
 
-  /** Mirror the open session into the ongoing activity; hidden once the queue is done. */
+  /** Mirror the review on screen into the ongoing activity; hidden once the queue is done. */
   internal fun refreshOngoing() {
-    val session = reviewSession
-    val deckId = activeDeckId
-    if (session == null || deckId == null || session.getCurrentCard() == null) {
+    val session = reviewSession?.takeIf { it.getCurrentCard() != null }
+    val deckId = activeDeckId.takeIf { backStack.lastOrNull() == WatchScreen.Review }
+    if (session == null || deckId == null) {
       ReviewOngoing.hide(this)
     } else {
       ReviewOngoing.show(this, deckId, session.getDeckName(), session.getProgressString())
@@ -326,10 +317,9 @@ class MainActivity : ComponentActivity() {
         // thread.
         val session = withContext(Dispatchers.IO) { ReviewSession.fromPool(deckId, nowMs, offset) }
         vm.replaceSession(session, deckId)
-        // A fresh session lands on the deck overview: drop any Review entry left from the previous
-        // one, then push Session unless it is already on top (a learn-new-cards reload).
-        backStack.removeAll { it == WatchScreen.Review }
-        if (backStack.lastOrNull() != WatchScreen.Session) backStack.add(WatchScreen.Session)
+        // Already on top when a learn-new-cards request reloads the deck.
+        if (backStack.lastOrNull() != WatchScreen.Review) backStack.add(WatchScreen.Review)
+        if (session.getCurrentCard() != null) requestReviewNotificationsIfNeeded()
         Log.i(
           TAG,
           "Loaded deck '${session.getDeckName()}' with ${session.getTotalCards()} cards from pool.",
@@ -353,6 +343,7 @@ class MainActivity : ComponentActivity() {
 
   /** Pick a deck: open it offline if it is pooled, otherwise download it from the phone. */
   internal fun selectDeck(deckId: Long) {
+    if (vm.resumeReview(deckId)) return
     scope.launch {
       try {
         val pooled = withContext(Dispatchers.IO) { poolHasDeck(deckId) }
@@ -524,14 +515,19 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  internal fun setReadAloud(on: Boolean) {
+    ttsEnabled = on
+    WatchSettings.setTtsEnabled(this, on)
+    if (!on) tts?.stop()
+  }
+
   @Composable
   internal fun WearAppScreen() {
     AnkiWearTheme {
       Box(modifier = Modifier.fillMaxSize()) {
         AppScaffold {
           // Swipe-right-to-dismiss + predictive back come from the Wear scene strategy; hardware
-          // and gesture back both route through onBack, which pops the stack (and clears the
-          // session when leaving the deck overview). At the root entry back is disabled and the
+          // and gesture back both route through onBack. At the root entry back is disabled and the
           // system exits. While the type-in field is focused the gesture is off: an edge swipe
           // mid-typing would pop the review and throw away the typed text. The Wear flag cannot
           // separate swipe from back, so back goes with it; in practice BACK closes the IME first,
@@ -539,7 +535,7 @@ class MainActivity : ComponentActivity() {
           // leaves.
           NavDisplay(
             backStack = backStack,
-            onBack = { popBackStackAndRunSideEffects() },
+            onBack = { goBack() },
             sceneStrategy =
               rememberSwipeDismissableSceneStrategy(
                 isUserSwipeEnabled =
@@ -549,7 +545,6 @@ class MainActivity : ComponentActivity() {
               entryProvider<WatchScreen> {
                 entry<WatchScreen.Decks> { WelcomeScreen(it.folderPath) }
                 entry<WatchScreen.Settings> { SettingsScreen() }
-                entry<WatchScreen.Session> { SessionScreen() }
                 entry<WatchScreen.Review> { ReviewScreen() }
               },
           )
@@ -557,7 +552,9 @@ class MainActivity : ComponentActivity() {
           // screen is on top.
           PhoneFailureDialog(phoneFailure) { phoneFailure = null }
         }
-        LaunchedEffect(reviewSession, cardCompletedTrigger) { refreshOngoing() }
+        LaunchedEffect(reviewSession, cardCompletedTrigger, backStack.lastOrNull()) {
+          refreshOngoing()
+        }
         // While a deck/new-card batch is downloading from the phone, sweep an indeterminate arc
         // around the round edge (the Data Layer transfer exposes no fraction). Cleared when the
         // batch arrives or the request times out.
@@ -567,20 +564,6 @@ class MainActivity : ComponentActivity() {
           )
         }
       }
-    }
-  }
-
-  /** Deck overview reached from the picker; shows the finished recap once the queue has emptied. */
-  @Composable
-  private fun SessionScreen() {
-    val session = reviewSession ?: return
-    // Keying on cardCompletedTrigger subscribes this scope, so answering/undoing a card recomposes
-    // it onto the next card (or the finished screen when the queue empties).
-    val currentCard = remember(session, cardCompletedTrigger) { session.getCurrentCard() }
-    if (currentCard == null) {
-      FinishedScreen(session)
-    } else {
-      DeckScreen(session)
     }
   }
 

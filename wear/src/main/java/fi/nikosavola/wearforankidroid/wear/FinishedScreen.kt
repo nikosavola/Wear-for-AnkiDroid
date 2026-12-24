@@ -14,11 +14,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.EdgeButtonSize
 import androidx.wear.compose.material3.Icon
@@ -33,13 +36,10 @@ import uniffi.wearos_core.SessionSummary
 
 /**
  * The "you finished the queue" screen: a congrats header, an optional session recap (reviews/ease
- * split/time/streak), the outstanding-answers count, optional learn-new-cards controls, and an edge
- * button that syncs and returns to the deck list. Top-level and stateless, with all state and
- * actions passed in, so it renders in tests. The thin [MainActivity.FinishedScreen] wrapper at the
- * bottom of this file computes the summary and wires the callbacks.
- *
- * [newCardControls] lets the Activity inject its learn-new-cards list items (which need the
- * new-card request plumbing) without this screen depending on them; null hides them.
+ * split/time/streak), the outstanding-answers count, a learn-new-cards button, and an edge button
+ * that syncs and returns to the deck list. Top-level and stateless, with all state and actions
+ * passed in, so it renders in tests. The thin [MainActivity.FinishedScreen] wrapper at the bottom
+ * of this file computes the summary and wires the callbacks.
  */
 @Composable
 fun FinishedScreenContent(
@@ -51,7 +51,7 @@ fun FinishedScreenContent(
   modifier: Modifier = Modifier,
   learningLater: Int = 0,
   learningDueInMinutes: Long? = null,
-  newCardControls: (TransformingLazyColumnScope.() -> Unit)? = null,
+  onLearnNewCards: (() -> Unit)? = null,
 ) {
   val listState = rememberTransformingLazyColumnState()
   ScreenScaffold(
@@ -117,7 +117,17 @@ fun FinishedScreenContent(
           )
         }
       }
-      newCardControls?.invoke(this)
+      if (onLearnNewCards != null) {
+        item {
+          Button(
+            onClick = onLearnNewCards,
+            colors = ButtonDefaults.filledTonalButtonColors(),
+            transformation = SurfaceTransformation(transformSpec),
+            modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
+            label = { Text(stringResource(R.string.learn_new_cards)) },
+          )
+        }
+      }
     }
     ListEdgeFade()
   }
@@ -189,20 +199,10 @@ internal fun MainActivity.FinishedScreen(session: ReviewSession) {
     transformSpec = transformSpec,
     onSyncAndBack = {
       triggerAnswersSync()
-      clearSession() // pops Session/Review back to the deck selector list
+      goBack()
     },
-    // Learn new cards right after finishing the due queue (needs the new-card request plumbing).
-    // Present only when a deck is active; null hides the controls.
-    newCardControls =
-      activeDeckId?.let {
-        {
-          newCardControlItems(
-            picking = pickingNewCount,
-            transformSpec = transformSpec,
-            onRequestNewCards = { n -> activeDeckId?.let { requestNewCardsFromPhone(it, n) } },
-            setPicking = { picking -> pickingNewCount = picking },
-          )
-        }
-      },
+    onLearnNewCards = { pickingNewCount = true },
   )
+  val deckId = activeDeckId
+  if (pickingNewCount && deckId != null) NewCardsMenu(deckId) { pickingNewCount = false }
 }

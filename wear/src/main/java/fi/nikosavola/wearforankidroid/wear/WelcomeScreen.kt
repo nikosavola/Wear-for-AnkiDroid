@@ -5,6 +5,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -25,6 +26,8 @@ import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.TransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import uniffi.wearos_core.*
+
+private const val STALE_REVIEW_SECS = 86_400L
 
 /**
  * The cards ready in the folder at [path], or null when none of its decks is on the watch. A parent
@@ -133,7 +136,7 @@ private fun TransformingLazyColumnScope.emptyDeckPrompt(
         if (companionPresent == false) {
           stringResource(R.string.no_phone_companion)
         } else {
-          "Open the phone app and press Sync, or tap Refresh. You can also try a demo deck."
+          "Open the phone app and press Sync, or sync from here. You can also try a demo deck."
         },
       style = MaterialTheme.typography.bodyMedium,
       modifier = Modifier.padding(horizontal = roundTextInset(), vertical = 4.dp),
@@ -157,6 +160,30 @@ private fun TransformingLazyColumnScope.emptyDeckPrompt(
       transformation = SurfaceTransformation(transformSpec),
       modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
       label = { Text(stringResource(R.string.try_demo_deck)) },
+    )
+  }
+}
+
+/** Reviews normally leave on their own, so ones that waited this long need the user. */
+private fun TransformingLazyColumnScope.staleReviewsItem(
+  count: Int,
+  oldestSecs: Long,
+  transformSpec: TransformationSpec,
+  onSync: () -> Unit,
+) {
+  item {
+    Button(
+      onClick = onSync,
+      colors = ButtonDefaults.filledTonalButtonColors(),
+      transformation = SurfaceTransformation(transformSpec),
+      modifier = Modifier.fillMaxWidth(0.95f).transformedHeight(this, transformSpec),
+      secondaryLabel = {
+        Text(
+          "Oldest from ${humanAge(oldestSecs)} ago",
+          color = MaterialTheme.colorScheme.error,
+        )
+      },
+      label = { Text(pluralStringResource(R.plurals.sync_reviews, count, count)) },
     )
   }
 }
@@ -188,14 +215,14 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
     edgeButton = {
       EdgeButton(
         onClick = {
-          requestDecksFromPhone()
+          syncWithPhone()
           vm.loadDecks()
         },
         buttonSize = EdgeButtonSize.Medium,
       ) {
         Icon(
           painter = painterResource(id = R.drawable.ic_refresh),
-          contentDescription = "Refresh decks",
+          contentDescription = "Sync with phone",
         )
       }
     },
@@ -224,7 +251,7 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
         if (folderPath.isNotEmpty()) {
           item {
             Button(
-              onClick = { popBackStackAndRunSideEffects() },
+              onClick = { goBack() },
               colors = ButtonDefaults.filledTonalButtonColors(),
               icon = {
                 Icon(
@@ -265,6 +292,7 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
     DeckPickerRowMenu(
       target = rowMenu,
       onDismiss = { rowMenu = null },
+      onLearnNewCards = { rowMenu = RowMenuTarget.NewCards(it) },
       onRefreshDeck = { requestDeckFromPhone(it) },
       onRefreshDecks = { refreshDecksSilently(it) },
       onRemoveDecks = { removeDecksFromWatch(it) },

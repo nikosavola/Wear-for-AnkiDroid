@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.Button
@@ -60,6 +61,23 @@ fun DeckRowMenu(
   }
 }
 
+/** How many new cards of [deckId] to fetch. They open once the phone has sent them. */
+@Composable
+internal fun MainActivity.NewCardsMenu(deckId: Long, onDismiss: () -> Unit) {
+  DeckRowMenu(
+    title = stringResource(R.string.learn_new_cards),
+    actions =
+      listOf(5, 10, 20).map { count ->
+        pluralStringResource(R.plurals.new_cards, count, count) to
+          {
+            onDismiss()
+            requestNewCardsFromPhone(deckId, count)
+          }
+      },
+    onDismissRequest = onDismiss,
+  )
+}
+
 /**
  * The picker's open long-press menu, wired to the Activity's pool actions. Null [target] means no
  * menu is showing; every action dismisses first through [onDismiss].
@@ -68,17 +86,20 @@ fun DeckRowMenu(
 internal fun MainActivity.DeckPickerRowMenu(
   target: RowMenuTarget?,
   onDismiss: () -> Unit,
+  onLearnNewCards: (Long) -> Unit,
   onRefreshDeck: (Long) -> Unit,
   onRefreshDecks: (List<Long>) -> Unit,
   onRemoveDecks: (List<Long>) -> Unit,
 ) {
   when (target) {
     null -> Unit
+    is RowMenuTarget.NewCards -> NewCardsMenu(target.id, onDismiss)
     is RowMenuTarget.Deck ->
       DeckRowMenu(
         title = target.name,
         actions =
           listOf(
+            stringResource(R.string.learn_new_cards) to { onLearnNewCards(target.id) },
             "Refresh from phone" to
               {
                 onDismiss()

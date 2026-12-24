@@ -93,11 +93,13 @@ vendor-check:
 test:
     {{ gradle }} :phone:testDebugUnitTest :wear:testDebugUnitTest :ankidroid-provider:testDebugUnitTest :architecture:testDebugUnitTest
 
-# Check every watch screen for margins, tap sizes and labels, and save frames to look at
+# Check every watch screen and what each task costs in taps, and save frames to look at
 [group('test')]
 sweep:
-    {{ gradle }} :wear:testDebugUnitTest --tests '*ScreenSweepTest'
-    @echo "Frames: wear/build/screen-sweep/"
+    # A frame left by a screen that is gone would be mistaken for a current one.
+    rm -rf wear/build/screen-sweep wear/build/journeys
+    {{ gradle }} :wear:testDebugUnitTest --tests '*ScreenSweepTest' --tests '*.JourneyTest'
+    @echo "Frames: wear/build/screen-sweep/, storyboards: wear/build/journeys/"
 
 # Run the instrumented phone tests against a device with AnkiDroid installed. They skip without it
 [group('test')]

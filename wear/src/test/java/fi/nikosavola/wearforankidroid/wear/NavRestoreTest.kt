@@ -31,7 +31,6 @@ class NavRestoreTest {
         WatchScreen.Decks(""),
         WatchScreen.Decks("Lang::JP"),
         WatchScreen.Settings,
-        WatchScreen.Session,
         WatchScreen.Review,
       )
     assertEquals(screens, screens.map(::encodeScreen).map(::decodeScreen))
@@ -51,10 +50,10 @@ class NavRestoreTest {
   }
 
   @Test
-  fun sessionScreensWithoutADeckFallBackToThePicker() {
+  fun aReviewWithoutADeckFallsBackToThePicker() {
     assertEquals(
       listOf(WatchScreen.Decks(""), WatchScreen.Decks("Lang")),
-      restored("decks:", "decks:Lang", "session", "review"),
+      restored("decks:", "decks:Lang", "review"),
     )
   }
 }

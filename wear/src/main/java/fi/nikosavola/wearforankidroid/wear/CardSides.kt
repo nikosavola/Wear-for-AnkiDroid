@@ -212,7 +212,7 @@ private fun topFade(scrollState: ScrollState): Dp =
 
 /** Extra top space for the clock and the N/M label under it, which both grow with the font. */
 @Composable
-private fun labelGrowth(): Dp =
+internal fun labelGrowth(): Dp =
   clockGrowth() + ((LocalDensity.current.fontScale - 1f).coerceAtLeast(0f) * 14f).dp
 
 /**

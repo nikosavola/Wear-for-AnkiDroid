@@ -139,16 +139,13 @@ class ScreenSweepTest(private val screenDp: Int, private val fontScale: Float) {
   }
 
   @Test
-  fun `the deck screen`() {
+  fun `reviews that have waited for days`() {
     seedDecks()
     rule.runOnUiThread {
-      rule.activity.selectDeck(1)
       rule.activity.outstandingAnswersCount = 12
       rule.activity.outstandingOldestSecs = 3 * 86_400L
-      rule.activity.reviewedToday = 34
     }
-    rule.waitUntil(5_000) { rule.activity.vm.reviewSession != null }
-    walk("deck")
+    walk("unsynced")
     assertNoProblems()
   }
 
@@ -157,7 +154,6 @@ class ScreenSweepTest(private val screenDp: Int, private val fontScale: Float) {
     seedDecks()
     rule.runOnUiThread { rule.activity.selectDeck(1) }
     rule.waitUntil(5_000) { rule.activity.vm.reviewSession != null }
-    rule.runOnUiThread { rule.activity.pushScreen(WatchScreen.Review) }
     assertAnnounced("el perro")
     walk("question")
     rule.onRoot().performTouchInput { click(center) }
@@ -239,9 +235,8 @@ class ScreenSweepTest(private val screenDp: Int, private val fontScale: Float) {
   private fun openReview(deckId: Long, seed: () -> Unit) {
     seed()
     rule.runOnUiThread { rule.activity.selectDeck(deckId) }
-    rule.waitUntil(5_000) { rule.activity.vm.reviewSession != null }
-    rule.runOnUiThread { rule.activity.pushScreen(WatchScreen.Review) }
-    rule.waitForIdle()
+    // The side is blank until the check for a phone-rendered image is done.
+    rule.waitUntil(5_000) { rule.activity.vm.reviewSession != null && textNodes().isNotEmpty() }
   }
 
   private fun checkEndsAboveHint(deckId: Long, back: String, hint: String) {

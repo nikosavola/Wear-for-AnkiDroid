@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -149,11 +150,22 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSession, card: WearosC
           isAnswering = true
           // A short haptic tick confirms the grade without looking.
           haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-          // Answers just buffer locally here; they sync on the Finished screen, the deck-screen
-          // "Sync N reviews" action, or background sync, not after every grade (too noisy).
           answerCardSafely(session, ease, duration) { isAnswering = false }
         }
       }
+    }
+    // Mirrors the undo button on the other side of the N/M label.
+    if (atTop(scrollState)) {
+      ReadAloudButton(
+        on = ttsEnabled,
+        onToggle = { on ->
+          setReadAloud(on)
+          speak(if (isRevealed) cleanBack else cleanFront)
+        },
+        modifier =
+          Modifier.align(Alignment.TopCenter)
+            .offset(x = 34.dp + clockGrowth() / 2, y = 6.dp + labelGrowth()),
+      )
     }
   }
 }
@@ -220,6 +232,27 @@ internal fun UndoButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
       painter = painterResource(R.drawable.ic_undo),
       contentDescription = "Undo",
       tint = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.size(16.dp),
+    )
+  }
+}
+
+/** Turns reading cards aloud on or off without leaving the card. */
+@Composable
+internal fun ReadAloudButton(
+  on: Boolean,
+  onToggle: (Boolean) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Box(
+    modifier = modifier.size(48.dp).toggleable(on, role = Role.Switch, onValueChange = onToggle),
+    contentAlignment = Alignment.Center,
+  ) {
+    Icon(
+      painter = painterResource(if (on) R.drawable.ic_volume_up else R.drawable.ic_volume_off),
+      contentDescription = "Read aloud",
+      tint =
+        if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.size(16.dp),
     )
   }
