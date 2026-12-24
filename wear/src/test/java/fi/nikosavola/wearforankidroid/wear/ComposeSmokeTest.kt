@@ -11,10 +11,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Proves Compose UI testing runs under Robolectric (createComposeRule + NATIVE graphics). The
- * top-level app composables are driven directly in GradeEdgeButtonsTest (tap-zone mapping) and
- * HtmlTextTest (card render); the remaining screen composables still live as MainActivity methods
- * and would need extracting to be driven here (tracked in issue #22).
+ * Proves Compose UI testing runs under Robolectric (createComposeRule + NATIVE graphics). When this
+ * fails with the others, the setup is broken and not the app.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
