@@ -1,21 +1,27 @@
 package fi.nikosavola.wearforankidroid.wear
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
@@ -31,15 +37,13 @@ import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.TransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
+import uniffi.wearos_core.PoolDeckSummary
 import uniffi.wearos_core.ReviewSession
 import uniffi.wearos_core.SessionSummary
 
 /**
- * The "you finished the queue" screen: a congrats header, an optional session recap (reviews/ease
- * split/time/streak), the outstanding-answers count, a learn-new-cards button, and an edge button
- * that syncs and returns to the deck list. Top-level and stateless, with all state and actions
- * passed in, so it renders in tests. The thin [MainActivity.FinishedScreen] wrapper at the bottom
- * of this file computes the summary and wires the callbacks.
+ * Shown when a deck has nothing left to review. What to do next comes first, then the numbers.
+ * [next] is the deck to go on with, and [onUndo] is null once the last grade can't be taken back.
  */
 @Composable
 fun FinishedScreenContent(
@@ -47,10 +51,12 @@ fun FinishedScreenContent(
   reviewedToday: Int,
   outstandingCount: Int,
   transformSpec: TransformationSpec,
-  onSyncAndBack: () -> Unit,
+  onBackToDecks: () -> Unit,
   modifier: Modifier = Modifier,
-  learningLater: Int = 0,
-  learningDueInMinutes: Long? = null,
+  laterLine: String? = null,
+  next: PoolDeckSummary? = null,
+  onStartNext: (deckId: Long) -> Unit = {},
+  onUndo: (() -> Unit)? = null,
   onLearnNewCards: (() -> Unit)? = null,
 ) {
   val listState = rememberTransformingLazyColumnState()
@@ -59,12 +65,7 @@ fun FinishedScreenContent(
     scrollState = listState,
     timeText = clockAtTop(listState),
     edgeButton = {
-      EdgeButton(onClick = onSyncAndBack, buttonSize = EdgeButtonSize.Medium) {
-        Icon(
-          painter = painterResource(id = R.drawable.ic_check),
-          contentDescription = "Sync and back to decks",
-        )
-      }
+      EdgeButton(onClick = onBackToDecks, buttonSize = EdgeButtonSize.Medium) { Text("Decks") }
     },
   ) { contentPadding ->
     TransformingLazyColumn(
@@ -72,71 +73,79 @@ fun FinishedScreenContent(
       contentPadding = contentPadding,
       modifier = Modifier.fillMaxSize().rotaryScroll(listState),
       horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.Center,
+      verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-      item { ListTitle("Nice Job! 🎉") }
-      item {
-        Text(
-          text = "Queue finished for now.",
-          style = MaterialTheme.typography.bodyMedium,
-          textAlign = TextAlign.Center,
-          modifier = Modifier.padding(horizontal = roundTextInset()),
-        )
-      }
-      if (summary.total > 0) recapItem(summary, reviewedToday, transformSpec)
-      item {
-        Text(
-          text =
-            when (outstandingCount) {
-              0 -> "Nothing left to sync"
-              1 -> "1 review to sync"
-              else -> "$outstandingCount reviews to sync"
-            },
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          textAlign = TextAlign.Center,
-          modifier = Modifier.padding(horizontal = roundTextInset(), vertical = 8.dp),
-        )
-      }
-      // Learning cards that come due later today: finishing the due queue isn't the end of the
-      // deck.
-      if (learningLater > 0 && learningDueInMinutes != null) {
-        item {
-          Text(
-            text =
-              pluralStringResource(
-                R.plurals.learning_cards_due_in_minutes,
-                learningLater,
-                learningLater,
-                learningDueInMinutes,
-              ),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.tertiary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = roundTextInset(), vertical = 4.dp),
-          )
-        }
-      }
-      if (onLearnNewCards != null) {
+      item { ListTitle(if (summary.total > 0) "Nice Job! 🎉" else "All caught up") }
+      val status = laterLine ?: "Done for now".takeIf { summary.total > 0 }
+      if (status != null) item { StatusLine(status) }
+      if (next != null) {
         item {
           Button(
-            onClick = onLearnNewCards,
-            colors = ButtonDefaults.filledTonalButtonColors(),
+            onClick = { onStartNext(next.deckId) },
             transformation = SurfaceTransformation(transformSpec),
-            modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
-            label = { Text(stringResource(R.string.learn_new_cards)) },
+            modifier = Modifier.fillMaxWidth(0.95f).transformedHeight(this, transformSpec),
+            secondaryLabel = {
+              Text(pluralStringResource(R.plurals.cards_ready, next.dueNow, next.dueNow))
+            },
+            label = {
+              Text(
+                stringResource(R.string.next_deck, deckLeafName(next.name)),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+              )
+            },
           )
         }
+      }
+      if (onUndo != null) {
+        actionItem(R.string.undo_last_grade, transformSpec, onUndo, icon = R.drawable.ic_undo)
+      }
+      if (summary.total > 0) recapItem(summary, reviewedToday, outstandingCount, transformSpec)
+      if (onLearnNewCards != null) {
+        actionItem(R.string.learn_new_cards, transformSpec, onLearnNewCards)
       }
     }
     ListEdgeFade()
   }
 }
 
-/** Session recap: how many reviews (relearned cards count more than once), ease split, time. */
+@Composable
+private fun StatusLine(text: String) {
+  Text(
+    text = text,
+    style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    textAlign = TextAlign.Center,
+    modifier = Modifier.padding(horizontal = roundTextInset(), vertical = 2.dp),
+  )
+}
+
+private fun TransformingLazyColumnScope.actionItem(
+  @StringRes label: Int,
+  transformSpec: TransformationSpec,
+  onClick: () -> Unit,
+  @DrawableRes icon: Int? = null,
+) {
+  item {
+    Button(
+      onClick = onClick,
+      colors = ButtonDefaults.filledTonalButtonColors(),
+      transformation = SurfaceTransformation(transformSpec),
+      modifier = Modifier.fillMaxWidth(0.95f).transformedHeight(this, transformSpec),
+      icon =
+        icon?.let {
+          { Icon(painterResource(it), contentDescription = null, modifier = Modifier.size(20.dp)) }
+        },
+      label = { Text(stringResource(label)) },
+    )
+  }
+}
+
+/** Session recap: relearned cards count more than once. */
 private fun TransformingLazyColumnScope.recapItem(
   summary: SessionSummary,
   reviewedToday: Int,
+  outstandingCount: Int,
   transformSpec: TransformationSpec,
 ) {
   item {
@@ -170,39 +179,55 @@ private fun TransformingLazyColumnScope.recapItem(
             color = MaterialTheme.colorScheme.secondary,
           )
         }
+        if (outstandingCount > 0) {
+          Text(
+            text =
+              pluralStringResource(R.plurals.reviews_to_sync, outstandingCount, outstandingCount),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
       }
     }
   }
 }
 
-/**
- * The wrapper the session screens call: computes this session's summary and wires the Activity's
- * callbacks (sync-and-back, the learn-new-cards request plumbing) into the stateless
- * [FinishedScreenContent].
- */
+/** Computes this session's summary and wires the Activity's actions into the screen above. */
 @Composable
 internal fun MainActivity.FinishedScreen(session: ReviewSession) {
+  val deckId = activeDeckId
   var pickingNewCount by remember { mutableStateOf(false) }
-  val transformSpec = rememberEdgeMorphSpec()
-  // Tally what was graded this session (recomputed if an undo/answer changed it).
-  val summary = remember(cardCompletedTrigger) { session.getSummary() }
-  // Learning cards of this deck that come due later today, so finishing the queue can say when.
-  val pooledDeck = activeDeckId?.let { id -> vm.cachedDecks.firstOrNull { it.deckId == id } }
-  val nowSecs = systemWatchClock.nowMs() / 1000
+  val summary = remember(session, cardCompletedTrigger) { session.getSummary() }
+  val canUndo =
+    remember(session, cardCompletedTrigger, outstandingAnswersCount) { session.canUndo() }
+  // The counts from before the last grade could suggest the deck that was just finished.
+  var countsAreCurrent by remember(session, cardCompletedTrigger) { mutableStateOf(false) }
+  LaunchedEffect(session, cardCompletedTrigger) {
+    vm.refreshDecks()
+    countsAreCurrent = true
+  }
+  val thisDeck = vm.cachedDecks.firstOrNull { it.deckId == deckId }
+  val formatTime = timeFormatter(LocalContext.current)
   FinishedScreenContent(
     summary = summary,
     reviewedToday = reviewedToday,
     outstandingCount = outstandingAnswersCount,
-    learningLater = pooledDeck?.learningLater ?: 0,
-    learningDueInMinutes =
-      pooledDeck?.nextLearningDueSecs?.let { ((it - nowSecs) / 60).coerceAtLeast(0) },
-    transformSpec = transformSpec,
-    onSyncAndBack = {
-      triggerAnswersSync()
+    transformSpec = rememberEdgeMorphSpec(),
+    onBackToDecks = {
+      triggerAnswersSync(quiet = true)
       goBack()
     },
+    laterLine =
+      thisDeck?.let {
+        moreLater(it.learningLater, it.nextLearningDueSecs?.times(1000), formatTime)
+      },
+    next = if (countsAreCurrent) vm.cachedDecks.mostDueFirst().firstOrNull() else null,
+    onStartNext = {
+      triggerAnswersSync(quiet = true)
+      selectDeck(it)
+    },
+    onUndo = if (canUndo) ({ undoLastAnswer(session) }) else null,
     onLearnNewCards = { pickingNewCount = true },
   )
-  val deckId = activeDeckId
   if (pickingNewCount && deckId != null) NewCardsMenu(deckId) { pickingNewCount = false }
 }

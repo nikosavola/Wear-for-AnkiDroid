@@ -327,14 +327,13 @@ internal fun BoxScope.ReviewFront(
     }
   }
   // Undo the previous grade, tucked just left of the progress text at the top. Drawn LAST so it
-  // sits above the full-screen reveal-clickable Column, which would otherwise eat the tap. The
-  // 48dp target is centered on the 16dp glyph, level with the N/M label and clear of the clock.
+  // sits above the full-screen reveal-clickable Column, which would otherwise eat the tap.
   if (onUndo != null && atTop(scrollState)) {
     UndoButton(
       onClick = onUndo,
       modifier =
         Modifier.align(Alignment.TopCenter)
-          .offset(x = (-34).dp - clockGrowth() / 2, y = 6.dp + labelGrowth()),
+          .offset(x = (-36).dp - clockGrowth() / 2, y = 6.dp + labelGrowth()),
     )
   }
 }

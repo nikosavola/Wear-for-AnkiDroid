@@ -41,6 +41,7 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.GraphicsMode
+import uniffi.wearos_core.PoolDeckSummary
 import uniffi.wearos_core.SessionSummary
 import uniffi.wearos_core.WearosCard
 import uniffi.wearos_core.WearosDueBatch
@@ -213,9 +214,11 @@ class ScreenSweepTest(private val screenDp: Int, private val fontScale: Float) {
               reviewedToday = 128,
               outstandingCount = 128,
               transformSpec = rememberEdgeMorphSpec(),
-              onSyncAndBack = {},
-              learningLater = 12,
-              learningDueInMinutes = 5,
+              onBackToDecks = {},
+              laterLine = "12 more at 14:35",
+              next = PoolDeckSummary(1, LONG_NAME, 24, 0, null, totalCards = 50),
+              onUndo = {},
+              onLearnNewCards = {},
             )
           }
         }

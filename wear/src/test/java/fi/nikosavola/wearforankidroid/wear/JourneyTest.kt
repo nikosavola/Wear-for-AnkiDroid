@@ -104,6 +104,7 @@ class JourneyTest(private val screenDp: Int) {
   private fun onQuestion(): Boolean {
     rule.waitForIdle()
     return activity.backStack.lastOrNull() == WatchScreen.Review &&
+      activity.reviewSession?.getCurrentCard() != null &&
       activity.reviewSession?.isRevealed() == false
   }
 
@@ -179,11 +180,11 @@ class JourneyTest(private val screenDp: Int) {
     openFromTile(3)
     repeat(DUE[2]) { grade("Easy") }
     journey = newJourney()
-    journey.tap(Regex("Sync and back"))
-    journey.tap(Regex("^Spanish"))
+    rule.waitUntil(5_000) { journey.isShown(Regex("^Next: Spanish")) }
+    journey.tap(Regex("^Next: Spanish"))
     awaitSession(4)
     assertTrue(onQuestion())
-    assertCost("next-deck", taps = 2, swipes = 5)
+    assertCost("next-deck", taps = 1, swipes = 0)
   }
 
   @Test
@@ -195,6 +196,18 @@ class JourneyTest(private val screenDp: Int) {
     journey.tap(Regex("^Undo"))
     rule.waitUntil(5_000) { activity.reviewSession?.getCurrentCard()?.id == first }
     assertCost("undo", taps = 1, swipes = 0)
+  }
+
+  @Test
+  fun `take back the last grade of a deck`() {
+    openFromTile(3)
+    repeat(DUE[2]) { grade("Easy") }
+    journey = newJourney()
+    journey.tap(Regex("^Undo"))
+    rule.waitUntil(5_000) { activity.reviewSession?.getCurrentCard() != null }
+    awaitCard()
+    assertTrue(onQuestion())
+    assertCost("undo-last", taps = 1, swipes = 0)
   }
 
   @Test

@@ -193,8 +193,6 @@ class MainActivity : ComponentActivity() {
     ttsEnabled = WatchSettings.ttsEnabled(this)
     speechRate = WatchSettings.speechRate(this)
 
-    // Decks are pooled locally or known from the phone; start on the picker.
-    vm.loadDecks()
     updateOutstandingCount()
     refreshPhoneCompanion()
     scope.launch { sendTextScale(this@MainActivity) }
@@ -250,6 +248,12 @@ class MainActivity : ComponentActivity() {
     tts?.shutdown()
     // The ViewModel frees the native session; recreation must keep it.
     if (isFinishing && !isChangingConfigurations) ReviewOngoing.hide(this)
+  }
+
+  override fun onStart() {
+    super.onStart()
+    // Cards come due while the app is away.
+    vm.loadDecks()
   }
 
   override fun onStop() {

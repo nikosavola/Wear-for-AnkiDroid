@@ -3,7 +3,6 @@ package fi.nikosavola.wearforankidroid.wear
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.wear.compose.material3.MaterialTheme
@@ -13,6 +12,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import uniffi.wearos_core.PoolDeckSummary
 import uniffi.wearos_core.SessionSummary
 
 /**
@@ -35,71 +35,70 @@ class FinishedScreenTest {
       totalTimeMs = 12_000L,
     )
 
-  @Test
-  fun showsRecapAndStreak_andFiresSyncOnEdgeButton() {
-    var synced = 0
-    composeRule.setContent {
-      MaterialTheme {
-        FinishedScreenContent(
-          summary = summary(total = 5, again = 1, hard = 0, good = 3, easy = 1),
-          reviewedToday = 7,
-          outstandingCount = 2,
-          transformSpec = rememberEdgeMorphSpec(),
-          onSyncAndBack = { synced++ },
-        )
-      }
+  private fun show(
+    summary: SessionSummary = summary(total = 5, again = 1, hard = 0, good = 3, easy = 1),
+    outstandingCount: Int = 0,
+    laterLine: String? = null,
+    next: PoolDeckSummary? = null,
+    onStartNext: (Long) -> Unit = {},
+    onUndo: (() -> Unit)? = null,
+    onBackToDecks: () -> Unit = {},
+  ) = composeRule.setContent {
+    MaterialTheme {
+      FinishedScreenContent(
+        summary = summary,
+        reviewedToday = summary.total,
+        outstandingCount = outstandingCount,
+        transformSpec = rememberEdgeMorphSpec(),
+        onBackToDecks = onBackToDecks,
+        laterLine = laterLine,
+        next = next,
+        onStartNext = onStartNext,
+        onUndo = onUndo,
+      )
     }
+  }
 
+  @Test
+  fun `the recap is information, not a button`() {
+    show(outstandingCount = 2)
     composeRule.onNodeWithText("Nice Job! 🎉").assertIsDisplayed()
-    composeRule.onNodeWithText("REVIEWS").assertIsDisplayed()
+    composeRule.onNodeWithText("Done for now").assertIsDisplayed()
     composeRule.onNodeWithText("5").assertIsDisplayed()
     composeRule.onNodeWithText("Again 1 · Hard 0\nGood 3 · Easy 1").assertIsDisplayed()
-    // The recap is information, so nothing on it may announce or act as a button.
     composeRule.onNodeWithText("REVIEWS").assertHasNoClickAction()
-    composeRule.onNodeWithText("Today: 7 🔥").assertIsDisplayed()
+    composeRule.onNodeWithText("Today: 5 🔥").assertIsDisplayed()
     composeRule.onNodeWithText("2 reviews to sync").assertIsDisplayed()
-
-    composeRule.onNodeWithContentDescription("Sync and back to decks").performClick()
-    assertEquals(1, synced)
   }
 
   @Test
-  fun showsLearningDueLaterLine_whenTheDeckHasCardsComingUpToday() {
-    composeRule.setContent {
-      MaterialTheme {
-        FinishedScreenContent(
-          summary = summary(total = 3, again = 0, hard = 0, good = 3, easy = 0),
-          reviewedToday = 3,
-          outstandingCount = 0,
-          transformSpec = rememberEdgeMorphSpec(),
-          onSyncAndBack = {},
-          learningLater = 2,
-          learningDueInMinutes = 5,
-        )
-      }
-    }
-
-    composeRule.onNodeWithText("2 learning cards due in 5 min").assertIsDisplayed()
+  fun `the next deck, undo and the way back all work`() {
+    val done = mutableListOf<String>()
+    show(
+      next = PoolDeckSummary(4, "Languages::Spanish", 24, 0, null, totalCards = 50),
+      onStartNext = { done += "start $it" },
+      onUndo = { done += "undo" },
+      onBackToDecks = { done += "decks" },
+    )
+    composeRule.onNodeWithText("Next: Spanish").performClick()
+    composeRule.onNodeWithText("Undo last grade").performClick()
+    composeRule.onNodeWithText("Decks").performClick()
+    assertEquals(listOf("start 4", "undo", "decks"), done)
   }
 
   @Test
-  fun emptySession_hidesRecapButStillShowsHeaderAndOutstanding() {
-    composeRule.setContent {
-      MaterialTheme {
-        FinishedScreenContent(
-          summary = summary(total = 0, again = 0, hard = 0, good = 0, easy = 0),
-          reviewedToday = 0,
-          outstandingCount = 0,
-          transformSpec = rememberEdgeMorphSpec(),
-          onSyncAndBack = {},
-        )
-      }
-    }
+  fun `cards still to come today replace the all clear`() {
+    show(laterLine = "2 more at 14:35")
+    composeRule.onNodeWithText("2 more at 14:35").assertIsDisplayed()
+    composeRule.onNodeWithText("Done for now").assertDoesNotExist()
+  }
 
-    composeRule.onNodeWithText("Nice Job! 🎉").assertIsDisplayed()
-    composeRule.onNodeWithText("Nothing left to sync").assertIsDisplayed()
-    // No reviews this session means no recap card and no streak line.
+  @Test
+  fun `a deck with nothing due gets no praise and no recap`() {
+    show(summary = summary(total = 0, again = 0, hard = 0, good = 0, easy = 0))
+    composeRule.onNodeWithText("All caught up").assertIsDisplayed()
+    composeRule.onNodeWithText("Nice Job! 🎉").assertDoesNotExist()
     composeRule.onNodeWithText("REVIEWS").assertDoesNotExist()
-    composeRule.onNodeWithText("Today: 0 🔥").assertDoesNotExist()
+    composeRule.onNodeWithText("Undo last grade").assertDoesNotExist()
   }
 }

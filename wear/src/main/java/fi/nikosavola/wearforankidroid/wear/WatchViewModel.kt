@@ -75,7 +75,7 @@ class WatchViewModel(app: Application, private val savedState: SavedStateHandle)
   /** Show [deckId]'s open session again. False when it has none that is still current. */
   fun resumeReview(deckId: Long): Boolean {
     if (restoringDeckId == deckId) return true
-    if (reviewSession == null || activeDeckId != deckId) return false
+    if (reviewSession?.getCurrentCard() == null || activeDeckId != deckId) return false
     if (backStack.lastOrNull() == WatchScreen.Review) return true
     if (SystemClock.elapsedRealtime() - leftReviewAtMs > RESUME_WINDOW_MS) return false
     backStack.add(WatchScreen.Review)
@@ -132,17 +132,20 @@ class WatchViewModel(app: Application, private val savedState: SavedStateHandle)
     private set
 
   fun loadDecks() {
-    viewModelScope.launch {
-      val app = getApplication<Application>()
-      try {
-        val cached = withContext(Dispatchers.IO) { poolSummariesNow() }
-        val known = withContext(Dispatchers.IO) { loadKnownDecks(app.filesDir) }
-        cachedDecks = cached
-        knownDecks = known
-        Log.d(TAG, "Loaded ${cached.size} pooled decks, ${known.size} known decks.")
-      } finally {
-        decksLoaded = true
-      }
+    viewModelScope.launch { refreshDecks() }
+  }
+
+  /** [loadDecks] for callers that need the new counts. */
+  suspend fun refreshDecks() {
+    val app = getApplication<Application>()
+    try {
+      val cached = withContext(Dispatchers.IO) { poolSummariesNow() }
+      val known = withContext(Dispatchers.IO) { loadKnownDecks(app.filesDir) }
+      cachedDecks = cached
+      knownDecks = known
+      Log.d(TAG, "Loaded ${cached.size} pooled decks, ${known.size} known decks.")
+    } finally {
+      decksLoaded = true
     }
   }
 

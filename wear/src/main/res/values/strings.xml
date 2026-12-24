@@ -6,10 +6,6 @@
     <string name="complication_label">AnkiDroid due</string>
     <string name="review_channel_name">Review session</string>
     <string name="review_channel_description">Shows an ongoing review so you can return to it from the watch face.</string>
-    <plurals name="learning_cards_due_in_minutes">
-        <item quantity="one">%1$d learning card due in %2$d min</item>
-        <item quantity="other">%1$d learning cards due in %2$d min</item>
-    </plurals>
     <plurals name="cards_ready">
         <item quantity="one">%1$d card ready</item>
         <item quantity="other">%1$d cards ready</item>
@@ -35,6 +31,8 @@
         <item quantity="one">%1$d card</item>
         <item quantity="other">%1$d cards</item>
     </plurals>
+    <string name="next_deck">Next: %1$s</string>
+    <string name="undo_last_grade">Undo last grade</string>
     <string name="learn_new_cards">Learn new cards</string>
     <string name="app_functions_display_description">Check which flashcard decks are on your watch and how many cards are due.</string>
     <string name="no_phone_companion">Install the phone app to load decks.</string>
