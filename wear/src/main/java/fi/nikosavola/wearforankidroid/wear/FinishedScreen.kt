@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
-import androidx.wear.compose.material3.Card
 import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.EdgeButtonSize
 import androidx.wear.compose.material3.Icon
@@ -138,8 +137,7 @@ private fun TransformingLazyColumnScope.recapItem(
   transformSpec: TransformationSpec,
 ) {
   item {
-    Card(
-      onClick = {},
+    StaticCard(
       transformation = SurfaceTransformation(transformSpec),
       modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
     ) {
@@ -156,7 +154,7 @@ private fun TransformingLazyColumnScope.recapItem(
         )
         Text(
           text =
-            "Again ${summary.again} · Hard ${summary.hard} · " +
+            "Again ${summary.again} · Hard ${summary.hard}\n" +
               "Good ${summary.good} · Easy ${summary.easy}",
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,

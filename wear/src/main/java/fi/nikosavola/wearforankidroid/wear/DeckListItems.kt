@@ -1,20 +1,29 @@
 package fi.nikosavola.wearforankidroid.wear
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.paint
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material3.Card
+import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.SurfaceTransformation
@@ -116,6 +125,33 @@ private fun CardsReadyText(dueNow: Int?, whenUnknown: String) {
       } else {
         MaterialTheme.colorScheme.onSurfaceVariant
       },
+  )
+}
+
+/** A card that only shows information. Wear's own Card is always a button. */
+@Composable
+internal fun StaticCard(
+  transformation: SurfaceTransformation,
+  modifier: Modifier = Modifier,
+  content: @Composable ColumnScope.() -> Unit,
+) {
+  val shape = CardDefaults.shape
+  val color = MaterialTheme.colorScheme.surfaceContainer
+  val container =
+    remember(transformation, shape, color) {
+      transformation.createContainerPainter(ColorPainter(color), shape)
+    }
+  Column(
+    modifier =
+      modifier
+        .graphicsLayer { with(transformation) { applyContainerTransformation() } }
+        .paint(container, contentScale = ContentScale.FillBounds)
+        .graphicsLayer { with(transformation) { applyContentTransformation() } }
+        // Read out as one item.
+        .semantics(mergeDescendants = true) {}
+        .padding(CardDefaults.ContentPadding),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    content = content,
   )
 }
 
