@@ -2,6 +2,7 @@ package fi.nikosavola.wearforankidroid.wear
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.activity.compose.setContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -29,6 +30,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import java.io.File
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -41,6 +43,7 @@ import org.robolectric.annotation.GraphicsMode
 import uniffi.wearos_core.SessionSummary
 import uniffi.wearos_core.WearosCard
 import uniffi.wearos_core.WearosDueBatch
+import uniffi.wearos_core.poolForgetDecks
 import uniffi.wearos_core.poolStoreBatch
 
 private const val MIN_TARGET_DP = 48f
@@ -82,6 +85,13 @@ class ScreenSweepTest(private val screenDp: Int, private val fontScale: Float) {
   @get:Rule(order = 1) val rule = createAndroidComposeRule<MainActivity>()
 
   private val problems = sortedSetOf<String>()
+  private val seededIds = mutableListOf<Long>()
+
+  // The other suites in this JVM share the pool.
+  @After
+  fun forgetDecks() {
+    poolForgetDecks(seededIds)
+  }
 
   @Test
   fun `the empty deck list`() {
@@ -154,21 +164,42 @@ class ScreenSweepTest(private val screenDp: Int, private val fontScale: Float) {
 
   @Test
   fun `a long question ends above the hint`() {
-    // The hint is an ordinary line of the card at large sizes.
+    checkEndsAboveHint(deckId = 11, back = "A dog", hint = "Tap to show answer")
+  }
+
+  @Test
+  fun `a long type-in question ends above the hint`() {
+    val back = "<code id=typeans>dog</code>"
+    checkEndsAboveHint(deckId = 21, back = back, hint = "Type, then tap to check")
+  }
+
+  @Test
+  fun `no answer text shows between the grade buttons`() {
+    // The grades are ordinary buttons below the answer at large sizes.
     if (fontScale > 1f) return
-    seedDecks(
-      front = "What is a domesticated descendant of the wolf called? ".repeat(5),
-      firstId = 9,
-    )
-    rule.runOnUiThread { rule.activity.selectDeck(9) }
-    rule.waitUntil(5_000) { rule.activity.vm.reviewSession != null }
-    rule.runOnUiThread { rule.activity.pushScreen(WatchScreen.Review) }
-    walk("long-question")
-    val hint = nodes().first { it.label() == "Tap to show answer" }.boundsInRoot
-    val card = textNodes().first { it.label().orEmpty().startsWith("What is") }.boundsInRoot
-    val gap = (hint.top - card.bottom) / rule.density.density
-    assertTrue("the card ends ${gap}dp above the hint", gap >= SAFE_MARGIN.value)
-    assertNoProblems()
+    openReview(1) { seedDecks() }
+    rule.onRoot().performTouchInput { click(center) }
+    repeat(4) {
+      rule.waitForIdle()
+      val image = rule.onRoot().captureToImage().asAndroidBitmap()
+      val density = rule.density.density
+      val pillTop =
+        (image.height / 2 until image.height).first { y ->
+          (0 until image.width / 3).any { x ->
+            val pixel = image.getPixel(x, y)
+            Color.red(pixel) > 35 && Color.green(pixel) < 30
+          }
+        }
+      // One line may fade out below the top of the outer buttons, and nothing shows after it.
+      val rows = (pillTop + 20 * density).toInt()..(pillTop + 28 * density).toInt()
+      val columns =
+        (image.width / 2 - 30 * density).toInt()..(image.width / 2 + 30 * density).toInt()
+      val brightest = rows.maxOf { y -> columns.maxOf { x -> Color.red(image.getPixel(x, y)) } }
+      assertTrue("text of brightness $brightest beside the buttons", brightest < 40)
+      rule.onRoot().performTouchInput {
+        swipe(Offset(centerX, height * 0.45f), Offset(centerX, height * 0.35f), 400)
+      }
+    }
   }
 
   @Test
@@ -201,18 +232,45 @@ class ScreenSweepTest(private val screenDp: Int, private val fontScale: Float) {
     assertTrue("announced: $panes", panes.any { it.startsWith(start) })
   }
 
-  private fun seedDecks(front: String = "el perro", firstId: Long = 1) {
+  private fun openReview(deckId: Long, seed: () -> Unit) {
+    seed()
+    rule.runOnUiThread { rule.activity.selectDeck(deckId) }
+    rule.waitUntil(5_000) { rule.activity.vm.reviewSession != null }
+    rule.runOnUiThread { rule.activity.pushScreen(WatchScreen.Review) }
+    rule.waitForIdle()
+  }
+
+  private fun checkEndsAboveHint(deckId: Long, back: String, hint: String) {
+    // The hint is an ordinary line of the card at large sizes.
+    if (fontScale > 1f) return
+    val front = "What is a domesticated descendant of the wolf called? ".repeat(5)
+    openReview(deckId) { seedDecks(front, back, firstId = deckId) }
+    walk("long-question-$deckId")
+    val hintTop = nodes().first { it.label() == hint }.boundsInRoot.top
+    // Includes the type-in field below the question.
+    val cardEnd = textNodes().maxOf { it.boundsInRoot.bottom }
+    val gap = (hintTop - cardEnd) / rule.density.density
+    assertTrue("the card ends ${gap}dp above the hint", gap >= SAFE_MARGIN.value)
+    assertNoProblems()
+  }
+
+  private fun seedDecks(
+    front: String = "el perro",
+    back: String = "A dog is a domesticated descendant of the wolf. ".repeat(6),
+    firstId: Long = 1,
+  ) {
     val names =
       listOf("Japanese::$LONG_NAME", "Japanese::Kanji", "Note types", "Spanish", "Geography")
     names.forEachIndexed { index, name ->
       val deckId = firstId + index
+      seededIds += deckId
       val card =
         WearosCard(
           id = deckId,
           noteId = deckId,
           ord = 0,
           front = front,
-          back = "A dog is a domesticated descendant of the wolf. ".repeat(6),
+          back = back,
           buttonCount = 4,
           nextReviewTimes = listOf("1m", "6m", "1d", "4d"),
         )

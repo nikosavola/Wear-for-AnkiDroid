@@ -1,5 +1,6 @@
 package fi.nikosavola.wearforankidroid.wear
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -16,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -34,6 +36,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,6 +56,7 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.curvedText
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.hypot
 import uniffi.wearos_core.WearosCard
 
@@ -63,12 +67,14 @@ private const val GAP_SWEEP_DEG = 3f
 // A two-line answer only just fits above the curved pills on a 192dp watch at the default size, so
 // any larger text puts the grades in ordinary buttons below it.
 private const val MAX_PILL_FONT_SCALE = 1.02f
-// The answer fades out over the bottom this fraction of the screen, where the arc sits.
+// Share of the screen height that TalkBack's grade elements cover.
 private const val PILL_AREA_FRACTION = 0.42f
 // Arc length of a pill at the bezel. Every pill has the same one, so a tap's angle names its grade.
 private const val PILL_ARC_DP = 66f
 // How far in from the bezel a tap still counts: the pill plus a little slack for a thumb.
 private const val PILL_TOUCH_DEPTH_DP = 54f
+// Thickness of a two-line pill.
+private const val PILL_DEPTH_DP = 40f
 // Slack past the two outer pills' ends.
 private const val PILL_END_SLACK_DEG = 6f
 // Tint of the pill fill over the background. Kept low so the full-strength grade color on top
@@ -86,6 +92,12 @@ internal fun usesLargeTextLayout(cardFontScale: Float): Boolean =
 /** The angle each pill spans on a round screen of [radiusDp]. */
 private fun pillSweepDeg(radiusDp: Float): Float =
   Math.toDegrees((PILL_ARC_DP / radiusDp).toDouble()).toFloat()
+
+/** How far above the bottom of the screen the outer pills reach. */
+private fun pillsHeight(radiusDp: Float, sweepDeg: Float, count: Int): Dp {
+  val halfSweep = Math.toRadians((sweepDeg * count + GAP_SWEEP_DEG * (count - 1)) / 2.0)
+  return (radiusDp - (radiusDp - PILL_DEPTH_DP) * cos(halfSweep).toFloat()).dp
+}
 
 /**
  * The index of the pill under a tap at ([dx], [dy]) from the screen's center, or null off the
@@ -164,7 +176,8 @@ fun GradeEdgeButtons(
   // Segments are opaque (the tint blended over the background) so the answer scrolling underneath
   // never shows through the labels.
   val background = MaterialTheme.colorScheme.background
-  val pillSweep = pillSweepDeg(LocalConfiguration.current.screenWidthDp / 2f)
+  val radiusDp = LocalConfiguration.current.screenWidthDp / 2f
+  val pillSweep = pillSweepDeg(radiusDp)
   // The handler sits on this root Box because Compose only shares a gesture with the node's direct
   // siblings, here the scrolling answer. It never consumes the down, so everything else on the
   // screen sees the gesture as before; a drag that scrolls consumes the moves and cancels the tap.
@@ -200,15 +213,20 @@ fun GradeEdgeButtons(
     // duplicating the
     // accessible overlay below, which is the single labelled + activatable representation.
     Box(modifier = Modifier.fillMaxSize().cachedLayer()) {
-      // Fades a long answer out before it reaches the pills, so no lines show through the gaps
-      // between them. Scrolling still brings every line up into the clear.
-      Box(
-        modifier =
-          Modifier.align(Alignment.BottomCenter)
-            .fillMaxWidth()
-            .fillMaxHeight(PILL_AREA_FRACTION)
-            .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to background)),
-      )
+      // Fades a long answer out within a line of where the outer pills start to cut into it.
+      // Scrolling still brings every line up into the clear.
+      Canvas(modifier = Modifier.fillMaxSize()) {
+        val top = size.height - pillsHeight(radiusDp, pillSweep, grades.size).toPx()
+        val start = top - 6.dp.toPx()
+        drawRect(
+          Brush.verticalGradient(
+            listOf(Color.Transparent, background),
+            startY = start,
+            endY = top + 14.dp.toPx(),
+          ),
+          topLeft = Offset(0f, start),
+        )
+      }
       chrome()
       CurvedLayout(
         modifier = Modifier.clearAndSetSemantics {},
