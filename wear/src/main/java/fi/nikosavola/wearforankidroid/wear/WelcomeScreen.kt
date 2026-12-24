@@ -136,7 +136,7 @@ private fun TransformingLazyColumnScope.emptyDeckPrompt(
           "Open the phone app and press Sync, or tap Refresh. You can also try a demo deck."
         },
       style = MaterialTheme.typography.bodyMedium,
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+      modifier = Modifier.padding(horizontal = roundTextInset(), vertical = 4.dp),
       textAlign = TextAlign.Center,
     )
   }
@@ -210,20 +210,7 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-      item {
-        Text(
-          text = title,
-          style = MaterialTheme.typography.titleMedium,
-          textAlign = TextAlign.Center,
-          modifier =
-            Modifier.padding(
-              start = roundTextInset(),
-              end = roundTextInset(),
-              top = 6.dp + clockGrowth(),
-              bottom = 6.dp,
-            ),
-        )
-      }
+      item { ListTitle(title) }
 
       if (entries.isEmpty()) {
         emptyDeckPrompt(
@@ -274,6 +261,7 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
         )
       }
     }
+    ListEdgeFade()
     DeckPickerRowMenu(
       target = rowMenu,
       onDismiss = { rowMenu = null },

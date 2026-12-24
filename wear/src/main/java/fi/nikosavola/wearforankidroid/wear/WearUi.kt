@@ -1,6 +1,9 @@
 package fi.nikosavola.wearforankidroid.wear
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -8,15 +11,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
+import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
 import androidx.wear.compose.material3.lazy.ResponsiveTransformationSpec
 import androidx.wear.compose.material3.lazy.TransformationSpec
@@ -64,17 +74,16 @@ fun clockAtTop(listState: TransformingLazyColumnState): @Composable () -> Unit {
 }
 
 /**
- * The M3 Expressive edge-morph spec for our lists. It matches the default TransformingLazyColumn
- * transform except for a higher container and content alpha floor at the bezel (0.75, default 0.5),
- * so cards, switches and buttons stay legible near the top and bottom edges. targetValue stays 1.0
- * (fully opaque at the vertical center).
+ * The edge morph for our lists: the default one, except that a row's text is gone by the time the
+ * row reaches the edge, so the round screen never cuts through letters.
  */
 @Composable
 fun rememberEdgeMorphSpec(): TransformationSpec {
-  val edgeAlpha = TransformationVariableSpec(0.75f)
+  val container = TransformationVariableSpec(0.75f)
+  val content = TransformationVariableSpec(0f, transformationZoneExitFraction = 0.6f)
   return rememberTransformationSpec(
-    ResponsiveTransformationSpec.smallScreen(containerAlpha = edgeAlpha, contentAlpha = edgeAlpha),
-    ResponsiveTransformationSpec.largeScreen(containerAlpha = edgeAlpha, contentAlpha = edgeAlpha),
+    ResponsiveTransformationSpec.smallScreen(containerAlpha = container, contentAlpha = content),
+    ResponsiveTransformationSpec.largeScreen(containerAlpha = container, contentAlpha = content),
   )
 }
 
@@ -85,6 +94,49 @@ fun rememberEdgeMorphSpec(): TransformationSpec {
  */
 fun Modifier.cachedLayer(): Modifier =
   graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+
+/** Fades to [background] towards the round edge, solid from [solidInset] outwards. */
+fun DrawScope.drawRoundFade(background: Color, solidInset: Dp, fade: Dp) {
+  val radius = size.minDimension / 2
+  val solid = radius - solidInset.toPx()
+  drawRect(
+    Brush.radialGradient(
+      (solid - fade.toPx()) / radius to Color.Transparent,
+      solid / radius to background,
+      radius = radius,
+    ),
+  )
+}
+
+/** Clear space between a line of text at rest and the round edge. ScreenSweepTest enforces it. */
+internal val SAFE_MARGIN = 6.dp
+
+/** Drawn over a list so text scrolling into the safe margin fades out before the edge cuts it. */
+@Composable
+fun ListEdgeFade(modifier: Modifier = Modifier) {
+  if (!LocalConfiguration.current.isScreenRound) return
+  val background = MaterialTheme.colorScheme.background
+  Canvas(modifier.fillMaxSize().cachedLayer()) { drawRoundFade(background, 0.dp, SAFE_MARGIN) }
+}
+
+/** First row of a list screen, wrapped inside the round edge and clear of the clock above it. */
+@Composable
+fun ListTitle(text: String, modifier: Modifier = Modifier) {
+  Text(
+    text = text,
+    style = MaterialTheme.typography.titleMedium,
+    textAlign = TextAlign.Center,
+    maxLines = 3,
+    overflow = TextOverflow.Ellipsis,
+    modifier =
+      modifier.padding(
+        start = roundTextInset(),
+        end = roundTextInset(),
+        top = 6.dp + clockGrowth(),
+        bottom = 6.dp,
+      ),
+  )
+}
 
 // Share of the screen width kept clear on each side of a round display, where the visible chord
 // narrows away from the centre.

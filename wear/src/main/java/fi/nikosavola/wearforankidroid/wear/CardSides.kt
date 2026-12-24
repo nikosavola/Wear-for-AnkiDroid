@@ -78,17 +78,7 @@ private fun EdgeScrim(topFade: Dp, modifier: Modifier = Modifier, bottomFade: Dp
   val background = MaterialTheme.colorScheme.background
   val round = LocalConfiguration.current.isScreenRound
   Canvas(modifier.fillMaxSize()) {
-    if (round) {
-      val radius = size.minDimension / 2
-      val solid = radius - RING_WIDTH.toPx()
-      drawRect(
-        Brush.radialGradient(
-          (solid - EDGE_FADE.toPx()) / radius to Color.Transparent,
-          solid / radius to background,
-          radius = radius,
-        ),
-      )
-    }
+    if (round) drawRoundFade(background, RING_WIDTH, EDGE_FADE)
     val top = topFade.toPx()
     if (top > 0f) {
       drawRect(

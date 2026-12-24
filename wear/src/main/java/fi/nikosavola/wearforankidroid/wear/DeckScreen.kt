@@ -11,7 +11,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
@@ -53,23 +52,7 @@ internal fun MainActivity.DeckScreen(session: ReviewSession) {
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      item {
-        // Leaf name only and capped, so a long path cannot push the stats off screen.
-        Text(
-          text = deckLeafName(session.getDeckName()),
-          style = MaterialTheme.typography.titleMedium,
-          textAlign = TextAlign.Center,
-          maxLines = 3,
-          overflow = TextOverflow.Ellipsis,
-          modifier =
-            Modifier.padding(
-              start = roundTextInset(),
-              end = roundTextInset(),
-              top = clockGrowth(),
-              bottom = 4.dp,
-            ),
-        )
-      }
+      item { ListTitle(deckLeafName(session.getDeckName())) }
       item {
         StartReviewCard(
           due = due,
@@ -129,12 +112,13 @@ internal fun MainActivity.DeckScreen(session: ReviewSession) {
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.error,
               textAlign = TextAlign.Center,
-              modifier = Modifier.padding(horizontal = 12.dp),
+              modifier = Modifier.padding(horizontal = roundTextInset()),
             )
           }
         }
       }
     }
+    ListEdgeFade()
   }
 }
 

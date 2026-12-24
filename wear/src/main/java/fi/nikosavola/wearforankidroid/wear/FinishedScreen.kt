@@ -74,20 +74,7 @@ fun FinishedScreenContent(
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.Center,
     ) {
-      item {
-        Text(
-          text = "Nice Job! 🎉",
-          style = MaterialTheme.typography.titleMedium,
-          textAlign = TextAlign.Center,
-          modifier =
-            Modifier.padding(
-              start = roundTextInset(),
-              end = roundTextInset(),
-              top = clockGrowth(),
-              bottom = 8.dp,
-            ),
-        )
-      }
+      item { ListTitle("Nice Job! 🎉") }
       item {
         Text(
           text = "You finished your study queue for now.",
@@ -127,6 +114,7 @@ fun FinishedScreenContent(
       }
       newCardControls?.invoke(this)
     }
+    ListEdgeFade()
   }
 }
 

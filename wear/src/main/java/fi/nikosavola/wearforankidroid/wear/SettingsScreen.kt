@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
+import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.foundation.padding
 import androidx.wear.compose.material3.Button
@@ -56,13 +57,7 @@ internal fun MainActivity.SettingsScreen() {
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      item {
-        Text(
-          text = "Settings",
-          style = MaterialTheme.typography.titleMedium,
-          modifier = Modifier.padding(top = 6.dp + clockGrowth(), bottom = 6.dp),
-        )
-      }
+      item { ListTitle("Settings") }
       item {
         SettingChoiceRow(
           label = "Text size",
@@ -144,10 +139,22 @@ internal fun MainActivity.SettingsScreen() {
       appearanceToggles(activity, transformSpec)
       aboutSection(activity, transformSpec)
     }
+    ListEdgeFade()
   }
 }
 
 internal const val PRIVACY_POLICY_ADDRESS = "nikosavola.github.io/Wear-for-AnkiDroid/privacy.html"
+
+private val ABOUT_NOTES =
+  listOf(
+    "Unofficial third-party companion, not affiliated with or endorsed by Anki or AnkiDroid.",
+    "Anki and the Anki logo are trademarks of Anki Software, LLC. AnkiDroid is a trademark of " +
+      "the AnkiDroid Open Source Team.",
+    "AGPL-3.0-or-later. Bundles Anki's rslib scheduler code (AGPL-3.0, Copyright Ankitects Pty " +
+      "Ltd and contributors).",
+    // Zero-width spaces, or the address breaks in the middle of a word.
+    "Source and licence texts: github.com/\u200Bnikosavola/\u200BWear-for-\u200BAnkiDroid",
+  )
 
 /**
  * Trademark and licence notice. Both names describe what the app talks to, so this states plainly
@@ -172,26 +179,12 @@ internal fun TransformingLazyColumnScope.aboutSection(
       modifier = Modifier.padding(horizontal = roundTextInset()),
     )
   }
-  item {
+  items(ABOUT_NOTES) { note ->
     Text(
-      text =
-        "Anki and the Anki logo are trademarks of Anki Software, LLC. AnkiDroid is a trademark " +
-          "of the AnkiDroid Open Source Team. Unofficial third-party companion, not affiliated " +
-          "with or endorsed by either.",
+      text = note,
       style = MaterialTheme.typography.labelSmall,
       textAlign = TextAlign.Center,
-      modifier = Modifier.padding(horizontal = 16.dp),
-    )
-  }
-  item {
-    Text(
-      text =
-        "AGPL-3.0-or-later. Bundles Anki's rslib scheduler code (AGPL-3.0, Copyright Ankitects " +
-          "Pty Ltd and contributors). Source and licence texts: " +
-          "github.com/nikosavola/Wear-for-AnkiDroid. Privacy policy: $PRIVACY_POLICY_ADDRESS",
-      style = MaterialTheme.typography.labelSmall,
-      textAlign = TextAlign.Center,
-      modifier = Modifier.padding(horizontal = 16.dp),
+      modifier = Modifier.padding(horizontal = roundTextInset(), vertical = 4.dp),
     )
   }
   item {
@@ -240,7 +233,7 @@ internal fun <T> SettingChoiceRow(
       modifier = Modifier.padding(bottom = 2.dp),
     )
     FlowRow(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+      modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
       horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
       verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -251,7 +244,7 @@ internal fun <T> SettingChoiceRow(
           checked = value == selected,
           onCheckedChange = { onSelect(value) },
           shapes = TextToggleButtonDefaults.variantAnimatedShapes(),
-          modifier = Modifier.width(maxOf(52.dp, textWidth + 12.dp)),
+          modifier = Modifier.width(maxOf(52.dp, textWidth + 16.dp)),
         ) {
           Text(text, maxLines = 1, style = labelStyle)
         }
