@@ -6,6 +6,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
@@ -63,6 +67,7 @@ internal fun MainActivity.SettingsScreen() {
           label = "Text size",
           options = listOf(0.9f to "S", 1.0f to "M", 1.3f to "L", 1.6f to "XL", 1.8f to "2XL"),
           selected = fontScale,
+          spokenNames = listOf("Small", "Medium", "Large", "Extra large", "Largest"),
           onSelect = { scale ->
             fontScale = scale
             WatchSettings.setFontScale(activity, scale)
@@ -230,6 +235,7 @@ internal fun <T> SettingChoiceRow(
   selected: T,
   onSelect: (T) -> Unit,
   modifier: Modifier = Modifier,
+  spokenNames: List<String> = options.map { it.second },
 ) {
   val labelStyle = MaterialTheme.typography.labelSmall
   val measurer = rememberTextMeasurer()
@@ -246,14 +252,18 @@ internal fun <T> SettingChoiceRow(
       horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
       verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-      options.forEach { (value, text) ->
+      options.forEachIndexed { index, (value, text) ->
         val textWidth =
           with(density) { measurer.measure(text, labelStyle, maxLines = 1).size.width.toDp() }
         TextToggleButton(
           checked = value == selected,
           onCheckedChange = { onSelect(value) },
           shapes = TextToggleButtonDefaults.variantAnimatedShapes(),
-          modifier = Modifier.width(maxOf(52.dp, textWidth + 16.dp)),
+          modifier =
+            Modifier.width(maxOf(52.dp, textWidth + 16.dp)).semantics {
+              contentDescription = spokenNames[index]
+              role = Role.RadioButton
+            },
         ) {
           Text(text, maxLines = 1, style = labelStyle)
         }
