@@ -1,5 +1,6 @@
 package fi.nikosavola.wearforankidroid.wear
 
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -52,7 +53,9 @@ class FinishedScreenTest {
     composeRule.onNodeWithText("Nice Job! 🎉").assertIsDisplayed()
     composeRule.onNodeWithText("REVIEWS").assertIsDisplayed()
     composeRule.onNodeWithText("5").assertIsDisplayed()
-    composeRule.onNodeWithText("Again 1 · Hard 0 · Good 3 · Easy 1").assertIsDisplayed()
+    composeRule.onNodeWithText("Again 1 · Hard 0\nGood 3 · Easy 1").assertIsDisplayed()
+    // The recap is information, so nothing on it may announce or act as a button.
+    composeRule.onNodeWithText("REVIEWS").assertHasNoClickAction()
     composeRule.onNodeWithText("Today: 7 🔥").assertIsDisplayed()
     composeRule.onNodeWithText("Outstanding reviews: 2").assertIsDisplayed()
 
