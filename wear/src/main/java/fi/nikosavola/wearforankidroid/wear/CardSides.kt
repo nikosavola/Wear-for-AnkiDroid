@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +36,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -159,16 +162,25 @@ private fun TopCurvedProgress(text: String, style: CurvedTextStyle) {
   // TalkBack otherwise reads the bare "N/M".
   val spoken = text.replace("/", " of ") + " done"
   val outer = 22.dp + clockGrowth()
-  CurvedLayout(
-    modifier = Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = spoken },
-    anchor = 270f,
-    anchorType = AnchorType.Center,
-  ) {
-    curvedText(
-      text = text,
-      style = style,
-      color = color,
-      modifier = CurvedModifier.padding(outer = outer, inner = 0.dp, before = 0.dp, after = 0.dp),
+  Box(modifier = Modifier.fillMaxSize()) {
+    CurvedLayout(
+      modifier = Modifier.fillMaxSize().clearAndSetSemantics {},
+      anchor = 270f,
+      anchorType = AnchorType.Center,
+    ) {
+      curvedText(
+        text = text,
+        style = style,
+        color = color,
+        modifier = CurvedModifier.padding(outer = outer, inner = 0.dp, before = 0.dp, after = 0.dp),
+      )
+    }
+    // Only as big as the label: a full-screen one would hide the card from TalkBack.
+    Box(
+      Modifier.align(Alignment.TopCenter)
+        .padding(top = outer)
+        .size(width = 48.dp, height = 16.dp)
+        .semantics { contentDescription = spoken },
     )
   }
 }
@@ -240,6 +252,9 @@ internal fun BoxScope.ReviewFront(
         ) {
           onReveal()
         }
+        // Announced when it appears. TalkBack's focus lands on this button, which has no label of
+        // its own because text in a scrolling area is a separate item.
+        .semantics { paneTitle = spokenFront }
         .padding(
           start = cardSidePadding(),
           end = cardSidePadding(),
@@ -353,6 +368,8 @@ internal fun BoxScope.ReviewAnswer(
       Modifier.fillMaxSize()
         .verticalScroll(scrollState)
         .rotaryScroll(scrollState)
+        // Announced when it appears; TalkBack's focus goes to the first grade.
+        .semantics { paneTitle = spokenBack }
         // Extra bottom space so the answer can scroll past the overlay buttons and every line can
         // be brought fully into the clear above them.
         // Top inset clears the curved N/M progress label, which ends about 36dp down.

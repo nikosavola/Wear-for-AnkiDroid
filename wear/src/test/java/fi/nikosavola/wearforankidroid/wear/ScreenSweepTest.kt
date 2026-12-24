@@ -144,8 +144,10 @@ class ScreenSweepTest(private val screenDp: Int, private val fontScale: Float) {
     rule.runOnUiThread { rule.activity.selectDeck(1) }
     rule.waitUntil(5_000) { rule.activity.vm.reviewSession != null }
     rule.runOnUiThread { rule.activity.pushScreen(WatchScreen.Review) }
+    assertAnnounced("el perro")
     walk("question")
     rule.onRoot().performTouchInput { click(center) }
+    assertAnnounced("A dog is")
     walk("answer")
     assertNoProblems()
   }
@@ -171,6 +173,13 @@ class ScreenSweepTest(private val screenDp: Int, private val fontScale: Float) {
     }
     walk("finished")
     assertNoProblems()
+  }
+
+  /** TalkBack speaks a pane's title when the pane appears. */
+  private fun assertAnnounced(start: String) {
+    rule.waitForIdle()
+    val panes = nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.PaneTitle) }
+    assertTrue("announced: $panes", panes.any { it.startsWith(start) })
   }
 
   private fun seedDecks() {
