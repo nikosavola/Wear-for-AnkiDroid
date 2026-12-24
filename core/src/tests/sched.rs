@@ -99,6 +99,7 @@ fn tiny_stability_review_state() -> CardScheduleState {
         fuzz_seed: None,
         fsrs_retention: None,
         fsrs_decay: None,
+        ..Default::default()
     }
 }
 
@@ -121,6 +122,7 @@ pub fn review_state() -> CardScheduleState {
         fuzz_seed: None,
         fsrs_retention: None,
         fsrs_decay: None,
+        ..Default::default()
     }
 }
 
@@ -194,9 +196,10 @@ fn test_parse_deck_options_reads_ankidroid_camel_case_fsrs_keys() {
 
 #[test]
 fn test_format_interval_label_matches_anki_units() {
-    assert_eq!(format_interval_label(30.0), "30s");
-    assert_eq!(format_interval_label(60.0), "1m");
-    assert_eq!(format_interval_label(600.0), "10m");
+    assert_eq!(format_interval_label(30.0), "<30s");
+    assert_eq!(format_interval_label(60.0), "<1m");
+    assert_eq!(format_interval_label(600.0), "<10m");
+    assert_eq!(format_interval_label(1200.0), "20m", "not within the learn-ahead time");
     assert_eq!(format_interval_label(7200.0), "2h");
     assert_eq!(format_interval_label(345_600.0), "4d");
     // rslib timespan.rs: a month is 365/12 days, and hours/months/years keep one decimal.
@@ -217,7 +220,7 @@ fn test_previews_walk_the_learning_ladder() {
     // stock weights) rather than the SM-2 easy interval.
     assert_eq!(
         preview_labels(&config, &new_card, 0),
-        vec!["1m", "6m", "10m", "15d"],
+        vec!["<1m", "<6m", "<10m", "15d"],
         "FSRS replaces the configured easy interval when the deck has weights"
     );
 
@@ -350,6 +353,7 @@ fn test_fsrs_floors_do_not_raise_a_shrinking_interval() {
         fuzz_seed: None,
         fsrs_retention: None,
         fsrs_decay: None,
+        ..Default::default()
     };
     let secs = preview_interval_secs(&config, &state, 0);
     let days = |i: usize| (secs[i] / 86_400.0).round() as i64;
@@ -382,6 +386,7 @@ fn test_fsrs_previews_fall_back_to_default_weights_without_deck_weights() {
         fuzz_seed: None,
         fsrs_retention: Some(0.9),
         fsrs_decay: None,
+        ..Default::default()
     };
     let secs = preview_interval_secs(&config, &state, 0);
     let ours_days = |i: usize| secs[i] / 86_400.0;
@@ -441,9 +446,10 @@ fn test_fsrs_initial_state_matches_reference() {
     assert_fsrs_stability(&config, &new_card, 4, 8.2956);
 
     let difficulty = |ease: i32| advance_state(&config, &new_card, ease, 0).difficulty;
-    assert!((difficulty(1) - 6.4133).abs() < 1e-4);
-    assert!((difficulty(2) - 5.112_171).abs() < 1e-4);
-    assert!((difficulty(3) - 2.118_104).abs() < 1e-4);
+    // Anki stores the difficulty with three decimals.
+    assert!((difficulty(1) - 6.413).abs() < 1e-4);
+    assert!((difficulty(2) - 5.112).abs() < 1e-4);
+    assert!((difficulty(3) - 2.118).abs() < 1e-4);
     assert!((difficulty(4) - 1.0).abs() < 1e-4);
 }
 
@@ -486,7 +492,8 @@ fn test_fsrs_same_day_review_matches_reference() {
     let config = parse_deck_schedule_config(fsrs_options_with(&W21, 0.9)).unwrap();
     let state = CardScheduleState { elapsed_days: 0.0, ..review_state() };
     assert_fsrs_stability(&config, &state, 1, 3.051_249);
-    assert_fsrs_stability(&config, &state, 2, 10.0);
+    // The fsrs release Anki ships lets a same-day Hard lower the stability, as FSRS 6 defines it.
+    assert_fsrs_stability(&config, &state, 2, 5.2491);
     assert_fsrs_stability(&config, &state, 3, 10.0);
     assert_fsrs_stability(&config, &state, 4, 15.534_308);
 }
@@ -771,4 +778,22 @@ fn test_parse_deck_options_reads_per_day_limits() {
     let defaults = parse_deck_schedule_config("{}".to_string()).unwrap();
     assert_eq!(defaults.new_per_day, 20);
     assert_eq!(defaults.reviews_per_day, 200);
+}
+
+#[test]
+fn a_card_graded_the_morning_after_its_queue_was_built_counts_the_night() {
+    let config = parse_deck_schedule_config(fsrs_deck_options()).unwrap();
+    let day_ms = 86_400_000;
+    let evening = 20_000 * day_ms + 20 * 3_600_000;
+    let state = |elapsed_days: f64| CardScheduleState {
+        elapsed_days,
+        last_review_secs: evening / 1_000,
+        ..review_state()
+    };
+    let good = |state: &CardScheduleState, now_ms: i64| {
+        answer(&config, state, 3, Clock::new(now_ms, 0, 4), None).state.stability
+    };
+    let morning = evening + 12 * 3_600_000;
+    assert_eq!(good(&state(0.0), morning), good(&state(1.0), morning));
+    assert_ne!(good(&state(0.0), morning), good(&state(0.0), evening + 60_000));
 }

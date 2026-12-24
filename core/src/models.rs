@@ -4,6 +4,7 @@ use crate::sched::{CardScheduleState, DeckScheduleConfig};
 use serde::{Deserialize, Serialize};
 
 #[derive(uniffi::Record, Serialize, Deserialize, Clone)]
+#[cfg_attr(test, derive(Default))]
 pub struct WearosCard {
     pub id: i64,
     pub note_id: i64,
@@ -29,9 +30,31 @@ pub struct WearosCard {
     /// builds and for the mock fallback, where the shipped labels are all there is.
     #[uniffi(default = None)]
     pub state: Option<CardScheduleState>,
+    /// The subdeck the card is in, when that isn't the batch's own deck.
+    #[uniffi(default = None)]
+    #[serde(default)]
+    pub deck_id: Option<i64>,
+    /// A new card's position (its `due`), which orders the new cards.
+    #[uniffi(default = None)]
+    #[serde(default)]
+    pub new_position: Option<i64>,
+    /// The Anki day a card buried in AnkiDroid comes back on. `None` for every other card.
+    #[uniffi(default = None)]
+    #[serde(default)]
+    pub buried_until_day: Option<i64>,
+}
+
+/// A deck below the batch's deck. Its cards follow its own options, as in Anki.
+#[derive(uniffi::Record, Serialize, Deserialize, Clone)]
+pub struct Subdeck {
+    pub deck_id: i64,
+    /// Full `::`-separated name, which places it in the tree.
+    pub name: String,
+    pub schedule_config: Option<DeckScheduleConfig>,
 }
 
 #[derive(uniffi::Record, Serialize, Deserialize, Clone)]
+#[cfg_attr(test, derive(Default))]
 pub struct WearosDueBatch {
     pub deck_id: i64,
     pub deck_name: String,
@@ -53,6 +76,42 @@ pub struct WearosDueBatch {
     /// since AnkiDroid already applied its own limits. `None` from older phone builds.
     #[uniffi(default = None)]
     pub queue_day: Option<i64>,
+    /// Decks below this one, in Anki's deck order.
+    #[uniffi(default = [])]
+    #[serde(default)]
+    pub subdecks: Vec<Subdeck>,
+    /// The Anki day number of the collection's first day. Anki seeds its daily random card orders
+    /// with the days since then.
+    #[uniffi(default = None)]
+    #[serde(default)]
+    pub first_day: Option<i64>,
+    /// How many cards outside this batch are due on the coming days, for Anki's load balancer.
+    /// Empty when the collection has it off.
+    #[uniffi(default = [])]
+    #[serde(default)]
+    pub due_counts: Vec<DueCounts>,
+    /// The cards among those that share a note with a card in this batch, which `due_counts` leaves
+    /// out. Only needed for presets that bury review siblings.
+    #[uniffi(default = [])]
+    #[serde(default)]
+    pub due_siblings: Vec<DueSibling>,
+}
+
+/// A card outside the batch that shares a note with one in it.
+#[derive(uniffi::Record, Serialize, Deserialize, Clone, Debug)]
+pub struct DueSibling {
+    pub config_id: i64,
+    pub note_id: i64,
+    pub due_day: i64,
+}
+
+/// The cards due per day among the decks that share a preset.
+#[derive(uniffi::Record, Serialize, Deserialize, Clone, Debug)]
+pub struct DueCounts {
+    pub config_id: i64,
+    /// The Anki day number of the first count.
+    pub first_day: i64,
+    pub counts: Vec<i32>,
 }
 
 #[derive(uniffi::Record, Serialize, Deserialize, Clone)]

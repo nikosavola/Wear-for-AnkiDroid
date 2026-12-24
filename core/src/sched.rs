@@ -15,23 +15,22 @@
 //! AnkiDroid still owns the real schedule: these previews only feed the watch UI and the session's
 //! requeue decision, and every grade is reconciled by AnkiDroid on write-back.
 //!
-//! AnkiDroid 2.25 schedules FSRS without putting any FSRS keys in the deck `OPTIONS` payload, so a
-//! deck whose config carries no weights falls back to FSRS's default ones for a card that has its
-//! memory state stored, using the card's own desired retention and decay. A card with no memory
-//! state in such a deck keeps SM-2 labels.
+//! FSRS is a collection-wide switch that the deck config doesn't carry, so the phone works it out
+//! from the cards and sends it along. An empty weight list means FSRS's default weights, as in Anki.
 //!
 //! What the watch cannot reproduce: Anki's load balancer (when enabled it picks a less busy day
-//! inside the fuzz window from other cards' due dates, so day+ labels can be a day or two off), the
-//! day-rollover conversion of long learning steps (`maybe_as_days`), and a memory state Anki would
-//! rebuild from the revlog for a card that has none. Without a fuzz seed (older phone build)
-//! intervals stay unfuzzed.
+//! inside the fuzz window from other cards' due dates, so day+ labels can be a day or two off), and
+//! a memory state Anki would rebuild from the revlog for a card that has none. Without a fuzz seed
+//! (older phone build) intervals stay unfuzzed. `tests/anki_oracle.rs` compares all of this with
+//! recorded sessions of the real Anki.
 
+use crate::day::Clock;
 use crate::models::CoreError;
 use anki_states::{
-    CardState, FsrsMemoryState, INITIAL_EASE_FACTOR, LearnState, NewState, NormalState,
-    RelearnState, ReviewState, SchedulingConfig, SchedulingStates,
+    Balancing, CardState, FsrsMemoryState, INITIAL_EASE_FACTOR, LearnState, NewState, NormalState,
+    Placement, RelearnState, ReviewState, SchedulingConfig, SchedulingStates,
 };
-use fsrs::{FSRS, MemoryState, NextStates};
+use fsrs::{FSRS, ItemState, MemoryState, NextStates};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use serde::{Deserialize, Serialize};
@@ -44,6 +43,8 @@ pub const SECS_PER_DAY: f64 = 86_400.0;
 /// That payload is the legacy schema11 deck-config dict. Every field is best-effort: a missing key
 /// falls back to Anki's own default rather than failing the sync.
 #[derive(uniffi::Record, Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+#[expect(clippy::struct_excessive_bools, reason = "each mirrors one of Anki's deck options")]
 pub struct DeckScheduleConfig {
     /// Learning steps in seconds (`new.delays`, stored in minutes in the legacy dict).
     pub learn_steps: Vec<f64>,
@@ -67,8 +68,7 @@ pub struct DeckScheduleConfig {
     pub lapse_min_interval_days: i32,
     /// FSRS weights: 21 for FSRS-6, 19 or 17 for older presets (the `fsrs` crate fills shorter
     /// lists to 21 the way rslib does), from `fsrs_params_6`, falling back to
-    /// `fsrs_params_5`/`fsrsWeights`. A list of any other length means FSRS is off for this deck
-    /// and SM-2 factors apply instead.
+    /// `fsrs_params_5`/`fsrsWeights`. A list of any other length counts as empty: FSRS's defaults.
     pub fsrs_weights: Vec<f64>,
     /// Desired retention as a fraction (0.9). 0.0 means unset; Anki's default applies.
     pub desired_retention: f64,
@@ -80,23 +80,52 @@ pub struct DeckScheduleConfig {
     pub reviews_per_day: i32,
     /// Where new cards go relative to reviews (`newMix`): 0 mixed in, 1 after, 2 before.
     #[uniffi(default = 0)]
-    #[serde(default)]
     pub new_mix: i32,
     /// Where interday learning cards go relative to reviews (`interdayLearningMix`), same values.
     #[uniffi(default = 0)]
-    #[serde(default)]
     pub interday_learning_mix: i32,
-    /// The batch carried at least one card with a stored FSRS memory state, which means the deck
-    /// schedules with FSRS even though the exposed deck config has no weights (AnkiDroid 2.25).
-    /// Set by the phone after fetching, not parsed from the deck's JSON.
+    /// The batch carried at least one card with a stored FSRS memory state. Only read when [`fsrs`]
+    /// is unknown.
     #[uniffi(default = false)]
-    #[serde(default)]
     pub fsrs_cards_in_deck: bool,
     /// The deck-config preset the deck uses (the legacy dict's `id`), 0 when the payload has none.
     /// Decks sharing a preset share FSRS-ness on AnkiDroid builds that hide the weights.
     #[uniffi(default = 0)]
-    #[serde(default)]
     pub config_id: i64,
+    /// Whether the collection schedules with FSRS. Set by the phone, not parsed from the deck's
+    /// JSON. `None` from older phone builds, where the weights and the cards' memory states decide.
+    #[uniffi(default = None)]
+    pub fsrs: Option<bool>,
+    /// Ease a card graduates with (`new.initialFactor`).
+    #[uniffi(default = 2.5)]
+    pub initial_ease: f64,
+    /// Lapses that make a card a leech (`lapse.leechFails`).
+    #[uniffi(default = 8)]
+    pub leech_threshold: i32,
+    /// Whether a leech is suspended (`lapse.leechAction` 0) or only tagged.
+    #[uniffi(default = false)]
+    pub leech_suspend: bool,
+    /// Which cards wait for the next day once a card of the same note was shown (`new.bury`,
+    /// `rev.bury`, `buryInterdayLearning`).
+    #[uniffi(default = false)]
+    pub bury_new: bool,
+    #[uniffi(default = false)]
+    pub bury_reviews: bool,
+    #[uniffi(default = false)]
+    pub bury_interday_learning: bool,
+    /// Anki's `NewCardGatherPriority` (`newGatherPriority`).
+    #[uniffi(default = 0)]
+    pub new_gather_priority: i32,
+    /// Anki's `NewCardSortOrder` (`newSortOrder`).
+    #[uniffi(default = 0)]
+    pub new_sort_order: i32,
+    /// Anki's `ReviewCardOrder` (`reviewOrder`).
+    #[uniffi(default = 0)]
+    pub review_order: i32,
+    /// The share of reviews wanted on each weekday from Monday on (`easyDaysPercentages`). Empty
+    /// means every day alike.
+    #[uniffi(default = [])]
+    pub easy_days: Vec<f64>,
 }
 
 impl Default for DeckScheduleConfig {
@@ -121,15 +150,38 @@ impl Default for DeckScheduleConfig {
             interday_learning_mix: REVIEW_MIX_MIXED,
             fsrs_cards_in_deck: false,
             config_id: 0,
+            fsrs: None,
+            initial_ease: f64::from(INITIAL_EASE_FACTOR),
+            leech_threshold: 8,
+            leech_suspend: false,
+            bury_new: false,
+            bury_reviews: false,
+            bury_interday_learning: false,
+            new_gather_priority: 0,
+            new_sort_order: 0,
+            review_order: 0,
+            easy_days: Vec::new(),
         }
     }
 }
 
 #[uniffi::export]
 impl DeckScheduleConfig {
-    /// Whether the deck schedules with FSRS (a usable weight list) rather than SM-2.
+    /// Whether the deck schedules with FSRS rather than SM-2.
     pub fn fsrs_enabled(&self) -> bool {
+        self.fsrs.unwrap_or_else(|| self.has_fsrs_weights() || self.fsrs_cards_in_deck)
+    }
+}
+
+impl DeckScheduleConfig {
+    const fn has_fsrs_weights(&self) -> bool {
         matches!(self.fsrs_weights.len(), 17 | 19 | 21)
+    }
+
+    /// Whether this card schedules with FSRS. Without the phone's word for it, a memory state is a
+    /// sign too, since Anki clears them when FSRS is turned off.
+    pub fn card_uses_fsrs(&self, state: &CardScheduleState) -> bool {
+        self.fsrs_enabled() || (self.fsrs.is_none() && state.stability > 0.0)
     }
 }
 
@@ -177,6 +229,22 @@ pub struct CardScheduleState {
     #[uniffi(default = None)]
     #[serde(default)]
     pub fuzz_seed: Option<i64>,
+    /// How often the card has lapsed, which decides when it becomes a leech.
+    #[uniffi(default = 0)]
+    #[serde(default)]
+    pub lapses: i32,
+    /// The Anki day number a review or interday learning card is due. `None` when the phone could
+    /// not tell; the interval and the last review then stand in for it.
+    #[uniffi(default = None)]
+    #[serde(default)]
+    pub due_day: Option<i64>,
+}
+
+impl CardScheduleState {
+    /// Whether the card was answered before. The fuzz seed is card id + reps.
+    pub fn was_answered(&self, card_id: i64) -> bool {
+        self.fuzz_seed != Some(card_id)
+    }
 }
 
 /// Parse AnkiDroid's deck `OPTIONS` JSON (rslib's legacy schema11 dict) into a schedule config.
@@ -230,7 +298,24 @@ pub fn parse_deck_schedule_config(options_json: String) -> Result<DeckScheduleCo
         new_mix: read_review_mix(&root, "newMix"),
         interday_learning_mix: read_review_mix(&root, "interdayLearningMix"),
         fsrs_cards_in_deck: false,
-        config_id: root.get("id").and_then(number_as_i32).map_or(0, i64::from),
+        config_id: root.get("id").and_then(Value::as_i64).unwrap_or(0),
+        fsrs: None,
+        initial_ease: read_f64(new, "initialFactor")
+            .filter(|permille| *permille > 0.0)
+            .map_or(defaults.initial_ease, |permille| permille / 1000.0),
+        leech_threshold: read_i32(lapse, "leechFails").unwrap_or(defaults.leech_threshold),
+        leech_suspend: read_i32(lapse, "leechAction") == Some(LEECH_ACTION_SUSPEND),
+        bury_new: read_bool(new, "bury"),
+        bury_reviews: read_bool(rev, "bury"),
+        bury_interday_learning: read_bool(Some(&root), "buryInterdayLearning"),
+        new_gather_priority: read_i32(Some(&root), "newGatherPriority").unwrap_or(0),
+        new_sort_order: read_i32(Some(&root), "newSortOrder").unwrap_or(0),
+        review_order: read_i32(Some(&root), "reviewOrder").unwrap_or(0),
+        easy_days: root
+            .get("easyDaysPercentages")
+            .and_then(Value::as_array)
+            .map(|days| days.iter().filter_map(Value::as_f64).collect())
+            .unwrap_or_default(),
     })
 }
 
@@ -238,6 +323,9 @@ pub fn parse_deck_schedule_config(options_json: String) -> Result<DeckScheduleCo
 pub const REVIEW_MIX_MIXED: i32 = 0;
 pub const REVIEW_MIX_AFTER: i32 = 1;
 pub const REVIEW_MIX_BEFORE: i32 = 2;
+
+/// Anki's `LeechAction` value that takes a leech out of review.
+const LEECH_ACTION_SUSPEND: i32 = 0;
 
 /// A `ReviewMix` key from the top level of the schema11 dict; anything unknown is Anki's default.
 fn read_review_mix(root: &Value, key: &str) -> i32 {
@@ -283,6 +371,10 @@ fn read_f64(obj: Option<&Value>, key: &str) -> Option<f64> {
     obj?.get(key)?.as_f64().filter(|v| v.is_finite())
 }
 
+fn read_bool(obj: Option<&Value>, key: &str) -> bool {
+    obj.and_then(|v| v.get(key)).and_then(Value::as_bool).unwrap_or(false)
+}
+
 /// Read a JSON number that schema11 stores as a float but means as an integer (e.g. `maxIvl`).
 fn read_i32(obj: Option<&Value>, key: &str) -> Option<i32> {
     read_f64(obj, key).map(|v| v.round() as i32)
@@ -305,11 +397,14 @@ fn minutes_to_secs(v: Option<&Value>) -> Option<Vec<f64>> {
     )
 }
 
-/// Format an interval in seconds the way Anki labels its answer buttons ("45s", "10m", "1.5h",
-/// "4d", "1.2mo", "2.1y"), via rslib's `answer_button_time`.
+/// Anki's learn-ahead window: a learning card due within this many seconds can be studied early.
+pub const LEARN_AHEAD_SECS: i64 = 1_200;
+
+/// Format an interval in seconds the way Anki labels its answer buttons ("<45s", "1.5h", "4d",
+/// "1.2mo", "2.1y"), via rslib's `answer_button_time_collapsible`.
 #[uniffi::export]
 pub fn format_interval_label(seconds: f64) -> String {
-    anki_states::answer_button_time(seconds as f32)
+    anki_states::answer_button_time(seconds as u32, LEARN_AHEAD_SECS as u32)
 }
 
 /// Per-grade intervals, in seconds, ordered Again, Hard, Good, Easy.
@@ -323,11 +418,30 @@ pub fn preview_interval_secs(
     state: &CardScheduleState,
     now_unix_ms: i64,
 ) -> Vec<f64> {
-    let next = next_states(config, state, now_unix_ms);
-    [next.again, next.hard, next.good, next.easy]
-        .into_iter()
+    interval_secs_at(config, state, Clock::without_zone(now_unix_ms), None)
+}
+
+/// [`preview_interval_secs`] for a caller that knows the Anki day.
+pub fn interval_secs_at(
+    config: &DeckScheduleConfig,
+    state: &CardScheduleState,
+    clock: Clock,
+    balancing: Option<Balancing>,
+) -> Vec<f64> {
+    choices(config, state, clock, balancing)
         .map(|choice| f64::from(anki_states::interval_secs(choice)))
-        .collect()
+        .to_vec()
+}
+
+/// The states after Again, Hard, Good and Easy.
+fn choices(
+    config: &DeckScheduleConfig,
+    state: &CardScheduleState,
+    clock: Clock,
+    balancing: Option<Balancing>,
+) -> [CardState; 4] {
+    let next = next_states(config, state, clock, balancing);
+    [next.again, next.hard, next.good, next.easy]
 }
 
 /// The previews as display labels in ease order (Again, Hard, Good, Easy).
@@ -337,10 +451,7 @@ pub fn preview_labels(
     state: &CardScheduleState,
     now_unix_ms: i64,
 ) -> Vec<String> {
-    preview_interval_secs(config, state, now_unix_ms)
-        .iter()
-        .map(|secs| format_interval_label(*secs))
-        .collect()
+    preview_labels_for_buttons(config, state, now_unix_ms, 4)
 }
 
 /// The previews as display labels in the order of the card's own buttons.
@@ -356,13 +467,76 @@ pub fn preview_labels_for_buttons(
     now_unix_ms: i64,
     button_count: i32,
 ) -> Vec<String> {
-    let labels = preview_labels(config, state, now_unix_ms);
+    button_labels_at(config, state, Clock::without_zone(now_unix_ms), None, button_count)
+}
+
+/// [`preview_labels_for_buttons`] for a caller that knows the Anki day.
+pub fn button_labels_at(
+    config: &DeckScheduleConfig,
+    state: &CardScheduleState,
+    clock: Clock,
+    balancing: Option<Balancing>,
+    button_count: i32,
+) -> Vec<String> {
+    let labels = choices(config, state, clock, balancing).map(|choice| {
+        let secs = anki_states::labelled_secs(choice, clock.secs_until_rollover());
+        format_interval_label(f64::from(secs))
+    });
+    for_buttons(labels, button_count)
+}
+
+/// The labels AnkiDroid's provider gives the card.
+///
+/// It writes out every step's plain length, while AnkiDroid's own buttons mark a step within the
+/// learn-ahead time ("<10m") and count one that passes the end of the day in days.
+pub fn provider_labels_at(
+    config: &DeckScheduleConfig,
+    state: &CardScheduleState,
+    clock: Clock,
+    balancing: Option<Balancing>,
+    button_count: i32,
+) -> Vec<String> {
+    let labels = choices(config, state, clock, balancing)
+        .map(|choice| anki_states::answer_button_time(anki_states::interval_secs(choice), 0));
+    for_buttons(labels, button_count)
+}
+
+/// The provider's labels the way AnkiDroid's buttons show them. One that the watch works out
+/// differently is kept as it is.
+pub fn as_on_ankidroids_buttons(
+    shipped: &[String],
+    config: &DeckScheduleConfig,
+    state: &CardScheduleState,
+    clock: Clock,
+    balancing: Option<Balancing>,
+) -> Vec<String> {
+    let button_count = shipped.len() as i32;
+    let plain = provider_labels_at(config, state, clock, balancing, button_count);
+    let shown = button_labels_at(config, state, clock, balancing, button_count);
+    let known = plain.iter().zip(shown);
+    shipped
+        .iter()
+        .zip(known.map(Some).chain(std::iter::repeat(None)))
+        .map(|(shipped, known)| match known {
+            Some((plain, shown)) if digits(shipped) == digits(plain) && shown != *plain => {
+                // The provider's label is in AnkiDroid's language, so only the mark is added.
+                if shown.strip_prefix('<') == Some(plain) { format!("<{shipped}") } else { shown }
+            }
+            _ => shipped.clone(),
+        })
+        .collect()
+}
+
+/// The part of a label that doesn't depend on AnkiDroid's language.
+pub fn digits(label: &str) -> String {
+    label.chars().filter(char::is_ascii_digit).collect()
+}
+
+fn for_buttons([again, hard, good, easy]: [String; 4], button_count: i32) -> Vec<String> {
     match button_count {
-        // Again / Good / Easy: the Hard slot (index 1) is dropped for a 3-button card.
-        3 => vec![labels[0].clone(), labels[2].clone(), labels[3].clone()],
-        2 => vec![labels[0].clone(), labels[2].clone()],
-        // Anything else (including the 4-button default) keeps all four.
-        _ => labels,
+        3 => vec![again, good, easy],
+        2 => vec![again, good],
+        _ => vec![again, hard, good, easy],
     }
 }
 
@@ -377,50 +551,119 @@ pub fn advance_state(
     ease: i32,
     now_unix_ms: i64,
 ) -> CardScheduleState {
-    let next = next_states(config, state, now_unix_ms);
+    answer(config, state, ease, Clock::without_zone(now_unix_ms), None).state
+}
+
+/// When a graded card comes back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NextDue {
+    AtSecs(i64),
+    InDays(i64),
+    /// The card became a leech and was suspended.
+    Never,
+}
+
+/// What a grade does to a card.
+pub struct Answered {
+    pub state: CardScheduleState,
+    pub due: NextDue,
+}
+
+/// Answer the card with `ease`, as rslib's `answer_card` does.
+pub fn answer(
+    config: &DeckScheduleConfig,
+    state: &CardScheduleState,
+    ease: i32,
+    clock: Clock,
+    balancing: Option<Balancing>,
+) -> Answered {
+    let next = next_states(config, state, clock, balancing);
     let chosen = match ease {
         1 => next.again,
         2 => next.hard,
         4 => next.easy,
         _ => next.good,
     };
-    let advanced = match chosen {
-        CardState::Normal(normal) => apply_state(config, state, normal),
-        // Only reachable in a filtered deck, which the context never claims to be.
-        CardState::Filtered(_) => state.clone(),
+    let CardState::Normal(normal) = chosen else {
+        // Only a filtered deck has other states, and the context never claims to be one.
+        return Answered { state: state.clone(), due: NextDue::Never };
+    };
+    let placement = anki_states::placement(chosen, clock.secs_until_rollover());
+    let mut advanced = apply_state(config, state, normal);
+    let due = match placement {
+        Placement::InSecs(secs) => {
+            advanced.queue = QUEUE_LEARN;
+            NextDue::AtSecs(clock.now_secs + i64::from(fuzzed_learning_secs(state, secs)))
+        }
+        Placement::InDays(days) => {
+            advanced.queue = if advanced.card_type == 2 { QUEUE_REVIEW } else { QUEUE_DAY_LEARN };
+            NextDue::InDays(i64::from(days))
+        }
+    };
+    advanced.due_day = match (due, clock.day) {
+        (NextDue::InDays(days), Some(day)) => Some(day.today + days),
+        _ => None,
     };
     // The card was just reviewed, so no time has elapsed on the requeued copy, and Anki's next fuzz
     // seed counts the extra rep.
-    CardScheduleState { elapsed_days: 0.0, fuzz_seed: state.fuzz_seed.map(|s| s + 1), ..advanced }
+    advanced.elapsed_days = 0.0;
+    advanced.last_review_secs = clock.now_secs;
+    advanced.fuzz_seed = state.fuzz_seed.map(|s| s + 1);
+    if let Some(weights) = effective_fsrs_weights(config, state) {
+        let decay = weights.get(20).copied().unwrap_or(fsrs::FSRS5_DEFAULT_DECAY);
+        advanced.fsrs_retention = Some(rounded(desired_retention(config, state) as f32, 100.0));
+        advanced.fsrs_decay = Some(rounded(decay, 1_000.0));
+    }
+    if config.leech_suspend && is_leech(normal) {
+        advanced.queue = QUEUE_SUSPENDED;
+        return Answered { state: advanced, due: NextDue::Never };
+    }
+    Answered { state: advanced, due }
+}
+
+const fn is_leech(state: NormalState) -> bool {
+    match state {
+        NormalState::Review(review) => review.leeched,
+        NormalState::Relearning(relearning) => relearning.review.leeched,
+        NormalState::New(_) | NormalState::Learning(_) => false,
+    }
+}
+
+/// rslib's `learning_ivl_with_fuzz`: up to a quarter longer, at most five minutes.
+fn fuzzed_learning_secs(state: &CardScheduleState, secs: u32) -> u32 {
+    let upper = secs + ((secs as f32) * 0.25).min(300.0).floor() as u32;
+    match state.fuzz_seed {
+        Some(seed) if secs < upper => StdRng::seed_from_u64(seed as u64).random_range(secs..upper),
+        _ => secs,
+    }
 }
 
 /// rslib's next states for this card: the four answers from its current state.
 fn next_states(
     config: &DeckScheduleConfig,
     state: &CardScheduleState,
-    now_unix_ms: i64,
+    clock: Clock,
+    balancing: Option<Balancing>,
 ) -> SchedulingStates {
     let scheduling = SchedulingConfig {
         learn_steps_mins: steps_in_minutes(&config.learn_steps),
         relearn_steps_mins: steps_in_minutes(&config.relearn_steps),
         graduating_interval_good: non_negative(config.graduating_interval_days),
         graduating_interval_easy: non_negative(config.easy_interval_days),
-        // The legacy dict's `new.initialFactor` isn't parsed; Anki's stock 2.5 applies.
-        initial_ease_factor: INITIAL_EASE_FACTOR,
+        initial_ease_factor: config.initial_ease as f32,
         hard_multiplier: config.hard_multiplier as f32,
         easy_multiplier: config.easy_bonus as f32,
         interval_multiplier: config.interval_multiplier as f32,
         maximum_review_interval: non_negative(config.max_interval_days),
-        // Only decides the leech flag, which nothing here reads; Anki's default.
-        leech_threshold: 8,
+        leech_threshold: non_negative(config.leech_threshold),
         lapse_multiplier: config.lapse_multiplier as f32,
         minimum_lapse_interval: non_negative(config.lapse_min_interval_days),
         fuzz_factor: fuzz_factor(state),
-        fsrs_next_states: fsrs_next_states(config, state),
+        fsrs_next_states: fsrs_next_states(config, state, clock),
         fsrs_short_term_with_steps_enabled: false,
         fsrs_allow_short_term: fsrs_allow_short_term(config, state),
     };
-    anki_states::next_states(current_card_state(config, state, now_unix_ms), &scheduling)
+    anki_states::next_states(current_card_state(config, state, clock), &scheduling, balancing)
 }
 
 /// Which of Anki's card types the stored state is.
@@ -449,12 +692,12 @@ fn card_kind(state: &CardScheduleState) -> CardKind {
 ///
 /// rslib reads the learning position from `left % 1000` (steps remaining); the phone ships the step
 /// index derived from it, so this turns it back into steps remaining on the ladder the card type
-/// selects. An unknown index (-1) counts as the first step. A review card's elapsed days follow
-/// current.rs, which clamps the due day to today, so a card is never treated as answered early.
+/// selects. An unknown index (-1) counts as the first step. A review card's elapsed days are its
+/// interval plus the days it is overdue; a card is never treated as answered early.
 fn current_card_state(
     config: &DeckScheduleConfig,
     state: &CardScheduleState,
-    now_unix_ms: i64,
+    clock: Clock,
 ) -> CardState {
     let interval = state.interval_days.round().max(0.0) as u32;
     let ease_factor = ease_factor(state);
@@ -463,7 +706,7 @@ fn current_card_state(
         difficulty: state.difficulty as f32,
     });
     let elapsed_secs = if state.last_review_secs > 0 {
-        u32::try_from(now_unix_ms / 1000 - state.last_review_secs).unwrap_or(0)
+        u32::try_from(clock.now_secs - state.last_review_secs).unwrap_or(0)
     } else {
         0
     };
@@ -477,14 +720,19 @@ fn current_card_state(
             memory_state,
         }
     };
+    let elapsed_days = match (state.due_day, clock.day) {
+        (Some(due), Some(day)) => interval + u32::try_from(day.today - due).unwrap_or(0),
+        _ => (elapsed_days(state) as u32).max(interval),
+    };
+    let lapses = non_negative(state.lapses);
     match card_kind(state) {
         CardKind::New => NewState { position: 0 }.into(),
         CardKind::Learn => learn_state(&config.learn_steps).into(),
         CardKind::Review => ReviewState {
             scheduled_days: interval,
-            elapsed_days: (elapsed_days(state) as u32).max(interval),
+            elapsed_days,
             ease_factor,
-            lapses: 0,
+            lapses,
             leeched: false,
             memory_state,
         }
@@ -495,7 +743,7 @@ fn current_card_state(
                 scheduled_days: interval,
                 elapsed_days: interval,
                 ease_factor,
-                lapses: 0,
+                lapses,
                 leeched: false,
                 memory_state,
             },
@@ -513,44 +761,46 @@ fn apply_state(
     next: NormalState,
 ) -> CardScheduleState {
     let with_memory = |memory: Option<FsrsMemoryState>| CardScheduleState {
-        stability: memory.map_or(0.0, |m| f64::from(m.stability)),
-        difficulty: memory.map_or(0.0, |m| f64::from(m.difficulty)),
+        stability: memory.map_or(0.0, |m| rounded(m.stability, 10_000.0)),
+        difficulty: memory.map_or(0.0, |m| rounded(m.difficulty, 1_000.0)),
         ..state.clone()
     };
     match next {
         NormalState::New(_) => {
-            CardScheduleState { queue: 0, card_type: 0, learning_step: 0, ..with_memory(None) }
+            CardScheduleState { card_type: 0, learning_step: 0, ..with_memory(None) }
         }
         NormalState::Learning(learn) => CardScheduleState {
-            queue: learning_queue(learn.scheduled_secs),
             card_type: 1,
             learning_step: step_index(config.learn_steps.len(), learn.remaining_steps),
             ..with_memory(learn.memory_state)
         },
         NormalState::Review(review) => CardScheduleState {
-            queue: 2,
             card_type: 2,
             interval_days: f64::from(review.scheduled_days),
             learning_step: -1,
             ease_factor: stored_ease(review.ease_factor),
+            lapses: review.lapses as i32,
             ..with_memory(review.memory_state)
         },
         NormalState::Relearning(relearn) => CardScheduleState {
-            queue: learning_queue(relearn.learning.scheduled_secs),
             card_type: 3,
             interval_days: f64::from(relearn.review.scheduled_days),
             learning_step: step_index(config.relearn_steps.len(), relearn.learning.remaining_steps),
             ease_factor: stored_ease(relearn.review.ease_factor),
+            lapses: relearn.review.lapses as i32,
             ..with_memory(relearn.learning.memory_state)
         },
     }
 }
 
-/// Anki's learn queue (1) for an intraday step, its day-learn queue (3) for a step of a day or
-/// more. rslib decides this against the collection's next rollover, which the watch doesn't have.
-const fn learning_queue(scheduled_secs: u32) -> i32 {
-    if scheduled_secs < 86_400 { 1 } else { 3 }
-}
+/// Anki's card queues.
+pub const QUEUE_SUSPENDED: i32 = -1;
+pub const QUEUE_NEW: i32 = 0;
+/// Learning steps that fall within the day.
+pub const QUEUE_LEARN: i32 = 1;
+pub const QUEUE_REVIEW: i32 = 2;
+/// Learning steps that reach a later day.
+pub const QUEUE_DAY_LEARN: i32 = 3;
 
 /// Steps remaining for a card on step `index` of a ladder of `len` steps (rslib's `left % 1000`).
 fn remaining_steps(len: usize, index: i32) -> u32 {
@@ -565,6 +815,11 @@ fn step_index(len: usize, remaining_steps: u32) -> i32 {
     }
     let remaining = (remaining_steps % 1000) as usize;
     len.saturating_sub(remaining).min(len - 1) as i32
+}
+
+/// Anki stores a card's FSRS values with a few decimals and schedules from what it stored.
+fn rounded(value: f32, scale: f32) -> f64 {
+    f64::from((value * scale).round() / scale)
 }
 
 /// rslib stores the ease factor as permille (`(ease * 1000).round() as u16`).
@@ -586,40 +841,66 @@ fn non_negative(value: i32) -> u32 {
 ///
 /// A card with no memory state gets FSRS's initial values. rslib would first rebuild one from the
 /// revlog for a non-new card; the watch has no revlog, so such a card is treated as fresh.
-fn fsrs_next_states(config: &DeckScheduleConfig, state: &CardScheduleState) -> Option<NextStates> {
+fn fsrs_next_states(
+    config: &DeckScheduleConfig,
+    state: &CardScheduleState,
+    clock: Clock,
+) -> Option<NextStates> {
     let weights = effective_fsrs_weights(config, state)?;
     let fsrs = FSRS::new(&weights).ok()?;
-    // Retention outside what Anki's options screen allows would only come from a malformed dict.
-    let config_retention = if config.fsrs_enabled() { config.desired_retention } else { 0.0 };
-    let retention = state
-        .fsrs_retention
-        .or(if config_retention > 0.0 { Some(config_retention) } else { None })
-        .unwrap_or(0.9);
+    let retention = desired_retention(config, state) as f32;
     let memory_state = (state.stability > 0.0).then_some(MemoryState {
         stability: state.stability as f32,
         difficulty: state.difficulty as f32,
     });
-    let days_elapsed = u32::try_from(elapsed_days(state)).unwrap_or(0);
-    fsrs.next_states(memory_state, retention.clamp(0.7, 0.99) as f32, days_elapsed).ok()
+    let days_elapsed = days_since_review(state, clock);
+    let mut next = fsrs.next_states(memory_state, retention, days_elapsed).ok()?;
+    if let Some(memory) = memory_state
+        && days_elapsed == 0
+    {
+        let stability = same_day_hard_stability(&weights, memory.stability);
+        next.hard = ItemState {
+            memory: MemoryState { stability, ..next.hard.memory },
+            interval: fsrs.next_interval(Some(stability), retention, 2),
+        };
+    }
+    Some(next)
 }
 
-/// The weights to schedule with: the deck config's when it carries them, else FSRS's defaults when
-/// FSRS is on despite a weightless config. AnkiDroid 2.25 schedules FSRS but leaves the deck
-/// `OPTIONS` payload without any FSRS keys, so the phone flags a deck whose batch carried a card
-/// with a stored memory state; a card with its own memory state also counts. The card's own decay
-/// overrides the default weights' last slot. `None` means the deck schedules with SM-2.
+/// The retention to schedule for. The one stored on the card follows a deck's override of the preset,
+/// which the config doesn't show, but only with two decimals.
+fn desired_retention(config: &DeckScheduleConfig, state: &CardScheduleState) -> f64 {
+    let preset = Some(config.desired_retention).filter(|r| *r > 0.0).unwrap_or(0.9);
+    let overridden = state.fsrs_retention.filter(|r| *r > 0.0 && (r - preset).abs() > 0.0051);
+    // Values Anki's options screen doesn't allow would only come from a malformed dict.
+    overridden.unwrap_or(preset).clamp(0.7, 0.99)
+}
+
+/// FSRS-6's short-term stability after Hard. The `fsrs` crate from 6.0 on never lets Hard lower the
+/// stability within a day; the 5.2.0 that Anki 26.05 uses does.
+fn same_day_hard_stability(weights: &[f32], stability: f32) -> f32 {
+    let w = |i: usize| weights.get(i).copied().unwrap_or(0.0);
+    let increase = (w(17) * (w(18) - 1.0)).exp() * stability.powf(-w(19));
+    (stability * increase).clamp(0.001, 36_500.0)
+}
+
+/// The weights to schedule with: the deck config's, or FSRS's defaults when it has none, with the
+/// card's own decay in their last slot. `None` means the card schedules with SM-2.
 fn effective_fsrs_weights(
     config: &DeckScheduleConfig,
     state: &CardScheduleState,
 ) -> Option<Vec<f32>> {
-    if config.fsrs_enabled() {
-        return Some(config.fsrs_weights.iter().map(|w| *w as f32).collect());
-    }
-    if state.stability <= 0.0 && !config.fsrs_cards_in_deck {
+    if !config.card_uses_fsrs(state) {
         return None;
     }
+    if config.has_fsrs_weights() {
+        return Some(config.fsrs_weights.iter().map(|w| *w as f32).collect());
+    }
     let mut weights = fsrs::DEFAULT_PARAMETERS.to_vec();
-    if let Some(decay) = state.fsrs_decay.filter(|d| *d > 0.0) {
+    // The card's decay shows weights the phone didn't send. It is stored rounded, so one that matches
+    // the default is the default.
+    let differs = |decay: &f64| (decay - f64::from(weights[20])).abs() > 0.001;
+    if let Some(decay) = state.fsrs_decay.filter(|d| *d > 0.0).filter(differs) {
         weights[20] = decay as f32;
     }
     Some(weights)
@@ -645,6 +926,22 @@ fn fuzz_factor(state: &CardScheduleState) -> Option<f32> {
 /// fraction.
 fn elapsed_days(state: &CardScheduleState) -> i64 {
     state.elapsed_days.max(0.0).round() as i64
+}
+
+/// Anki looks the last review up in its log when the card doesn't carry the time, as cards last
+/// reviewed in an older version don't. A review card was then reviewed one interval before it is due.
+fn days_since_review(state: &CardScheduleState, clock: Clock) -> u32 {
+    let days = match (state.due_day, clock.day) {
+        // The state's own count is from when the queue was built, maybe yesterday.
+        (_, Some(day)) if state.last_review_secs > 0 => {
+            (day.ends_at_secs - state.last_review_secs) / 86_400
+        }
+        (Some(due), Some(day)) if state.queue == QUEUE_REVIEW => {
+            day.today - due + state.interval_days.round() as i64
+        }
+        _ => elapsed_days(state),
+    };
+    u32::try_from(days).unwrap_or(0)
 }
 
 /// The card's SM-2 ease factor, or Anki's initial 2.5 when the card carries none.

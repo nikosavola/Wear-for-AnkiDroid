@@ -12,5 +12,5 @@ publish = false
 fsrs = { version = "6.6.2", default-features = false }
 # The alloc feature is for WeightedIndex in load_balancer.rs.
 rand = { version = "0.9.4", default-features = false, features = ["std_rng", "alloc"] }
-# Only for the `Datelike` trait that load_balancer.rs imports. The code path is unreachable here.
+# For the weekdays in load_balancer.rs.
 chrono = { version = "0.4.41", default-features = false }

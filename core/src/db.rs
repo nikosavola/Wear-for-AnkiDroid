@@ -1,7 +1,7 @@
 //! SQLite-backed local buffer for card answers, plus the connection bootstrap.
 
 use crate::models::{CoreError, WearosAnswer};
-use crate::util::unix_secs;
+use crate::util::{unix_millis, unix_secs};
 use rusqlite::{Connection, params};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -120,9 +120,10 @@ pub fn init_database(db_path: String) -> Result<(), CoreError> {
         )",
         [],
     )?;
+    // The table name differs from older versions, whose key allowed a card in one deck only.
     conn.execute(
-        "CREATE TABLE IF NOT EXISTS pool_cards (
-            card_id INTEGER PRIMARY KEY,
+        "CREATE TABLE IF NOT EXISTS pool_deck_cards (
+            card_id INTEGER NOT NULL,
             deck_id INTEGER NOT NULL,
             note_id INTEGER NOT NULL,
             ord INTEGER NOT NULL,
@@ -131,24 +132,47 @@ pub fn init_database(db_path: String) -> Result<(), CoreError> {
             due_day INTEGER,
             due_at_secs INTEGER,
             is_new INTEGER NOT NULL,
-            graded INTEGER NOT NULL DEFAULT 0
+            graded INTEGER NOT NULL DEFAULT 0,
+            settled_at_ms INTEGER,
+            PRIMARY KEY (deck_id, card_id)
         )",
         [],
     )?;
-    // Missing columns on a DB created before they existed; the CREATE above covers fresh DBs.
-    migrate_column(&conn, "pool_cards", "graded", "INTEGER NOT NULL DEFAULT 0")?;
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_pool_deck_cards_card_id ON pool_deck_cards(card_id)",
+        [],
+    )?;
+    if column_exists(&conn, "pool_cards", "card")? {
+        migrate_column(&conn, "pool_cards", "graded", "INTEGER NOT NULL DEFAULT 0")?;
+        conn.execute_batch(
+            "BEGIN;
+             INSERT OR IGNORE INTO pool_deck_cards
+                 (card_id, deck_id, note_id, ord, position, card, due_day, due_at_secs, is_new, graded)
+             SELECT card_id, deck_id, note_id, ord, position, card, due_day, due_at_secs, is_new, graded
+               FROM pool_cards;
+             DROP TABLE pool_cards;
+             COMMIT;",
+        )?;
+    }
+    // Missing columns on a DB created before they existed.
+    migrate_column(&conn, "pool_deck_cards", "settled_at_ms", "INTEGER")?;
     migrate_column(&conn, "pool_decks", "queue_day", "INTEGER")?;
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_pool_cards_deck_id ON pool_cards(deck_id)", [])?;
+    migrate_column(&conn, "pool_decks", "extras", "BLOB")?;
+    migrate_column(&conn, "pool_decks", "first_day", "INTEGER")?;
     conn.execute(
         "CREATE TABLE IF NOT EXISTS grade_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             deck_id INTEGER NOT NULL,
             card_id INTEGER NOT NULL,
             day INTEGER NOT NULL,
-            kind INTEGER NOT NULL
+            kind INTEGER NOT NULL,
+            note_id INTEGER NOT NULL DEFAULT 0,
+            buries INTEGER NOT NULL DEFAULT 0
         )",
         [],
     )?;
+    migrate_column(&conn, "grade_log", "note_id", "INTEGER NOT NULL DEFAULT 0")?;
+    migrate_column(&conn, "grade_log", "buries", "INTEGER NOT NULL DEFAULT 0")?;
     conn.execute(
         "DELETE FROM grade_log WHERE day < ?1",
         params![unix_secs().div_euclid(86_400) - GRADE_LOG_RETENTION_DAYS],
@@ -314,8 +338,17 @@ pub fn record_unplaced_answers(ids: Vec<String>) -> Result<u32, CoreError> {
 pub fn remove_buffered_answers(ids: Vec<String>) -> Result<(), CoreError> {
     let mut conn = get_db_connection()?;
     let tx = conn.transaction()?;
+    let now_ms = unix_millis() as i64;
 
     for id in ids {
+        // A batch that the phone read before now may still have the card as it was before the grade.
+        tx.execute(
+            "UPDATE pool_deck_cards SET settled_at_ms = ?2
+              WHERE graded = 1 AND (note_id, ord) IN (
+                  SELECT note_id, card_ord FROM buffered_answers WHERE id = ?1
+              )",
+            params![id, now_ms],
+        )?;
         tx.execute("DELETE FROM buffered_answers WHERE id = ?1", params![id])?;
     }
 

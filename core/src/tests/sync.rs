@@ -22,6 +22,7 @@ fn test_serialization_due_batch() {
         due_at_secs: None,
         state: None,
         queued_day: None,
+        ..Default::default()
     };
     let batch = WearosDueBatch {
         deck_id: 123,
@@ -31,6 +32,7 @@ fn test_serialization_due_batch() {
         fetched_at_ms: 0,
         schedule_config: None,
         queue_day: None,
+        ..Default::default()
     };
 
     let bytes = serialize_due_batch(batch).unwrap();
@@ -56,6 +58,7 @@ fn card_with_front(front: &str) -> WearosCard {
         due_at_secs: None,
         state: None,
         queued_day: None,
+        ..Default::default()
     }
 }
 
@@ -72,6 +75,7 @@ fn test_due_batch_is_zstd_framed_and_smaller() {
         fetched_at_ms: 0,
         schedule_config: None,
         queue_day: None,
+        ..Default::default()
     };
     let bytes = serialize_due_batch(batch).unwrap();
     // zstd frame magic number (little-endian 0xFD2FB528).
@@ -93,6 +97,7 @@ fn test_due_batch_round_trips_via_zstd_proto() {
         fetched_at_ms: 0,
         schedule_config: None,
         queue_day: None,
+        ..Default::default()
     };
     let restored = deserialize_due_batch(serialize_due_batch(batch).unwrap()).unwrap();
     assert_eq!(restored.deck_id, 55);
@@ -205,6 +210,7 @@ fn test_due_batch_round_trips_schedule_config_and_card_state() {
         due_at_secs: None,
         state: Some(review_state()),
         queued_day: None,
+        ..Default::default()
     };
     let batch = WearosDueBatch {
         deck_id: 1,
@@ -214,6 +220,7 @@ fn test_due_batch_round_trips_schedule_config_and_card_state() {
         fetched_at_ms: 0,
         schedule_config: Some(config),
         queue_day: None,
+        ..Default::default()
     };
 
     let decoded = deserialize_due_batch(serialize_due_batch(batch).unwrap()).unwrap();
@@ -245,11 +252,13 @@ fn test_due_batch_without_scheduler_data_decodes_as_none() {
             due_at_secs: None,
             state: None,
             queued_day: None,
+            ..Default::default()
         }],
         rollover_hour: 4,
         fetched_at_ms: 0,
         schedule_config: None,
         queue_day: None,
+        ..Default::default()
     };
 
     let decoded = deserialize_due_batch(serialize_due_batch(batch).unwrap()).unwrap();
@@ -273,6 +282,7 @@ fn test_due_batch_round_trips_new_pool_fields() {
         due_at_secs: Some(1_791_331_200),
         state: Some(CardScheduleState { last_review_secs: 1_700_000_000, ..Default::default() }),
         queued_day: None,
+        ..Default::default()
     };
     let batch = WearosDueBatch {
         deck_id: 1,
@@ -286,6 +296,7 @@ fn test_due_batch_round_trips_new_pool_fields() {
         rollover_hour: 5,
         fetched_at_ms: 1_791_331_200_000,
         queue_day: None,
+        ..Default::default()
     };
 
     let decoded = deserialize_due_batch(serialize_due_batch(batch).unwrap()).unwrap();
@@ -314,6 +325,7 @@ fn test_zero_limits_and_midnight_rollover_survive_the_wire() {
         due_at_secs: None,
         state: Some(CardScheduleState { last_review_secs: 0, ..Default::default() }),
         queued_day: None,
+        ..Default::default()
     };
     let batch = WearosDueBatch {
         deck_id: 1,
@@ -327,6 +339,7 @@ fn test_zero_limits_and_midnight_rollover_survive_the_wire() {
         rollover_hour: 0,
         fetched_at_ms: 0,
         queue_day: None,
+        ..Default::default()
     };
 
     let decoded = deserialize_due_batch(serialize_due_batch(batch).unwrap()).unwrap();

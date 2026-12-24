@@ -24,6 +24,7 @@ fn test_review_session_state_machine() {
         due_at_secs: None,
         state: None,
         queued_day: None,
+        ..Default::default()
     };
     let card2 = WearosCard {
         id: 2,
@@ -37,6 +38,7 @@ fn test_review_session_state_machine() {
         due_at_secs: None,
         state: None,
         queued_day: None,
+        ..Default::default()
     };
     let batch = WearosDueBatch {
         deck_id: 123,
@@ -46,6 +48,7 @@ fn test_review_session_state_machine() {
         fetched_at_ms: 0,
         schedule_config: None,
         queue_day: None,
+        ..Default::default()
     };
 
     let session = ReviewSession::new(batch);
@@ -103,6 +106,7 @@ fn test_review_session_undo() {
         due_at_secs: None,
         state: None,
         queued_day: None,
+        ..Default::default()
     };
     let batch = WearosDueBatch {
         deck_id: 1,
@@ -112,6 +116,7 @@ fn test_review_session_undo() {
         fetched_at_ms: 0,
         schedule_config: None,
         queue_day: None,
+        ..Default::default()
     };
     let session = ReviewSession::new(batch);
 
@@ -161,6 +166,7 @@ fn learning_card(id: i64) -> WearosCard {
         due_at_secs: None,
         state: None,
         queued_day: None,
+        ..Default::default()
     }
 }
 
@@ -173,6 +179,7 @@ fn single_card_session(card: WearosCard) -> ReviewSession {
         fetched_at_ms: 0,
         schedule_config: None,
         queue_day: None,
+        ..Default::default()
     })
 }
 
@@ -187,6 +194,7 @@ fn test_upcoming_card_ids_skip_the_current_card() {
         fetched_at_ms: 0,
         schedule_config: None,
         queue_day: None,
+        ..Default::default()
     });
     assert_eq!(session.upcoming_card_ids(1), vec![2]);
     assert_eq!(session.upcoming_card_ids(5), vec![2, 3]);
@@ -204,6 +212,7 @@ fn test_progress_fraction_tracks_graduated_over_initial() {
         fetched_at_ms: 0,
         schedule_config: None,
         queue_day: None,
+        ..Default::default()
     });
     assert!(session.get_progress_fraction().abs() < f32::EPSILON);
 
@@ -220,6 +229,7 @@ fn test_progress_fraction_tracks_graduated_over_initial() {
         fetched_at_ms: 0,
         schedule_config: None,
         queue_day: None,
+        ..Default::default()
     });
     assert!(empty.get_progress_fraction().abs() < f32::EPSILON);
 }
@@ -263,6 +273,7 @@ fn test_remaining_batch_keeps_a_requeued_card_at_the_back() {
         fetched_at_ms: 0,
         schedule_config: None,
         queue_day: None,
+        ..Default::default()
     });
 
     // Again requeues card 1, so it comes back behind card 2.
@@ -285,6 +296,7 @@ fn test_remaining_batch_carries_deck_identity_and_config() {
         fetched_at_ms: 0,
         schedule_config: Some(sm2_deck_config()),
         queue_day: None,
+        ..Default::default()
     });
 
     let batch = session.remaining_batch();
@@ -314,6 +326,7 @@ fn test_interval_index_maps_ease_for_3_and_4_buttons() {
         due_at_secs: None,
         state: None,
         queued_day: None,
+        ..Default::default()
     };
     let s3 = single_card_session(three.clone());
     s3.answer_card(3, 0).unwrap();
@@ -375,6 +388,7 @@ fn test_undo_ends_once_the_phone_has_the_answer() {
         due_at_secs: None,
         state: None,
         queued_day: None,
+        ..Default::default()
     };
     let session = ReviewSession::new(WearosDueBatch {
         deck_id: 1,
@@ -384,6 +398,7 @@ fn test_undo_ends_once_the_phone_has_the_answer() {
         fetched_at_ms: 0,
         schedule_config: None,
         queue_day: None,
+        ..Default::default()
     });
     session.answer_card(3, 1000).unwrap();
     assert!(session.can_undo());
@@ -439,6 +454,7 @@ fn test_session_summary() {
         due_at_secs: None,
         state: None,
         queued_day: None,
+        ..Default::default()
     };
     let batch = WearosDueBatch {
         deck_id: 1,
@@ -448,6 +464,7 @@ fn test_session_summary() {
         fetched_at_ms: 0,
         schedule_config: None,
         queue_day: None,
+        ..Default::default()
     };
     let session = ReviewSession::new(batch);
 
@@ -527,6 +544,7 @@ fn learning_card_with_state(id: i64) -> WearosCard {
         due_at_secs: None,
         state: Some(CardScheduleState { queue: 1, learning_step: 0, ..Default::default() }),
         queued_day: None,
+        ..Default::default()
     }
 }
 
@@ -542,6 +560,7 @@ fn test_requeued_card_gets_recomputed_previews() {
         fetched_at_ms: 0,
         schedule_config: Some(sm2_deck_config()),
         queue_day: None,
+        ..Default::default()
     });
 
     // Good on the first step advances the card to the second step, so it requeues (its shipped
@@ -552,7 +571,7 @@ fn test_requeued_card_gets_recomputed_previews() {
     let requeued = session.get_current_card().expect("card requeued");
     assert_eq!(
         requeued.next_review_times,
-        vec!["1m", "10m", "1d", "4d"],
+        vec!["<1m", "<10m", "1d", "4d"],
         "previews are recomputed for the step the card is now on, not the stale shipped ones"
     );
     // The recomputed state is carried forward so a further grade stays consistent.
@@ -574,6 +593,7 @@ fn test_card_without_state_keeps_shipped_labels() {
         fetched_at_ms: 0,
         schedule_config: Some(sm2_deck_config()),
         queue_day: None,
+        ..Default::default()
     });
 
     session.reveal_answer();
@@ -594,6 +614,7 @@ fn test_session_without_schedule_config_keeps_shipped_labels() {
         fetched_at_ms: 0,
         schedule_config: None,
         queue_day: None,
+        ..Default::default()
     });
 
     session.reveal_answer();
@@ -624,6 +645,7 @@ fn test_requeue_cap_follows_the_deck_step_count() {
         fetched_at_ms: 0,
         schedule_config: Some(config),
         queue_day: None,
+        ..Default::default()
     });
 
     // Three Goods walk to the last step; the fourth graduates the card out of the session.
@@ -653,6 +675,7 @@ fn test_requeue_decision_uses_computed_interval_not_stale_label() {
         fetched_at_ms: 0,
         schedule_config: Some(sm2_deck_config()),
         queue_day: None,
+        ..Default::default()
     });
 
     session.reveal_answer();
@@ -679,6 +702,7 @@ fn test_card_without_state_uses_the_shipped_label_for_the_requeue_decision() {
         fetched_at_ms: 0,
         schedule_config: Some(sm2_deck_config()),
         queue_day: None,
+        ..Default::default()
     });
 
     session.reveal_answer();
@@ -703,6 +727,7 @@ fn test_repeating_hard_terminates_the_session() {
         fetched_at_ms: 0,
         schedule_config: Some(sm2_deck_config()),
         queue_day: None,
+        ..Default::default()
     });
 
     let cap = 2 + 1; // learn_steps.len() + 1
@@ -728,12 +753,12 @@ fn test_preview_labels_follow_the_cards_button_count() {
 
     assert_eq!(
         preview_labels_for_buttons(&config, &new_card, 0, 4),
-        vec!["1m", "6m", "10m", "4d"],
+        vec!["<1m", "<6m", "<10m", "4d"],
         "4-button cards keep Again/Hard/Good/Easy"
     );
     assert_eq!(
         preview_labels_for_buttons(&config, &new_card, 0, 3),
-        vec!["1m", "10m", "4d"],
+        vec!["<1m", "<10m", "4d"],
         "3-button cards drop the Hard slot"
     );
 }
