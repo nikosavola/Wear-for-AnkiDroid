@@ -20,7 +20,6 @@ import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.EdgeButtonSize
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
-import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.SwitchButton
 import androidx.wear.compose.material3.Text
@@ -36,6 +35,7 @@ internal fun MainActivity.DeckScreen(session: ReviewSession) {
   val transformSpec = rememberEdgeMorphSpec()
   ScreenScaffold(
     scrollState = listState,
+    timeText = clockAtTop(listState),
     edgeButton = {
       EdgeButton(onClick = { clearSession() }, buttonSize = EdgeButtonSize.Medium) { Text("Decks") }
     },
@@ -132,7 +132,6 @@ internal fun MainActivity.DeckScreen(session: ReviewSession) {
         }
       }
     }
-    ScrollIndicator(listState, Modifier.fillMaxSize())
   }
 }
 
