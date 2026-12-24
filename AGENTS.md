@@ -38,6 +38,8 @@ To cross-compile the Rust `.so` libraries for Android (`arm64-v8a`, `x86_64`) an
 JAVA_HOME=<jdk21> ./gradlew generateBindings
 ```
 
+You rarely need it by hand. Compiling Kotlin, the unit tests and lint run `generateKotlinBindings`, which only needs the host build, and packaging an APK cross-compiles the `.so` libraries (`compileRustAndroid*`).
+
 ### Check that everything compiles
 To check that all Android subprojects compile, run:
 ```bash
@@ -192,7 +194,7 @@ declares with `android:enabled="@bool/enablePlatformAppFunctionService"` so it o
   36.0 images have the service but no shell command, and the Wear OS 7 (API 37) emulator has both. A
   returned `PendingIntent` is launched with
   `--pending-intent-path property/androidAppfunctionsReturnValue`.
-- `ksp*Kotlin` tasks depend on `:generateBindings` like the compile tasks, or a clean build fails.
+- `ksp*Kotlin` tasks depend on `:generateKotlinBindings` like the compile tasks, or a clean build fails.
 
 ---
 

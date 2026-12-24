@@ -99,7 +99,12 @@ tasks
   .matching {
     (it.name.startsWith("compile") || it.name.startsWith("ksp")) && it.name.endsWith("Kotlin")
   }
-  .configureEach { dependsOn(":generateBindings") }
+  .configureEach { dependsOn(":generateKotlinBindings") }
+
+// Only packaging needs the Android libraries, so unit tests and lint skip the NDK builds.
+tasks
+  .matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }
+  .configureEach { dependsOn(":compileRustAndroidWear") }
 
 ksp { arg("appfunctions:aggregateAppFunctions", "true") }
 
