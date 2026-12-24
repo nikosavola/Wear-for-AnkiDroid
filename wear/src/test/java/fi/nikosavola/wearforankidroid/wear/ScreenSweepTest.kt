@@ -138,6 +138,13 @@ class ScreenSweepTest(private val screenDp: Int, private val fontScale: Float) {
   }
 
   @Test
+  fun `the about screen`() {
+    rule.runOnUiThread { rule.activity.pushScreen(WatchScreen.About) }
+    sweep.walk("about")
+    assertNoProblems()
+  }
+
+  @Test
   fun `reviews that have waited for days`() {
     seedDecks()
     rule.runOnUiThread {
