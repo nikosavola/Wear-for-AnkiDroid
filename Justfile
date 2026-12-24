@@ -93,6 +93,12 @@ vendor-check:
 test:
     {{ gradle }} :phone:testDebugUnitTest :wear:testDebugUnitTest :ankidroid-provider:testDebugUnitTest :architecture:testDebugUnitTest
 
+# Check every watch screen for margins, tap sizes and labels, and save frames to look at
+[group('test')]
+sweep:
+    {{ gradle }} :wear:testDebugUnitTest --tests '*ScreenSweepTest'
+    @echo "Frames: wear/build/screen-sweep/"
+
 # Run the instrumented phone tests against a device with AnkiDroid installed. They skip without it
 [group('test')]
 test-instrumented serial='emulator-5556':
@@ -106,7 +112,7 @@ verify:
         :architecture:testDebugUnitTest --no-daemon
     cargo test --manifest-path core/Cargo.toml
 
-# Recapture the README screenshots from a Wear OS emulator with demo decks seeded on it
+# Recapture the README and Play watch screenshots from a Wear OS emulator with demo decks seeded on it
 [group('screenshots')]
 screenshots serial='emulator-5554':
     scripts/capture-screenshots.sh "{{ serial }}"

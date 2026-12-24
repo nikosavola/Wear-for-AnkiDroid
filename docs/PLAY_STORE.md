@@ -10,7 +10,7 @@ order Play Console asks for things, with the answers for this app.
 - Register the package name and the upload key's SHA-256 fingerprint for Android developer
   verification. The current upload key fingerprint is
   `04:92:A7:BE:3B:C1:21:1B:60:5C:D0:0F:19:DD:FC:6D:F2:84:D4:71:9A:72:09:9F:91:23:9B:DD:B4:DB:63:03`.
-- Confirm the privacy policy is live at
+- The privacy policy is at
   <https://nikosavola.github.io/Wear-for-AnkiDroid/privacy.html>.
 
 ## Create the app and upload
@@ -19,8 +19,8 @@ order Play Console asks for things, with the answers for this app.
    type App, free. Accept the developer program policies and US export declarations.
 2. Set the package name `fi.nikosavola.wearforankidroid`.
 3. Under Form factors, add Wear OS. Phone is already present.
-4. Create a release on the Internal testing track and upload both bundles. The phone bundle has
-   version code 20 and the wear bundle 21. Opt in to Play App Signing when prompted.
+4. Create a release on the Internal testing track and upload both bundles. The version
+   codes differ by design, see [RELEASING.md](RELEASING.md). Opt in to Play App Signing when prompted.
 5. Fill the store listing and app content from the sections below, then promote the release.
 
 ## Store listing
@@ -36,7 +36,7 @@ order Play Console asks for things, with the answers for this app.
 | Phone screenshots | `fastlane/metadata/android/en-US/images/phoneScreenshots/` |
 
 Play requires at least two screenshots per form factor. The Wear ones are square, which Play asks
-for on watches. The phone ones are 1080 x 2160 JPEGs, regenerated with
+for on watches, and `scripts/capture-screenshots.sh` regenerates them. The phone ones are 1080 x 2160 JPEGs, regenerated with
 `scripts/capture-phone-screenshots.sh` on a Pixel 7 emulator. Play caps screenshots at a 2:1 aspect
 ratio and wants 24-bit images with no alpha channel.
 
