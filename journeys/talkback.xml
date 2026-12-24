@@ -2,8 +2,8 @@
   <description>Every step of the core loop works from what TalkBack speaks alone.</description>
   <actions>
     <action>Turn TalkBack on and open the app</action>
-    <action>Move focus to the "Spanish" deck and double-tap</action>
-    <action>Verify that the deck card is announced as one button with its action and counts</action>
+    <action>Move focus to the "Spanish" deck</action>
+    <action>Verify that it is announced as one button with its name and count</action>
     <action>Double-tap it</action>
     <action>Verify that the question is announced</action>
     <action>Double-tap to reveal the answer</action>

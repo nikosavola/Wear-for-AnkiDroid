@@ -2,9 +2,7 @@
   <description>The core loop on demo decks: open a deck, grade every card, see the recap.</description>
   <actions>
     <action>Tap the "Spanish" deck</action>
-    <action>Verify that the deck screen shows how many cards are due and a "Start review" card</action>
-    <action>Tap the "Start review" card</action>
-    <action>Verify that a question is shown, that the progress ring is open around the clock, and that no text touches the ring</action>
+    <action>Verify that a question is shown at once, that the progress ring is open around the clock, and that no text touches the ring</action>
     <action>Tap the middle of the screen</action>
     <action>Verify that the answer is shown above four grade buttons, each with its interval</action>
     <action>Tap the answer text</action>
@@ -12,6 +10,8 @@
     <action>Tap "Good"</action>
     <action>Verify that the next question is shown</action>
     <action>Reveal and grade "Good" until no cards are left</action>
-    <action>Verify that a recap shows the number of reviews, and that no text is cut by the screen edge</action>
+    <action>Verify that a recap offers the next deck with cards ready, and that no text is cut by the screen edge</action>
+    <action>Tap the "Next" button</action>
+    <action>Verify that the first question of that deck is shown</action>
   </actions>
 </journey>

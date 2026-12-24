@@ -39,7 +39,7 @@ SYNC_TIMEOUT_S = 240
 CANVAS = (1920, 1080)
 BACKGROUND = "0x101418"
 # The deck card speaks its counts, so its text is only in the content description.
-START_REVIEW = r"(Start review|Continue \d+/\d+)"
+QUESTION_HINT = "Tap to show answer"
 
 ADB = Path(os.environ.get("ANDROID_HOME", Path.home() / "Library/Android/sdk")) / "platform-tools/adb"
 
@@ -173,20 +173,26 @@ def keep_awake(serial: str, stop: threading.Event) -> None:
         shell(serial, "input keyevent KEYCODE_WAKEUP")
 
 
+def shows_question(root: ET.Element) -> bool:
+    return any(QUESTION_HINT in (n.get("text"), n.get("content-desc")) for n in root.iter("node"))
+
+
 def watch_walk(watch: str) -> None:
-    """Open the first deck, show its counts, then start the review to show the first card.
+    """Open the first deck, through its folders, and stop on its first question.
 
     Only reads: no card is graded, so nothing is written back to AnkiDroid.
     """
     for _ in range(4):
         root = dump(watch)
-        if any(re.match(START_REVIEW, n.get("content-desc", "")) for n in root.iter("node")):
+        if shows_question(root):
             break
         rows = [
             n for n in root.iter("node")
             if n.get("clickable") == "true"
             and not any(
-                c.get("text") in {"Up", "Settings", "Learn new cards"} for c in n.iter("node")
+                re.match("Settings|Sync", c.get(name) or "")
+                for c in n.iter("node")
+                for name in ("text", "content-desc")
             )
             and bounds(n)[3] - bounds(n)[1] > 60
         ]
@@ -195,11 +201,6 @@ def watch_walk(watch: str) -> None:
             break
         tap(watch, *center(bounds(rows[0])))
         time.sleep(2.5)
-    time.sleep(3)
-    start = wait_for_text(watch, START_REVIEW, 5, attribute="content-desc")
-    if start is not None:
-        time.sleep(1.5)
-        tap(watch, *center(bounds(start)))
     time.sleep(5)
 
 
