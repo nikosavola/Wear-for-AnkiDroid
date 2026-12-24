@@ -61,6 +61,7 @@ The full Rust FFI is callable from these tests. JNA loads the host-built `libwea
 - `WriteBackIntegrationTest`: a real ContentResolver against a fake AnkiDroid scheduler provider. It covers the prime-then-answer contract, multi-deck drain and current-card gating. It is the heaviest slice of the sync that CI can run. The watch-to-phone GMS Data Layer hop itself cannot run headless (it needs Play Services and two paired devices) and is verified manually on hardware.
 - `AnswerSyncE2ETest` and `AnkiDroidBridgeTest`: wire round-trip fidelity, read-only mode, re-send dedupe (never double-apply) and settle-vs-retry semantics.
 - `WearSyncServiceTest`: never send clear_answers for grades that didn't settle.
+- `RecordedDecksTest` and the core's `anki_oracle`: the phone's sync and the watch's scheduler against recordings of the real Anki (see §5).
 - `ScreenSweepTest` (watch) and `PhoneScreenSweepTest` (phone): open every screen at several sizes, at normal and large text, and scroll it top to bottom. They fail on text that is cut, broken inside a word or closer than `SAFE_MARGIN` to the round edge, on controls under 48dp or without a label, and on elements that hide others from TalkBack. The frames land in `<module>/build/screen-sweep/`, so look at them after a UI change.
 - `JourneyTest` (watch): does the main tasks by tapping what is visible, and fails when one needs more taps or swipes than its budget. A storyboard of each task lands in `wear/build/journeys/`, with the counts in `costs.csv`. CI uploads these folders as the `screens` artifact. Raise a budget only on purpose.
 - Both use the shared harness in `ui-testing/` (`ScreenSweep`, `Journey`), which is compiled into the test sources of both apps.
@@ -79,33 +80,40 @@ Gradle and Kotlin each spawn a long-lived background daemon (`GradleDaemon`, `Ko
 
 ---
 
-## 5. Interval previews (offline, AnkiDroid still owns scheduling)
+## 5. Scheduling (offline, AnkiDroid still owns it)
 
-AnkiDroid computes the real schedule (rslib: SM-2 or FSRS) and ships per-button interval labels with each due batch. Those labels are exact, and the watch uses them first. They go stale the moment a card is graded and requeued inside a session: the requeued card keeps the labels fetched before the grade, so a card that advanced a learning step or graduated would still show pre-grade numbers.
+The target is that the watch shows the same card, the same buttons and the same intervals as Anki would, for SM-2 and FSRS. AnkiDroid stays the authority and schedules every grade again on write-back.
 
-`core/src/sched.rs` recomputes them offline from what the deck exposes through the ContentProvider:
+- The math is Anki's own code. rslib's `scheduler/states` (all 13 files, load balancer included) and `scheduler/timespan.rs` are vendored verbatim from Anki 26.05 (`e64c6b1`, the rslib AnkiDroid 2.25.1 bundles) under `core/vendor/anki`, with Anki's AGPL `LICENSE` and an `UPSTREAM.toml` of sha256s. Never edit them. CI runs `scripts/vendor-rslib.sh --check`, and bumping Anki is `scripts/vendor-rslib.sh --update <commit> <tag>` plus a review of the diff. The `core/anki-states` crate (a path dependency, not a workspace member, so the vendored `#[cfg(test)]` modules never build) compiles them against small stand-ins for the rest of rslib.
+- `sched.rs` is the adapter, ported from rslib `scheduler/answering`: card fields to `CardState`, FSRS outcomes, fuzz, and the chosen state back to card fields. FSRS uses the `fsrs` crate 6.6.2 (Burn-free), while Anki 26.05 pins 5.2.0. Hard on the same day differs between the two, and `same_day_hard_stability` puts 5.2.0's value back.
+- `queue.rs` builds the day's queue as rslib does: limits per deck and subdeck, review orders, the mixes, and sibling burying.
+- `balance.rs` feeds the load balancer, which is on by default in Anki. It picks the quietest day in the fuzz range, so it has to know how many cards of the preset are due on each of the next 99 days. The phone counts them (`CollectionFacts.forecast`), a week further than that so the watch can go on offline.
 
-- Config comes from the deck's `OPTIONS` payload (`FlashCardsContract.Deck`): `new.delays` and `lapse.delays` (learning steps, stored in minutes), `new.ints` (graduating and easy days), `rev.*` factors, and the FSRS keys (`fsrsParams6`, `desiredRetention`). AnkiDroid 2.25.1 sends these in camelCase, and the parser also accepts snake_case. Check a real payload before touching it.
-- Per-card state comes from `FlashCardsContract.Card`: `queue`, `interval`, `left` (`left % 1000` is the reps before graduation, which gives the learning-step index), `fsrs_stability`, `fsrs_difficulty` and `last_review_time_secs`.
-- The math is Anki's own code. rslib's `scheduler/states` (all 13 files) and `scheduler/timespan.rs` are vendored verbatim from Anki 26.05 (`e64c6b1`, the rslib AnkiDroid 2.25.1 bundles) under `core/vendor/anki`, with Anki's AGPL `LICENSE` and an `UPSTREAM.toml` of sha256s. Never edit them. CI runs `scripts/vendor-rslib.sh --check`, and bumping Anki is `scripts/vendor-rslib.sh --update
-  <commit> <tag>` plus a review of the diff. The `core/anki-states` crate (a path dependency, not a
-  workspace member, so the vendored `#[cfg(test)]` modules never build) compiles them against
-  type-check-only stand-ins for the rest of rslib. Its collection and load-balancer stubs are
-  `unreachable!()`. `sched.rs` is the adapter, ported from rslib `scheduler/answering`: card fields
-  to `CardState` (`current.rs`), FSRS outcomes, short-term flag and fuzz factor (`mod.rs`), and the
-  chosen state back to card fields (`learning.rs`, `review.rs`, `relearning.rs`). Labels come from
-  `timespan.rs` (a month is 365/12 days, and hours, months and years keep one decimal). FSRS uses the
-  `fsrs` crate 6.6.2 (Burn-free; Anki 26.05 pins 5.2.0, same `NextStates` API).
-- Session use: `ReviewSession` advances the card's state on each grade and recomputes the requeued copy's labels, so a card worked through its ladder shows the numbers for the state it is actually in. Without a config (older phone build, mock cards) the shipped labels are left alone.
-- FSRS without deck weights: AnkiDroid 2.25 schedules FSRS but ships no FSRS keys in the deck `OPTIONS` payload. A no-weights deck whose card carries a stored memory state (`fsrs_stability` > 0) is therefore scheduled with the `fsrs` crate's default weights, and the card's own `fsrs_desired_retention` and `fsrs_decay` columns override the default retention and decay. A card with no memory state in such a deck keeps SM-2 labels.
+What the ContentProvider gives, checked in AnkiDroid 2.25.1's source and against the real app:
 
-AnkiDroid remains the authority: previews are advisory, and AnkiDroid reconciles every grade on write-back. Fuzz is reproduced: the phone ships rslib's seed (`fuzz_seed`, card id + reps) and `sched.rs` makes rslib's `get_fuzz_factor` draw with the same `rand` 0.9. Known gaps:
-- The load balancer. It is on by default, and for intervals up to 90 days it picks the least busy day in the fuzz window from other cards' due dates, which the watch doesn't have.
-- The rollover conversion of day-long learning steps.
-- A memory state Anki would rebuild from the revlog.
-- `left`, which the phone ships as a step index (`sched.rs` turns it back into steps remaining).
+- `OPTIONS` is the deck's whole config dict. The FSRS keys are always in it, with empty weights for the defaults. Whether FSRS is on is a collection setting that isn't exposed. Anki keeps a memory state with every card it schedules under FSRS, so the phone checks whether most cards reviewed lately have one (`rated:30 prop:s>0`). A few can have one without FSRS, such as cards imported with their progress. A card's own `fsrs_desired_retention` and `fsrs_decay` win over the preset. A deck's own desired retention isn't exposed either, so it is taken from the deck's reviewed cards when they agree.
+- `next_review_times` are plain lengths ("10m", "6h"). AnkiDroid's own buttons mark a step within the learn-ahead time ("<10m") and show one that passes the end of the day in days ("1d"). `as_on_ankidroids_buttons` turns one into the other. After a grade the watch works the labels out itself.
+- The load balancer setting isn't exposed. `labels_show_load_balancer` compares AnkiDroid's labels with and without it, and the phone remembers the last answer for syncs whose labels don't tell.
+- A card last reviewed in an old version has no review time. It is then taken from the due day and the interval, as Anki does.
+- A search that asks for `_id` only is cheap. Any other column makes AnkiDroid render every card it returns (about 7 ms each on a Pixel 8 Pro).
 
-`AnkiDroidProviderLiveTest` (shadow mode) checks agreement on-device. It inserts a real card and compares every button label against AnkiDroid's own, which is what caught the new-card step bug and Hard's first-step rule. Only due cards expose labels, so unit tests cover the graduated and relearning states instead of that walk. Nothing in the modelled subset is knowingly unmatched today. The live test allows exactly that fuzz window plus the label's rounding, and it counts elapsed time in Anki day numbers (a card reviewed late yesterday is one day old), which is what a late SM-2 review's Good and Easy depend on.
+### Checks against the real Anki
+
+- `scripts/anki-oracle.py` drives the real engine (`pip install anki==26.5`, macOS) through a month of reviews and a week offline with random deck options, and records every queue, button and stored schedule in `core/src/tests/fixtures/anki-26.05.json`. `core/src/tests/anki_oracle.rs` replays the week on the watch's code and must agree on all of it.
+- `RecordedDecksTest` (phone) syncs the same decks through the real `AnkiDroidBridge` against `FakeAnkiDroid`, which evaluates Anki's searches. With `ORACLE_BATCHES=<folder>` it saves what it would send, and the core test then replays the week on those batches. `ANKI_ORACLE=<file>` makes both read a larger recording. Pass `--rerun` to Gradle, which doesn't see these variables.
+- After a change to scheduling, record a few hundred fresh decks (`--count 60 --seed <n>`) and run both. The fixture only has 16.
+- `RealDeckPreviewAuditTest` compares labels on a device with AnkiDroid. It only reads.
+
+### Known gaps
+
+- AnkiDroid doesn't expose the rollover hour (ankidroid/Anki-Android#20773) or the learn-ahead time, so both sides use Anki's defaults, 4am and 20 minutes. With another rollover hour, cards reviewed or synced between the two hours count on the wrong day.
+- Cards that tie in the review order. Anki breaks the tie with the time the card was last changed, which isn't exposed. The watch uses the last review.
+- A card without a memory state in an FSRS deck, whose state Anki would rebuild from the review log.
+- Filtered decks, limits set for one deck only on a subdeck, `newCardsIgnoreReviewLimit`, "apply all parent limits", and new cards gathered from the highest position or at random.
+- Collections without any review yet, where the age that seeds the random orders can't be read, and FSRS turned on before anything was reviewed.
+- A deck's own desired retention, until a card reviewed with it is in the pool.
+- Review orders other than by due date with a backlog larger than the pool, which holds the most overdue cards.
+- The balancer leaves out the suspended reviews of a preset that has more than 200 of them, and siblings in decks with another preset.
 
 ## 6. Card rendering (native, no WebView)
 AnkiDroid's `CardContentProvider` compiles flashcard templates and outputs HTML. Wear OS devices frequently ship no WebView provider (for example the Galaxy Watch), so constructing a `WebView` throws `UnsupportedOperationException` and crashes the app. We render cards natively instead.
@@ -153,9 +161,10 @@ real cards never pay.
 The watch is meant to work for days without the phone. Under the current API it owns *what is due
 when*, while AnkiDroid still owns the real schedule and re-derives it on write-back.
 
-- Pool (phone, `AnkiDroidBridge.fetchDuePool`): per deck, it holds AnkiDroid's own queue for today (the schedule query asked for the deck's whole `deck_count`, up to 200 cards, in AnkiDroid's order with its exact labels, each card marked `queued_day`), intraday learning cards (`due_at_secs`), cards from `prop:due=k` searches on the `cards` URI for k = 1..7 (`due_day`, an absolute Anki day), and `new.perDay * 7` new cards in position order. The batch's `queue_day` says the queue for that day is complete (the counts vouch for it). `new.perDay` is the deck's effective limit. The provider only exposes the preset's, so when the limit binds it is read off today's queue as new cards queued plus `introduced:1`. The pool is capped at 400 cards, and rich bitmaps are rendered only for near-term cards. Older AnkiDroid builds without the `cards` URI get today's batch only.
-- Day model (`core/src/day.rs`): Anki day numbers with a rollover hour. AnkiDroid doesn't expose the collection's rollover yet (ankidroid/Anki-Android#20773), so both sides use Anki's default 4am.
-- Today's queue (`pool_today_batch`): learning cards within Anki's 20-minute learn-ahead, then AnkiDroid's queued cards. On the `queue_day` that queue is the whole day, since AnkiDroid already applied every limit including deck-level overrides. On other days the watch builds the main queue the way rslib v3 does. Interday learning (gathered first) and reviews share `rev.perDay`, new cards get `new.perDay`, and both are merged into the reviews per `interdayLearningMix` and `newMix` with rslib's interspersing. The limits count local grades per Anki day (`grade_log`). Not modelled: sibling burying (`new.bury` and `rev.bury`, off by default) and `newCardsIgnoreReviewLimit` (a collection setting the provider doesn't expose; new cards are never capped by the review limit). `ReviewSession.fromPool` builds the session. Grading advances the card with `sched.rs` and stores its next due day or due time, and undo reverts it. As in Anki, a requeued learning card that isn't due yet waits behind the remaining new and review cards, and is shown early (learn-ahead) only once nothing else is left. A fresh pool from the phone replaces stored cards except those with answers still buffered.
+- Pool (phone, `AnkiDroidBridge.fetchDuePool`): per deck, it holds AnkiDroid's own queue for today (the schedule query asked for the deck's whole `deck_count`, up to 250 cards, in AnkiDroid's order, each card marked `queued_day`), cards in learning, cards held back today by a limit or a sibling (`buried_until_day` for those AnkiDroid buried), reviews due in the next 7 days (`due_day`, an absolute Anki day), and new cards for a week in Anki's gather order within every deck's limit. The batch's `queue_day` says the queue for that day is complete (the counts vouch for it). `new.perDay` is the deck's effective limit. The provider only exposes the preset's, so when the limit binds it is read off today's queue as new cards queued plus `introduced:1`. The pool is capped at 400 cards and drops the furthest days first, and rich bitmaps are rendered only for near-term cards. Older AnkiDroid builds without the `cards` URI get today's batch only.
+- Subdecks travel with their options and limits in the batch (`subdecks`), since each schedules and limits its own cards.
+- Day model (`core/src/day.rs`): Anki day numbers with a rollover hour of 4am (see the known gaps in §5).
+- Today's queue (`pool_today_batch`): on the `queue_day`, AnkiDroid's queued cards are the whole day, since it already applied every limit including deck-level overrides. On other days `queue.rs` builds the queue the way rslib v3 does. The limits count local grades per Anki day (`grade_log`). `ReviewSession.fromPool` builds the session. Grading advances the card with `sched.rs`, stores its next due day or due time and buries siblings as the deck's options say, and undo reverts all of it. As in Anki, a requeued learning card that isn't due yet waits behind the remaining new and review cards, and is shown early (learn-ahead) only once nothing else is left. A fresh pool from the phone replaces stored cards except those with answers still buffered, or graded and confirmed after the pool was read, because a pool can overtake the confirmation. A deck that arrives later gets a card graded elsewhere as graded.
 - Write-back timing: AnkiDroid's `ReviewInfo` update applies each answer as of sync time (`answeredAtMillis = now`), and there is no way to pass the real review time. Reviews synced days later are therefore rescheduled from the sync day (FSRS-6 defaults, S=10, Good: due on day 32 per the watch, day 39 in AnkiDroid when synced 3 days later). The early upload above keeps that gap small. Issue #32 tracks the upstream `answered_at` fix.
 - Write-back order: rslib only rejects a non-head answer ("not at top of queue") while its study queues are built. The provider swallows that error, still reports one row, and spends seconds filing a crash report. Selecting another deck and then the original one drops the queues, after which answers apply by (note_id, ord) in any order, learning chains included. `writeAnswersBack` does that toggle once, answers oldest-first, confirms each by re-reading the card's `reps`, re-toggles and retries once if the queues were rebuilt, and restores the selected deck. A single-deck collection falls back to head-gated draining. Verified on AnkiDroid 2.25.1.
 
@@ -203,7 +212,7 @@ declares with `android:enabled="@bool/enablePlatformAppFunctionService"` so it o
 The generic AnkiDroid ContentProvider client lives in the Android library module
 `ankidroid-provider` (package `fi.nikosavola.ankidroid.provider`). It holds `AnkiDroidContract` (URIs and
 columns), `AnkiDroidProvider` (decks, counts, options, the schedule queue, card reads and searches,
-`prop:pos` new-card windows, and `writeAnswers`, the confirmed write-back procedure) and
+the first new and the most overdue cards, and `writeAnswers`, the confirmed write-back procedure) and
 `DeckSelector` (keeps `(did:...)` last). `:phone`'s `AnkiDroidBridge` is a facade that maps it to
 the `Wearos*` types and owns the pool, the new-limit inference and the `read_only` gate.
 - No Rust, KSP or `../bindings` in the library. It must build on its own (JitPack builds only it).
