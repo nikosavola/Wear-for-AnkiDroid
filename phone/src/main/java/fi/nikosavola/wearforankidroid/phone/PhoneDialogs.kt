@@ -54,6 +54,10 @@ fun PhoneDialogs(vm: PhoneViewModel, actions: PhoneActions) {
 @Composable
 private fun AboutDialog(onDismiss: () -> Unit) {
   val context = LocalContext.current
+  val open = { url: String ->
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    Unit
+  }
   AlertDialog(
     onDismissRequest = onDismiss,
     title = { Text("Wear for AnkiDroid") },
@@ -73,20 +77,16 @@ private fun AboutDialog(onDismiss: () -> Unit) {
             "(AGPL-3.0, Copyright Ankitects Pty Ltd and contributors) and MathJax " +
             "(Apache-2.0). The ankidroid-provider library is LGPL-3.0-or-later.",
         )
+        TextButton(
+          onClick = { open("https://nikosavola.github.io/Wear-for-AnkiDroid/privacy.html") },
+        ) {
+          Text("Privacy policy")
+        }
       }
     },
     confirmButton = {
       TextButton(
-        onClick = {
-          runCatching {
-            context.startActivity(
-              Intent(
-                Intent.ACTION_VIEW,
-                Uri.parse("https://github.com/nikosavola/Wear-for-AnkiDroid"),
-              ),
-            )
-          }
-        },
+        onClick = { open("https://github.com/nikosavola/Wear-for-AnkiDroid") },
       ) {
         Text("Source code")
       }

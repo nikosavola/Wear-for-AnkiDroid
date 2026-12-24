@@ -15,6 +15,8 @@ import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.foundation.padding
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.EdgeButtonSize
 import androidx.wear.compose.material3.Icon
@@ -143,6 +145,8 @@ internal fun MainActivity.SettingsScreen() {
   }
 }
 
+internal const val PRIVACY_POLICY_ADDRESS = "nikosavola.github.io/Wear-for-AnkiDroid/privacy.html"
+
 /**
  * Trademark and licence notice. Both names describe what the app talks to, so this states plainly
  * that the app is not theirs, and names the source the AGPL asks us to offer with the APK.
@@ -182,10 +186,20 @@ internal fun TransformingLazyColumnScope.aboutSection(
       text =
         "AGPL-3.0-or-later. Bundles Anki's rslib scheduler code (AGPL-3.0, Copyright Ankitects " +
           "Pty Ltd and contributors). Source and licence texts: " +
-          "github.com/nikosavola/Wear-for-AnkiDroid",
+          "github.com/nikosavola/Wear-for-AnkiDroid. Privacy policy: $PRIVACY_POLICY_ADDRESS",
       style = MaterialTheme.typography.labelSmall,
       textAlign = TextAlign.Center,
       modifier = Modifier.padding(horizontal = 16.dp),
+    )
+  }
+  item {
+    Button(
+      onClick = { activity.openPrivacyPolicy() },
+      colors = ButtonDefaults.filledTonalButtonColors(),
+      transformation = SurfaceTransformation(transformSpec),
+      modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
+      label = { Text("Privacy policy") },
+      secondaryLabel = { Text("Opens on your phone") },
     )
   }
 }

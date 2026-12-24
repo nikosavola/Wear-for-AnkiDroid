@@ -153,9 +153,17 @@ internal fun MainActivity.refreshPhoneCompanion() {
 
 /** Open this app's Play Store page on the phone; the watch cannot install it itself. */
 internal fun MainActivity.installPhoneCompanion() {
-  if (openOnPhone(this)) {
+  if (openOnPhone(this, playStoreUrl(this))) {
     toast("Opening Play Store on your phone...")
   } else {
     toast("Open the Play Store on your phone to install it")
+  }
+}
+
+internal fun MainActivity.openPrivacyPolicy() {
+  if (openOnPhone(this, "https://$PRIVACY_POLICY_ADDRESS")) {
+    toast("Opening on your phone...")
+  } else {
+    toast("Open the address on your phone")
   }
 }
