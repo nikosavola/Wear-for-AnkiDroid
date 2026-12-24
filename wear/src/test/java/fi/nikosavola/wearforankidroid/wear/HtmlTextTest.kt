@@ -74,6 +74,12 @@ class HtmlTextTest {
   }
 
   @Test
+  fun smallRunsStayReadable() {
+    val text = cardTextFromHtml("""<annotation fs="0.5">note</annotation> plain""")
+    assertEquals(0.75f.em, text.spanStyles[0].item.fontSize)
+  }
+
+  @Test
   fun fontSizeAnnotationsBecomeSpans() {
     // The core's font-size pass wraps sized runs in <annotation fs="scale">; the importer turns
     // them into string annotations and this is where they become font-size spans, 2.222 becoming
