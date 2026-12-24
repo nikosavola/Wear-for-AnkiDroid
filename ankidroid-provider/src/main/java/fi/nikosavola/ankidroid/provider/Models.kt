@@ -61,7 +61,14 @@ public data class ProviderCard(
   val fsrsDecay: Double? = null,
   val reps: Long?,
   val lastReviewSecs: Long?,
-)
+  val lapses: Int? = null,
+  val deckId: Long? = null,
+  val originalDeckId: Long? = null,
+) {
+  /** The deck whose options the card follows, also while it is in a filtered deck. */
+  public val homeDeckId: Long?
+    get() = originalDeckId?.takeIf { it != 0L } ?: deckId
+}
 
 /** A note's field values in note-type order, and the note type they belong to. */
 public data class NoteFields(val noteId: Long, val modelId: Long, val values: List<String>)

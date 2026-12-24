@@ -3,7 +3,6 @@ package fi.nikosavola.wearforankidroid.phone
 import android.content.Context
 import android.util.Log
 import fi.nikosavola.ankidroid.provider.AnkiDroidProvider
-import fi.nikosavola.ankidroid.provider.CardPosition
 import fi.nikosavola.ankidroid.provider.DeckSelector
 import fi.nikosavola.ankidroid.provider.NoteType
 import fi.nikosavola.ankidroid.provider.ProviderCard
@@ -11,6 +10,8 @@ import fi.nikosavola.ankidroid.provider.ReviewAnswer
 import java.util.TimeZone
 import uniffi.wearos_core.CardScheduleState
 import uniffi.wearos_core.DeckScheduleConfig
+import uniffi.wearos_core.DueCounts
+import uniffi.wearos_core.DueSibling
 import uniffi.wearos_core.WearosAnswer
 import uniffi.wearos_core.WearosCard
 import uniffi.wearos_core.WearosDueBatch
@@ -20,6 +21,7 @@ import uniffi.wearos_core.defaultRolloverHour
 import uniffi.wearos_core.elapsedDaysBetween
 import uniffi.wearos_core.fillTypeAnswer
 import uniffi.wearos_core.inlineCardCss
+import uniffi.wearos_core.labelsShowLoadBalancer
 import uniffi.wearos_core.parseDeckScheduleConfig
 import uniffi.wearos_core.parseReviewTimes
 import uniffi.wearos_core.typeAnswerField
@@ -40,9 +42,6 @@ class AnkiDroidBridge(
   private val clock: () -> Long = System::currentTimeMillis,
   private val timeZone: TimeZone = TimeZone.getDefault(),
 ) {
-  /** Deck-config presets known to schedule FSRS despite a weightless OPTIONS payload. */
-  private val fsrsDeckConfigs = mutableSetOf<Long>()
-
   companion object {
     private const val TAG = "AnkiDroidBridge"
     private const val NO_FRONT_TEXT = "No Front Text"
@@ -68,7 +67,35 @@ class AnkiDroidBridge(
 
     // Card type 3 is relearning: it decides learn vs relearn steps, which the queue cannot (a
     // lapsed card sits in the learning queue).
+    private const val CARD_TYPE_NEW = 0
+    private const val CARD_TYPE_REVIEW = 2
     private const val CARD_TYPE_RELEARNING = 3
+    private const val QUEUE_NEW = 0
+    private const val QUEUE_LEARNING = 1
+    private const val QUEUE_REVIEW = 2
+    private const val QUEUE_DAY_LEARNING = 3
+    private const val QUEUE_BURIED = -2
+    private const val QUEUE_SCHEDULER_BURIED = -3
+
+    // Above this a learning card's `due` is a time, below it a day.
+    private const val FIRST_DUE_TIME = 1_000_000_000L
+
+    // Collection settings that AnkiDroid doesn't expose, as last seen from its behaviour.
+    private const val SEEN_SETTINGS_PREFS = "seen_settings"
+    private const val KEY_LOAD_BALANCER = "load_balancer"
+
+    // How long the collection-wide facts are reused, so the decks of one sync share them.
+    private const val FACTS_TTL_MS = 60_000L
+
+    /** The queue a buried card returns to the next day. */
+    private fun unburiedQueue(queue: Int, type: Int, due: Long): Int =
+      when {
+        queue != QUEUE_BURIED && queue != QUEUE_SCHEDULER_BURIED -> queue
+        type == CARD_TYPE_NEW -> QUEUE_NEW
+        type == CARD_TYPE_REVIEW -> QUEUE_REVIEW
+        due > FIRST_DUE_TIME -> QUEUE_LEARNING
+        else -> QUEUE_DAY_LEARNING
+      }
 
     /**
      * Anki's stored `left` packs two counters: `left % 1000` is the reps left before graduation,
@@ -90,30 +117,32 @@ class AnkiDroidBridge(
   // Lazy so the content resolver is looked up on first use.
   private val provider by lazy { AnkiDroidProvider(context.contentResolver) }
 
-  /**
-   * Shared columns of one card row, parsed once for both the per-card fetch and the pool searches.
-   * [due] is the raw `due` column when the cursor exposes it.
-   */
-  private class CardRow(
-    val id: Long,
-    val noteId: Long,
-    val ord: Int,
-    val front: String,
-    val back: String,
-    val due: Long?,
-    val state: CardScheduleState?,
-  )
+  private var facts: CollectionFacts? = null
 
-  private fun rowOf(card: ProviderCard, config: DeckScheduleConfig?): CardRow {
+  private fun facts(): CollectionFacts =
+    synchronized(this) {
+      val now = clock()
+      facts?.takeIf { now - it.readAtMs in 0..FACTS_TTL_MS }
+        ?: CollectionFacts(provider, now).also { facts = it }
+    }
+
+  /** A card as the pool ships it, without interval labels (the watch works those out). */
+  private fun cardOf(card: ProviderCard, decks: PoolDecks): WearosCard {
     val (front, back) = sidesOf(card)
-    return CardRow(
+    val state = stateOf(card, decks.configOf(card))
+    return WearosCard(
       id = card.id ?: 0L,
       noteId = card.noteId,
       ord = card.ord,
       front = front,
       back = back,
-      due = card.due,
-      state = stateOf(card, config),
+      buttonCount = 4,
+      nextReviewTimes = emptyList(),
+      dueDay = state?.dueDay,
+      dueAtSecs = card.due.takeIf { state?.queue == QUEUE_LEARNING },
+      state = state,
+      deckId = decks.subdeckOf(card),
+      newPosition = card.due.takeIf { state?.queue == QUEUE_NEW },
     )
   }
 
@@ -183,53 +212,63 @@ class AnkiDroidBridge(
   fun dueCounts(deckId: DeckId): List<Int>? = deckCountsByDeck[deckId.value]
 
   /**
-   * The deck's scheduling config from the deck's OPTIONS column. AnkiDroid exposes deck options
-   * only through the all-decks URI (there is no per-deck item URI), so this scans the deck list for
-   * our id. Returns null (previews stay as fetched) when the deck is missing or unparseable.
+   * [deckId] and the decks below it with their options, or null when AnkiDroid has no such deck.
+   * AnkiDroid exposes deck options only through its deck list (there is no per-deck URI).
    */
-  private fun fetchDeckScheduleConfig(deckId: Long): DeckScheduleConfig? {
-    // A deck missing from the map was never listed (fetch it); a deck mapped to null was listed
-    // and genuinely has no options.
-    val raw =
-      if (deckOptionsByDeck.containsKey(deckId)) {
-        deckOptionsByDeck[deckId]
-      } else {
-        provider.deckOptions(deckId)
-      }
-    if (raw == null) {
-      Log.w(TAG, "No deck options for deck $deckId; interval previews stay as AnkiDroid sent them.")
+  private fun poolDecks(deckId: DeckId): PoolDecks? {
+    val listed = fetchAllDecks()
+    val name = listed.find { it.first == deckId }?.second
+    if (name == null) {
+      Log.w(TAG, "Requested deck ${deckId.value} not found.")
       return null
     }
-    return try {
-      val config = parseDeckScheduleConfig(raw)
-      // One line per sync: the watch's offline previews are only as correct as this config.
-      Log.i(
-        TAG,
-        "Deck config: steps=${config.learnSteps}, relearn=${config.relearnSteps}, " +
-          "ints=${config.graduatingIntervalDays}/${config.easyIntervalDays}, " +
-          "fsrs=${config.fsrsEnabled()} (${config.fsrsWeights.size} weights, " +
-          "retention=${config.desiredRetention})",
-      )
-      config
+    val fsrs = facts().usesFsrs
+    val configs = deckOptionsByDeck.mapValues { (_, options) ->
+      // Watch apps from before `fsrs` only know the other one.
+      parseOptions(options)?.copy(fsrs = fsrs, fsrsCardsInDeck = fsrs == true)
+    }
+    // did: matches one deck exactly, while AnkiDroid's queue includes the subdecks.
+    val names =
+      listed
+        .filter { (id, other) -> id == deckId || other.startsWith("$name::") }
+        .associate { (id, other) -> id.value to other }
+    val config = configs[deckId.value]
+    // One line per sync: the watch's offline previews are only as correct as this config.
+    Log.i(
+      TAG,
+      "Deck config: steps=${config?.learnSteps}, relearn=${config?.relearnSteps}, " +
+        "ints=${config?.graduatingIntervalDays}/${config?.easyIntervalDays}, " +
+        "fsrs=${config?.fsrsEnabled()} (${config?.fsrsWeights?.size} weights, " +
+        "retention=${config?.desiredRetention}), ${names.size - 1} subdecks",
+    )
+    return PoolDecks(
+      rootId = deckId.value,
+      names = names,
+      configs = names.mapValues { (id, _) -> configs[id] },
+      presetDecks =
+        configs.entries.groupBy({ (_, options) -> options?.configId ?: 0L }, { (id, _) -> id }),
+    )
+  }
+
+  private fun parseOptions(options: String?): DeckScheduleConfig? =
+    try {
+      options?.let(::parseDeckScheduleConfig)
     } catch (e: Exception) {
       Log.w(TAG, "Deck options unparseable (${e.message}); previews stay as fetched.", e)
       null
     }
-  }
 
   /** One card's scheduler state; null when the provider exposes none of the columns. */
   private fun stateOf(card: ProviderCard, config: DeckScheduleConfig?): CardScheduleState? {
-    val queue = card.queue ?: return null
     val cardType = card.type ?: -1
-    val steps = if (cardType == CARD_TYPE_RELEARNING) config?.relearnSteps else config?.learnSteps
-    val learningStep = card.left?.let { learningStepFor(it, steps?.size ?: 0, queue) } ?: -1
+    val queue = unburiedQueue(card.queue ?: return null, cardType, card.due ?: 0L)
     val lastReviewSecs = card.lastReviewSecs?.coerceAtLeast(0L) ?: 0L
     return CardScheduleState(
       queue = queue,
       cardType = cardType,
       easeFactor = card.sm2Factor?.let { it / 1000.0 } ?: 0.0,
       intervalDays = card.interval ?: 0.0,
-      learningStep = learningStep,
+      learningStep = learningStepOf(card, queue, config),
       stability = card.fsrsStability ?: 0.0,
       difficulty = card.fsrsDifficulty ?: 0.0,
       fsrsRetention = card.fsrsDesiredRetention,
@@ -238,8 +277,25 @@ class AnkiDroidBridge(
       lastReviewSecs = lastReviewSecs,
       // rslib's fuzz seed for the card's next answer: card id + reps.
       fuzzSeed = card.id?.let { id -> card.reps?.let { id + it } },
+      lapses = card.lapses ?: 0,
+      dueDay = dueDayOf(card, queue),
     )
   }
+
+  private fun learningStepOf(card: ProviderCard, queue: Int, config: DeckScheduleConfig?): Int {
+    val steps = if (card.type == CARD_TYPE_RELEARNING) config?.relearnSteps else config?.learnSteps
+    return card.left?.let { learningStepFor(it, steps?.size ?: 0, queue) } ?: -1
+  }
+
+  private fun dueDayOf(card: ProviderCard, queue: Int): Long? {
+    // In a filtered deck `due` is the card's place in that deck.
+    val isFiltered = card.originalDeckId != null && card.originalDeckId != 0L
+    val due = card.due.takeIf { queue in QUEUE_REVIEW..QUEUE_DAY_LEARNING && !isFiltered }
+    return due?.let { firstDay()?.plus(it) }
+  }
+
+  /** The Anki day number of the collection's first day, which the `due` of a review counts from. */
+  private fun firstDay(): Long? = facts().collectionDay?.let { todayDayIndex() - it }
 
   /** Anki days since [lastSeconds], counted across day rollovers like rslib does. */
   private fun elapsedDaysSince(lastSeconds: Long): Double {
@@ -306,53 +362,14 @@ class AnkiDroidBridge(
       return emptyBatch(deckId)
     }
 
-    try {
-      val allDecks = fetchAllDecks()
-      val matchedDeck = allDecks.find { it.first == deckId }
-      if (matchedDeck == null) {
-        // The requested deck was deleted or deselected.
-        Log.w(TAG, "Requested deck ${deckId.value} not found; returning empty batch.")
-        return emptyBatch(deckId)
-      }
-      val (resolvedDeckId, resolvedDeckName) = matchedDeck
-      Log.i(TAG, "Using AnkiDroid deck: ${redact(resolvedDeckName)} (ID: $resolvedDeckId)")
-
-      // The deck's scheduling config (learning steps, graduation intervals, FSRS weights) drives
-      // the watch's offline preview recompute. A missing config is not fatal: previews then stay
-      // as AnkiDroid shipped them.
-      val scheduleConfig = fetchDeckScheduleConfig(resolvedDeckId.value)
-
-      val cards =
-        provider.schedule(resolvedDeckId.value, limit).map { scheduled ->
-          val nextReviewTimes = parseReviewTimes(scheduled.nextReviewTimes ?: "1m, 10m, 4d, 7d")
-          val row =
-            provider.card(scheduled.noteId, scheduled.ord)?.let { rowOf(it, scheduleConfig) }
-              ?: CardRow(
-                id = 0L,
-                noteId = scheduled.noteId,
-                ord = scheduled.ord,
-                front = NO_FRONT_TEXT,
-                back = NO_BACK_TEXT,
-                due = null,
-                state = null,
-              )
-          WearosCard(
-            id = row.id,
-            noteId = row.noteId,
-            ord = row.ord,
-            front = row.front,
-            back = row.back,
-            buttonCount = scheduled.buttonCount ?: 4,
-            nextReviewTimes = nextReviewTimes,
-            state = row.state,
-          )
-        }
-
-      return WearosDueBatch(
-        deckId = resolvedDeckId.value,
-        deckName = resolvedDeckName,
-        cards = cards,
-        scheduleConfig = withFsrsCardsFlag(scheduleConfig, cards),
+    return try {
+      val decks = poolDecks(deckId) ?: return emptyBatch(deckId)
+      Log.i(TAG, "Using AnkiDroid deck: ${redact(decks.name)} (ID: $deckId)")
+      WearosDueBatch(
+        deckId = decks.rootId,
+        deckName = decks.name,
+        cards = todaysQueue(decks, limit),
+        scheduleConfig = decks.config,
       )
     } catch (e: Exception) {
       // Return an empty batch (not mocks) so a transient provider error can't overwrite the
@@ -362,9 +379,31 @@ class AnkiDroidBridge(
         "Failed to query AnkiDroid ContentProvider: ${e.message}. Returning empty batch.",
         e,
       )
-      return emptyBatch(deckId)
+      emptyBatch(deckId)
     }
   }
+
+  /** Up to [limit] cards of AnkiDroid's own queue for today, with its interval labels. */
+  private fun todaysQueue(decks: PoolDecks, limit: Int): List<WearosCard> =
+    provider.schedule(decks.rootId, limit).map { scheduled ->
+      val card =
+        provider.card(scheduled.noteId, scheduled.ord)?.let { cardOf(it, decks) }
+          ?: WearosCard(
+            id = 0L,
+            noteId = scheduled.noteId,
+            ord = scheduled.ord,
+            front = NO_FRONT_TEXT,
+            back = NO_BACK_TEXT,
+            buttonCount = 4,
+            nextReviewTimes = emptyList(),
+          )
+      card.copy(
+        buttonCount = scheduled.buttonCount ?: 4,
+        nextReviewTimes = parseReviewTimes(scheduled.nextReviewTimes ?: "1m, 10m, 4d, 7d"),
+        dueDay = null,
+        queuedDay = todayDayIndex(),
+      )
+    }
 
   /**
    * An empty batch tagged with the requested id, never a substitute deck: the watch matches the
@@ -375,10 +414,11 @@ class AnkiDroidBridge(
     WearosDueBatch(deckId = deckId.value, deckName = "Deck ${deckId.value}", cards = emptyList())
 
   /**
-   * Fetch a multi-day card pool for [deckId]: today's scheduler queue plus the next [horizonDays]
-   * days of due cards, so the watch can keep reviewing offline for days. Today's cards keep
-   * AnkiDroid's exact interval labels; the rest carry their scheduler state and absolute due day
-   * and the watch recomputes the labels from the deck config.
+   * Fetch a multi-day card pool for [deckId]: today's scheduler queue plus what Anki would show
+   * over the next [horizonDays] days, so the watch can keep reviewing offline. Today's cards keep
+   * AnkiDroid's exact interval labels; the rest carry their scheduler state and absolute due day,
+   * and the watch works out the labels from the deck options. [extraNew] more new cards join
+   * today's queue, past the daily limit.
    *
    * Falls back to today's batch alone in mock mode, when AnkiDroid is unreachable, when the deck no
    * longer exists, or on an AnkiDroid too old to expose the cards search endpoint.
@@ -388,155 +428,197 @@ class AnkiDroidBridge(
     todayLimit: Int,
     horizonDays: Int = POOL_HORIZON_DAYS,
     forceMock: Boolean = false,
+    extraNew: Int = 0,
   ): WearosDueBatch {
     if (forceMock || !isAnkiDroidAvailable()) return fetchDueBatch(deckId, todayLimit, forceMock)
-    val allDecks = fetchAllDecks()
-    val (resolvedDeckId, resolvedDeckName) =
-      allDecks.find { it.first == deckId } ?: return fetchDueBatch(deckId, todayLimit, forceMock)
+    return try {
+      val decks = poolDecks(deckId) ?: return emptyBatch(deckId)
+      poolOf(decks, todayLimit, horizonDays, extraNew)
+    } catch (e: Exception) {
+      Log.e(TAG, "Failed to read the pool from AnkiDroid: ${e.message}", e)
+      emptyBatch(deckId)
+    }
+  }
+
+  private fun poolOf(
+    presets: PoolDecks,
+    todayLimit: Int,
+    horizonDays: Int,
+    extraNew: Int,
+  ): WearosDueBatch {
+    val now = clock()
+    val todayIndex = todayDayIndex()
     // Ask AnkiDroid for its whole queue for today (order, limits and deck overrides applied), not
     // just a first slice, so the watch's day matches the phone's.
-    val dueToday = deckCountsByDeck[resolvedDeckId.value]
+    val dueToday = deckCountsByDeck[presets.rootId]
     val wanted = dueToday?.sum()?.coerceIn(todayLimit, MAX_TODAY_QUEUE) ?: todayLimit
-    val today = fetchDueBatch(deckId, wanted, forceMock)
-    // did: matches one deck exactly, while today's scheduler batch includes subdecks; list them
-    // too.
-    val decks =
-      DeckSelector(
-        allDecks
-          .filter { (id, name) -> id == resolvedDeckId || name.startsWith("$resolvedDeckName::") }
-          .map { it.first.value },
-      )
+    val today = todaysQueue(presets, wanted)
+    val decks = withEffectiveNewLimit(presets, dueToday)
 
-    val presetConfig = fetchDeckScheduleConfig(resolvedDeckId.value)
-    val now = clock()
-    val utcOffsetSecs = timeZone.getOffset(now) / 1000
-    // AnkiDroid doesn't expose its own "next day starts at" hour yet (ankidroid/Anki-Android#20773
-    // tracks that), so the pool uses Anki's default rollover to number its days.
-    val rollover = defaultRolloverHour()
-    val todayIndex = dayIndex(now, utcOffsetSecs, rollover)
-
-    // Ids already in the pool, so a card that shows up in more than one search (or in today's
-    // queue) is carried once, under the earliest group.
-    val collected: MutableSet<Long> = today.cards.mapTo(HashSet<Long>()) { it.id }
-    val todayCards = today.cards.map { it.copy(queuedDay = todayIndex) }
-    val queueComplete = isCompleteQueue(today.cards.size, wanted, dueToday)
-
-    // The preset's new.perDay misses deck-level overrides; newCardPlan infers the deck's real one
-    // from what AnkiDroid queued today. Only days after today use it (today is AnkiDroid's own
-    // queue).
-    val (config, newPositions) =
-      newCardPlan(presetConfig, decks, dueToday, today.cards, horizonDays)
-
-    val learningRows =
-      searchRows(decks.scope("is:learn -is:suspended -is:buried"), config) ?: return today
-    val learning =
-      learningRows
-        .filter { it.state?.queue == 1 }
-        .filter { collected.add(it.id) }
-        .map { poolCard(it, dueDay = null, dueAtSecs = it.due) }
-
-    val upcoming = buildList {
-      for (k in 1..horizonDays) {
-        val rows =
-          searchRows(decks.scope("prop:due=$k -is:suspended -is:buried"), config) ?: continue
-        for (row in rows) {
-          if (collected.add(row.id)) add(poolCard(row, dueDay = todayIndex + k, dueAtSecs = null))
+    val queued = today.mapTo(HashSet()) { it.id }
+    val candidates = candidatesFor(decks, today, horizonDays, extraNew)
+    val extra = candidates.new.take(extraNew).toSet()
+    val buried = candidates.buried.toSet()
+    val dueIn = candidates.upcoming.flatMap { (day, ids) -> ids.map { it to day } }.toMap()
+    val ahead =
+      nearestFirst(candidates, decks.config, MAX_POOL_CARDS - today.size).filter { it !in queued }
+    val rows =
+      if (ahead.isEmpty()) emptyList() else provider.searchCards("cid:${ahead.joinToString(",")}")
+    val byId = rows.orEmpty().filter(decks::studies).associateBy { it.id }
+    val pooled = ahead.mapNotNull { id ->
+      byId[id]
+        ?.let { cardOf(it, decks) }
+        ?.let { card ->
+          card.copy(
+            dueDay = dueIn[id]?.let { todayIndex + it } ?: card.dueDay,
+            queuedDay = todayIndex.takeIf { id in extra },
+            buriedUntilDay = (todayIndex + 1).takeIf { id in buried },
+          )
         }
-      }
     }
 
-    // No config means no known daily new limit, so ship none rather than an unbounded slice.
-    val allowance = if (config == null) 0 else newCardAllowance(config.newPerDay, horizonDays)
-    val newCards = fetchNewForPool(newPositions, allowance, collected, config)
+    val cards = today + pooled
+    val scheduled = decks.withOwnRetention(cards)
+    val batch =
+      WearosDueBatch(
+        deckId = decks.rootId,
+        deckName = decks.name,
+        cards = cards,
+        // AnkiDroid doesn't expose its own "next day starts at" hour yet
+        // (ankidroid/Anki-Android#20773 tracks that), so days follow Anki's default.
+        rolloverHour = defaultRolloverHour(),
+        fetchedAtMs = now,
+        scheduleConfig = scheduled.config,
+        queueDay = todayIndex.takeIf { isCompleteQueue(today.size, wanted, dueToday) },
+        subdecks = scheduled.subdecks(),
+        firstDay = firstDay(),
+      )
+    return withForecast(batch, scheduled, todayIndex)
+  }
 
-    val poolCards = orderedPool(todayCards, learning, upcoming, newCards)
-    return WearosDueBatch(
-      deckId = resolvedDeckId.value,
-      deckName = resolvedDeckName,
-      cards = poolCards,
-      rolloverHour = rollover,
-      fetchedAtMs = now,
-      scheduleConfig = withFsrsCardsFlag(config, poolCards),
-      queueDay = if (queueComplete) todayIndex else null,
+  /** The cards the watch may need after today's queue, all found with id-only searches. */
+  private fun candidatesFor(
+    decks: PoolDecks,
+    today: List<WearosCard>,
+    horizonDays: Int,
+    extraNew: Int,
+  ): PoolCandidates {
+    fun search(terms: String) = provider.searchCardIds(decks.selector.scope(terms)).orEmpty()
+
+    val queuedNew = today.filter { it.state?.queue == QUEUE_NEW }.mapTo(HashSet()) { it.id }
+    // Burying skips the other cards of a new note, so a day can use up more than its limit.
+    val days = if (decks.config?.buryNew == true) horizonDays + 1 else horizonDays
+    val decksOfNew by lazy {
+      decks.names.keys
+        .flatMap { deckId ->
+          val ids = provider.searchCardIds(DeckSelector(listOf(deckId)).scope("is:new"))
+          ids.orEmpty().map { it to deckId }
+        }
+        .toMap()
+    }
+    val new =
+      pickNewCards(decks, days, extraNew, { decksOfNew[it] }) { deckIds, wanted ->
+        provider
+          .searchNewCardPositions(DeckSelector(deckIds), wanted + queuedNew.size)
+          .filter { it.cardId !in queuedNew }
+          .take(wanted)
+      }
+    // Today's queue is among the overdue cards.
+    val overdue =
+      ((decks.config?.reviewsPerDay ?: 0) * horizonDays + today.size).coerceAtMost(MAX_POOL_CARDS)
+    val queued = today.mapTo(HashSet()) { it.id }
+    return PoolCandidates(
+      today = search("is:learn -is:suspended -is:buried") + new.take(extraNew),
+      buried = search("is:buried"),
+      heldBack = provider.searchMostOverdue(decks.selector, overdue).filter { it !in queued },
+      upcoming = (1..horizonDays).associateWith { search("prop:due=$it") },
+      new = new,
     )
   }
 
   /**
-   * AnkiDroid 2.25 schedules FSRS but exposes no FSRS keys in the deck's OPTIONS payload, so a card
-   * with a stored memory state is the only sign, and it applies to every deck on the same preset.
-   * Flags the config so cards without their own state (new ones, or an all-new subdeck whose batch
-   * carries no state) also preview with FSRS's default weights. A preset marked FSRS stays marked:
-   * a later batch of only new cards can't disprove it.
+   * [decks] with the deck's real daily new limit. The preset's `new.perDay` misses deck-level
+   * overrides, so it is inferred from what AnkiDroid queued today; see [effectiveNewPerDay].
    */
-  private fun withFsrsCardsFlag(
-    config: DeckScheduleConfig?,
-    cards: List<WearosCard>,
-  ): DeckScheduleConfig? {
-    if (config == null || config.fsrsEnabled()) return config
-    if (config.configId > 0 && config.configId in fsrsDeckConfigs) {
-      return config.copy(fsrsCardsInDeck = true)
-    }
-    val hasFsrsState = cards.any { card ->
-      val stability = card.state?.stability
-      stability != null && stability > 0.0
-    }
-    if (!hasFsrsState) return config
-    if (config.configId > 0) fsrsDeckConfigs.add(config.configId)
-    return config.copy(fsrsCardsInDeck = true)
+  private fun withEffectiveNewLimit(decks: PoolDecks, dueToday: List<Int>?): PoolDecks {
+    val config = decks.config ?: return decks
+    val newPerDay =
+      effectiveNewPerDay(
+        presetNewPerDay = config.newPerDay,
+        newQueuedToday = dueToday?.getOrNull(2),
+        introducedToday = provider.countCards(decks.selector.scope("introduced:1")),
+        newAvailable =
+          provider.countCards(decks.selector.scope("is:new -is:suspended -is:buried")) ?: 0,
+        reviewLimitReached =
+          (dueToday?.sum() ?: 0) + (provider.countCards(decks.selector.scope("rated:1")) ?: 0) >=
+            config.reviewsPerDay,
+      )
+    if (newPerDay == config.newPerDay) return decks
+    Log.i(TAG, "Effective new/day $newPerDay (preset ${config.newPerDay})")
+    return decks.copy(
+      configs = decks.configs + (decks.rootId to config.copy(newPerDay = newPerDay)),
+    )
   }
 
   /**
-   * The pool's new-card plan: the deck config with its real daily new limit (the preset's
-   * `new.perDay` misses deck-level overrides, so the limit is inferred from what AnkiDroid queued
-   * today; see [effectiveNewPerDay]) plus the new-card positions to draw from, starting right
-   * before the first new card already queued (AnkiDroid's queued new cards are the first unstudied
-   * ones).
+   * [batch] with what Anki's load balancer weighs when it places a review: how many other cards are
+   * due on each coming day. Left out when AnkiDroid's own labels show that it is turned off.
    */
-  private fun newCardPlan(
-    presetConfig: DeckScheduleConfig?,
-    decks: DeckSelector,
-    dueToday: List<Int>?,
-    todayCards: List<WearosCard>,
-    horizonDays: Int,
-  ): Pair<DeckScheduleConfig?, List<CardPosition>> {
-    val newQueuedToday = dueToday?.getOrNull(2)
-    val introducedToday = provider.countCards(decks.scope("introduced:1"))
-    // At most the pool's worth of new cards plus one, which is all the inference needs to tell a
-    // binding limit from a deck that ran out.
-    val newCeiling =
-      maxOf(presetConfig?.newPerDay ?: 0, (newQueuedToday ?: 0) + (introducedToday ?: 0))
-    val newPositions =
-      if (presetConfig == null || newCeiling == 0) {
-        emptyList()
-      } else {
-        val queuedNew = todayCards.filter { it.state?.queue == 0 }.map { it.id }
-        val firstQueued =
-          if (queuedNew.isEmpty()) {
-            null
+  private fun withForecast(
+    batch: WearosDueBatch,
+    decks: PoolDecks,
+    todayIndex: Long,
+  ): WearosDueBatch {
+    val pooled = batch.cards.mapTo(HashSet()) { it.id }
+    val outside =
+      decks.configs.values
+        .filterNotNull()
+        .distinctBy { it.configId }
+        .associateWith { preset ->
+          val sharing = decks.presetDecks[preset.configId].orEmpty()
+          if (sharing.isEmpty()) {
+            emptyMap()
           } else {
-            provider.searchCardPositions("cid:${queuedNew.joinToString(",")}").minOfOrNull {
-              it.position
-            }
+            facts().forecast(preset.configId, sharing).filterKeys { it !in pooled }
           }
-        provider.searchNewCardPositions(
-          decks,
-          wanted = newCardAllowance(newCeiling, horizonDays) + (newQueuedToday ?: 0) + 1,
-          after = (firstQueued ?: 0L) - 1,
-        )
-      }
-    val config = presetConfig?.let { c ->
-      val inferred =
-        effectiveNewPerDay(
-          presetNewPerDay = c.newPerDay,
-          newQueuedToday = newQueuedToday,
-          introducedToday = introducedToday,
-          newAvailable = newPositions.size,
-          reviewLimitReached = dueToday?.getOrNull(1) ?: 0 >= c.reviewsPerDay,
-        )
-      if (inferred != c.newPerDay) Log.i(TAG, "Effective new/day $inferred (preset ${c.newPerDay})")
-      c.copy(newPerDay = inferred)
+        }
+    val siblings = siblingsIn(outside.filterKeys { it.buryReviews }, batch.cards, todayIndex)
+    val counts = outside.map { (preset, dueIn) ->
+      val perDay = IntArray(FORECAST_DAYS)
+      dueIn.forEach { (id, day) -> if (id !in siblings) perDay[day]++ }
+      DueCounts(preset.configId, todayIndex, perDay.toList())
     }
-    return config to newPositions
+    val full = batch.copy(dueCounts = counts, dueSiblings = siblings.values.toList())
+    val now = batch.fetchedAtMs
+    val shown = labelsShowLoadBalancer(full, now, timeZone.getOffset(now) / 1000)
+    Log.d(TAG, "Load balancer: $shown")
+    // One setting for the whole collection, so what another deck or an earlier sync showed holds.
+    val seen = context.getSharedPreferences(SEEN_SETTINGS_PREFS, Context.MODE_PRIVATE)
+    shown?.let { seen.edit().putBoolean(KEY_LOAD_BALANCER, it).apply() }
+    return if (shown ?: seen.getBoolean(KEY_LOAD_BALANCER, true)) full else batch
+  }
+
+  /** The cards of [outside] that share a note with one of [cards], by id. */
+  private fun siblingsIn(
+    outside: Map<DeckScheduleConfig, Map<Long, Int>>,
+    cards: List<WearosCard>,
+    todayIndex: Long,
+  ): Map<Long, DueSibling> {
+    if (outside.isEmpty() || cards.isEmpty()) return emptyMap()
+    val notes = cards.map { it.noteId }.distinct()
+    val siblings = provider.searchCardIds("nid:${notes.joinToString(",")}").orEmpty()
+    return buildMap {
+      for ((preset, dueIn) in outside) {
+        val found = siblings.filter { it in dueIn }
+        if (found.isEmpty()) continue
+        val rows = provider.searchCards("cid:${found.joinToString(",")}", includeContent = false)
+        for (row in rows.orEmpty()) {
+          val id = row.id ?: continue
+          val day = dueIn[id] ?: continue
+          put(id, DueSibling(preset.configId, row.noteId, todayIndex + day))
+        }
+      }
+    }
   }
 
   /** Today's Anki day number for this bridge's clock and time zone, for date-scoped decisions. */
@@ -546,117 +628,11 @@ class AnkiDroidBridge(
   }
 
   /**
-   * The first [allowance] new cards by position, skipping ids already [collected]. The provider
-   * renders a card's question and answer for every row that asks for them, so a deck with thousands
-   * of new cards is listed by id and position first and only the shipped ones are rendered.
+   * The deck's pool with [limit] more new cards for today than its daily limit allows, like Anki's
+   * custom study.
    */
-  private fun fetchNewForPool(
-    newPositions: List<CardPosition>,
-    allowance: Int,
-    collected: MutableSet<Long>,
-    config: DeckScheduleConfig?,
-  ): List<WearosCard> {
-    if (allowance <= 0) return emptyList()
-    val picked =
-      newPositions
-        .sortedBy { it.position }
-        .map { it.cardId }
-        .filter { it !in collected }
-        .take(allowance)
-    if (picked.isEmpty()) return emptyList()
-    val rows =
-      searchRows("cid:${picked.joinToString(",")}", config)?.associateBy { it.id }.orEmpty()
-    return picked.mapNotNull { id ->
-      rows[id]?.takeIf { collected.add(id) }?.let { poolCard(it, dueDay = null, dueAtSecs = null) }
-    }
-  }
-
-  /** One cards search as pool rows; null when the cards endpoint is unavailable. */
-  private fun searchRows(search: String, config: DeckScheduleConfig?): List<CardRow>? =
-    provider.searchCards(search)?.map { rowOf(it, config) }
-
-  /** A pool card: no interval labels (the watch recomputes them), always four grade buttons. */
-  private fun poolCard(row: CardRow, dueDay: Long?, dueAtSecs: Long?): WearosCard =
-    WearosCard(
-      id = row.id,
-      noteId = row.noteId,
-      ord = row.ord,
-      front = row.front,
-      back = row.back,
-      buttonCount = 4,
-      nextReviewTimes = emptyList(),
-      dueDay = dueDay,
-      dueAtSecs = dueAtSecs,
-      state = row.state,
-    )
-
-  /**
-   * Fetch up to [limit] NEW cards from a deck so the user can study ahead from the watch, bypassing
-   * the scheduler's daily new-card queue limit. Answering these later via ReviewInfo graduates
-   * them.
-   *
-   * To avoid rescheduling a card the user didn't intend, only notes with a single card are included
-   * (a single-card note matched by `is:new` is provably the new card); multi-card notes are skipped
-   * since the Card projection doesn't expose per-card queue state.
-   */
-  fun fetchNewCards(deckId: DeckId, limit: Int, forceMock: Boolean = false): WearosDueBatch {
-    if (forceMock) {
-      return mockDueBatch(deckId).let { it.copy(deckName = "${it.deckName} (new)") }
-    }
-    if (!isAnkiDroidAvailable()) {
-      return WearosDueBatch(deckId = deckId.value, deckName = "New cards", cards = emptyList())
-    }
-    return try {
-      val (resolvedDeckId, resolvedDeckName) =
-        fetchAllDecks().find { it.first == deckId } ?: getSelectedDeck()
-      val noteIds = searchNewCardNoteIds(resolvedDeckName, limit)
-      // Single-card notes only (see fetchSingleNewCard); the rest are skipped.
-      val cards = noteIds.mapNotNull { fetchSingleNewCard(it) }
-      val skipped = noteIds.size - cards.size
-      if (skipped > 0) {
-        Log.i(TAG, "Skipped $skipped multi-card notes to avoid rescheduling non-new cards.")
-      }
-      WearosDueBatch(
-        deckId = resolvedDeckId.value,
-        deckName = "$resolvedDeckName (new)",
-        cards = cards,
-      )
-    } catch (e: Exception) {
-      Log.e(TAG, "Failed to fetch new cards: ${e.message}", e)
-      WearosDueBatch(deckId = deckId.value, deckName = "New cards", cards = emptyList())
-    }
-  }
-
-  /** Note ids of up to [limit] new cards in [deckName], via the notes search endpoint. */
-  private fun searchNewCardNoteIds(deckName: String, limit: Int): List<Long> {
-    // Escape backslashes before quotes, or a deck name ending in '\' would break the quoted term.
-    val escaped = deckName.replace("\\", "\\\\").replace("\"", "\\\"")
-    val search = "deck:\"$escaped\" is:new"
-    Log.i(TAG, "Searching new cards: ${redact(search)}")
-    val ids = provider.searchNoteIds(search, limit)
-    Log.d(TAG, "Found ${ids.size} new-card notes (capped at $limit).")
-    return ids
-  }
-
-  /**
-   * Build a [WearosCard] for a single-card new note, or null when the note has any other number of
-   * cards (skipped, since the Card projection can't say which card is the new one).
-   */
-  private fun fetchSingleNewCard(noteId: Long): WearosCard? {
-    val ord = provider.cardOrds(noteId).singleOrNull() ?: return null
-    val card = provider.card(noteId, ord, includeScheduling = false)
-    val (front, back) = card?.let(::sidesOf) ?: NO_FRONT_TEXT to NO_BACK_TEXT
-    return WearosCard(
-      id = card?.id ?: 0L,
-      noteId = noteId,
-      ord = ord,
-      front = front,
-      back = back,
-      buttonCount = 4,
-      // New cards aren't in the scheduler queue, so we don't have per-ease previews.
-      nextReviewTimes = listOf("1m", "10m", "1d", "4d"),
-    )
-  }
+  fun fetchNewCards(deckId: DeckId, limit: Int, forceMock: Boolean = false): WearosDueBatch =
+    fetchDuePool(deckId, todayLimit = limit, forceMock = forceMock, extraNew = limit)
 
   /**
    * Write answers back to AnkiDroid's schedule table. Returns a [WriteBackOutcome] whose `settled`
@@ -687,6 +663,8 @@ class AnkiDroidBridge(
         deckId = it.deckId,
       )
     }
-    return provider.writeAnswers(reviews, PrefsAppliedAnswerStore(context))
+    return provider.writeAnswers(reviews, PrefsAppliedAnswerStore(context)).also {
+      synchronized(this) { facts = null }
+    }
   }
 }

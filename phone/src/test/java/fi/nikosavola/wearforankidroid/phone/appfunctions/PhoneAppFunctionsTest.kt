@@ -6,7 +6,8 @@ import androidx.appfunctions.AppFunctionElementNotFoundException
 import androidx.test.core.app.ApplicationProvider
 import fi.nikosavola.wearforankidroid.phone.DeckId
 import fi.nikosavola.wearforankidroid.phone.DeckSync
-import fi.nikosavola.wearforankidroid.phone.FakeCardsProvider
+import fi.nikosavola.wearforankidroid.phone.FakeAnkiDroid
+import fi.nikosavola.wearforankidroid.phone.FakeDeck
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,8 +28,9 @@ class PhoneAppFunctionsTest {
   }
 
   private fun withAnkiDroid(counts: String? = "[1,5,2]") =
-    Robolectric.setupContentProvider(FakeCardsProvider::class.java, "com.ichi2.anki.flashcards")
-      .apply { dueCounts = counts }
+    Robolectric.setupContentProvider(FakeAnkiDroid::class.java, "com.ichi2.anki.flashcards").apply {
+      decks = listOf(FakeDeck(42L, "Japani", "{}", counts))
+    }
 
   @Test
   fun `decks are listed with today's counts and their watch setting`() = runBlocking {
