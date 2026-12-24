@@ -209,17 +209,26 @@ public class AnkiDroidProvider(private val resolver: ContentResolver) {
     }
 
   /** How many cards match [search], without rendering them; null if the search failed. */
-  public fun countCards(search: String): Int? =
+  public fun countCards(search: String): Int? = searchCardIds(search)?.size
+
+  /**
+   * Ids of the cards matching [search], or null if it failed. By far the cheapest search: AnkiDroid
+   * loads and renders every card as soon as any other column is asked for.
+   */
+  public fun searchCardIds(search: String): List<Long>? =
     try {
       resolver
         .query(AnkiDroidContract.CARDS_URI, arrayOf(CardColumns.ID), search, null, null)
-        ?.use { it.count }
+        ?.use { cursor ->
+          val idIdx = cursor.getColumnIndexOrThrow(CardColumns.ID)
+          buildList(cursor.count) { while (cursor.moveToNext()) add(cursor.getLong(idIdx)) }
+        }
     } catch (e: Exception) {
-      Log.w(TAG, "Cards count '$search' failed (${e.message}).")
+      Log.w(TAG, "Card id search '$search' failed (${e.message}).")
       null
     }
 
-  /** Card ids and their raw `due` for [search], without rendering; empty if the search failed. */
+  /** Card ids and their raw `due` for [search]; empty if it failed. AnkiDroid renders each card. */
   public fun searchCardPositions(search: String): List<CardPosition> =
     try {
       resolver
@@ -247,39 +256,53 @@ public class AnkiDroidProvider(private val resolver: ContentResolver) {
     }
 
   /**
-   * The first [wanted] unsuspended, unburied new cards in [decks] by queue position, past position
-   * [after], in position order. Read in growing `prop:pos` windows: AnkiDroid builds every result
-   * row separately, so listing a 5000-card deck's whole new queue took 35 s on a Pixel 8 Pro, while
-   * windows cost about what they return.
+   * The first [wanted] unsuspended, unburied new cards in [decks] by queue position, in position
+   * order. Narrowed down with id-only searches first, since listing the positions of a 5000-card
+   * deck took 35 s on a Pixel 8 Pro.
    */
-  public fun searchNewCardPositions(
-    decks: DeckSelector,
-    wanted: Int,
-    after: Long,
-  ): List<CardPosition> {
-    val found = mutableListOf<CardPosition>()
-    var below = after
-    var window = NEW_POSITION_WINDOW
-    // Cap the growth so one window can't swallow much of the deck.
-    val maxWindow = 4L * wanted + NEW_POSITION_WINDOW
-    while (found.size < wanted && below < MAX_NEW_POSITION) {
-      val upTo = below + window
-      val rows =
-        searchCardPositions(
-          decks.scope("is:new -is:suspended -is:buried prop:pos>$below prop:pos<=$upTo"),
-        )
-      found += rows
-      below = upTo
-      // Empty stretches of already studied cards double the window. Once new cards turn up, ask
-      // for about what is still missing.
-      window =
-        if (rows.isEmpty()) {
-          minOf(window * 2, maxWindow)
-        } else {
-          maxOf(NEW_POSITION_WINDOW, 2L * (wanted - found.size))
-        }
+  public fun searchNewCardPositions(decks: DeckSelector, wanted: Int): List<CardPosition> {
+    if (wanted <= 0) return emptyList()
+    // A few ids too many are cheaper than narrowing the search further.
+    val ids =
+      firstIds(wanted..wanted + SPARE_IDS, -1..MAX_NEW_POSITION) { position ->
+        decks.scope("is:new -is:suspended -is:buried prop:pos<=$position")
+      }
+    if (ids.isEmpty()) return emptyList()
+    return searchCardPositions("cid:${ids.take(wanted + SPARE_IDS).joinToString(",")}")
+      .sortedWith(compareBy({ it.position }, { it.cardId }))
+      .take(wanted)
+  }
+
+  /** Ids of the [wanted] most overdue cards in [decks] that are due by today, in no order. */
+  public fun searchMostOverdue(decks: DeckSelector, wanted: Int): List<Long> {
+    if (wanted <= 0) return emptyList()
+    val bounds = -MAX_OVERDUE_DAYS..0L
+    return firstIds(wanted..wanted, bounds) { decks.scope("prop:due<=$it") }.take(wanted)
+  }
+
+  /**
+   * All ids matching [upTo] the end of [bounds], or when those are more than [wanted], the ids up
+   * to a lower bound that still gives enough.
+   */
+  private inline fun firstIds(
+    wanted: IntRange,
+    bounds: LongRange,
+    upTo: (Long) -> String,
+  ): List<Long> {
+    var tooFew = bounds.first
+    var enough = bounds.last
+    var ids = searchCardIds(upTo(enough)).orEmpty()
+    while (ids.size > wanted.last && enough - tooFew > 1) {
+      val middle = tooFew + (enough - tooFew) / 2
+      val found = searchCardIds(upTo(middle)).orEmpty()
+      if (found.size >= wanted.first) {
+        enough = middle
+        ids = found
+      } else {
+        tooFew = middle
+      }
     }
-    return found.distinctBy { it.cardId }.sortedBy { it.position }.take(wanted)
+    return ids
   }
 
   /** Ids of up to [limit] notes matching an Anki browser [search]. Provider errors propagate. */
@@ -348,8 +371,8 @@ public class AnkiDroidProvider(private val resolver: ContentResolver) {
     fun splitFields(raw: String?): List<String> =
       raw?.split(AnkiDroidContract.FIELD_SEPARATOR).orEmpty()
 
-    // New cards are listed in `prop:pos` windows starting at this size.
-    private const val NEW_POSITION_WINDOW = 64L
+    private const val SPARE_IDS = 50
+    private const val MAX_OVERDUE_DAYS = 40_000L
     private const val MAX_NEW_POSITION = 100_000_000L
 
     // Explicit, as the provider's default Card projection has no scheduler columns.
@@ -369,6 +392,9 @@ public class AnkiDroidProvider(private val resolver: ContentResolver) {
         CardColumns.SM2_FACTOR,
         CardColumns.LAST_REVIEW_SECS,
         CardColumns.REPS,
+        CardColumns.LAPSES,
+        CardColumns.DECK_ID,
+        CardColumns.ORIGINAL_DECK_ID,
       )
 
     private fun projection(includeContent: Boolean, includeScheduling: Boolean): Array<String> =
@@ -426,6 +452,9 @@ public class AnkiDroidProvider(private val resolver: ContentResolver) {
         fsrsDecay = double(CardColumns.FSRS_DECAY),
         reps = long(CardColumns.REPS),
         lastReviewSecs = long(CardColumns.LAST_REVIEW_SECS),
+        lapses = present(CardColumns.LAPSES)?.let(cursor::getInt),
+        deckId = long(CardColumns.DECK_ID),
+        originalDeckId = long(CardColumns.ORIGINAL_DECK_ID),
       )
     }
   }

@@ -161,7 +161,10 @@ class WearSyncService : WearableListenerService() {
       Log.i(TAG, "Synced ${batch.cards.size} new cards for deck $deckId back to watch.")
 
       // Sync card bitmaps independently, path-separated, asynchronously
-      renderer.syncBitmapsForBatch(batch, bridge::noteTypeCss)
+      renderer.syncBitmapsForBatch(
+        bitmapHorizonBatch(batch, bridge.todayDayIndex()),
+        bridge::noteTypeCss,
+      )
     } catch (e: Exception) {
       Log.e(TAG, "Failed to fetch/sync new cards for deck $deckId: ${e.message}", e)
     }

@@ -82,6 +82,11 @@ public object AnkiDroidContract {
     public const val SM2_FACTOR: String = "sm2_factor"
     public const val LAST_REVIEW_SECS: String = "last_review_time_secs"
     public const val REPS: String = "reps"
+    public const val LAPSES: String = "lapses"
+    public const val DECK_ID: String = "deck_id"
+
+    /** The home deck of a card that is in a filtered deck, otherwise 0. */
+    public const val ORIGINAL_DECK_ID: String = "original_deck_id"
   }
 
   /** Answering a card is an update on [SCHEDULE_URI] with these keys and a null selection. */

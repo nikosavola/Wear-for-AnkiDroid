@@ -1,7 +1,9 @@
 package fi.nikosavola.wearforankidroid.phone
 
+import fi.nikosavola.ankidroid.provider.CardPosition
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import uniffi.wearos_core.CardScheduleState
 import uniffi.wearos_core.WearosCard
 import uniffi.wearos_core.WearosDueBatch
 import uniffi.wearos_core.parseDeckScheduleConfig
@@ -26,50 +28,136 @@ class DuePoolTest {
       dueAtSecs = dueAtSecs,
     )
 
+  private fun config(perDay: Int, reviews: Int = 200, gather: Int = 0) =
+    parseDeckScheduleConfig(
+      """{"new":{"perDay":$perDay},"rev":{"perDay":$reviews},"newGatherPriority":$gather}""",
+    )
+
+  private fun decks(vararg perDay: Pair<String, Int>, gather: Int = 0): PoolDecks {
+    val ids = perDay.indices.map { it + 1L }
+    return PoolDecks(
+      rootId = 1L,
+      names = ids.zip(perDay.map { it.first }).toMap(),
+      configs = ids.zip(perDay.map { config(it.second, gather = gather) }).toMap(),
+      presetDecks = emptyMap(),
+    )
+  }
+
+  /** The most cards asked for at once, since AnkiDroid renders each of them. */
+  private var mostAsked = 0
+
+  /** Ten new cards per deck, at positions that interleave: 100, 200, 101, 201 and so on. */
+  private fun firstNew(deckIds: List<Long>, wanted: Int): List<CardPosition> {
+    mostAsked = maxOf(mostAsked, wanted)
+    return deckIds
+      .flatMap { deckId ->
+        (0L until 10L).map { CardPosition(deckId * 100 + it, it * 10 + deckId) }
+      }
+      .sortedBy { it.position }
+      .take(wanted)
+  }
+
+  private fun pickNew(decks: PoolDecks, days: Int) =
+    pickNewCards(decks, days, extra = 0, deckOf = { it / 100 }, ::firstNew)
+
   @Test
-  fun `the pool keeps today, then learning, then nearest days, then new`() {
-    val pool =
-      orderedPool(
-        today = listOf(card(1)),
-        learning = listOf(card(2, dueAtSecs = 600)),
-        upcoming = listOf(card(3, dueDay = 20), card(4, dueDay = 18)),
-        newCards = listOf(card(5)),
-        limit = 5,
+  fun `a day of the pool has its reviews, its held back cards and its new cards`() {
+    val candidates =
+      PoolCandidates(
+        today = listOf(2),
+        buried = listOf(3),
+        heldBack = listOf(10, 11, 12),
+        upcoming = mapOf(1 to listOf(20), 2 to listOf(21, 2)),
+        new = listOf(30, 31, 32),
       )
-    assertEquals(listOf(1L, 2L, 4L, 3L, 5L), pool.map { it.id })
+
+    val order = nearestFirst(candidates, config(perDay = 1, reviews = 2), limit = 9)
+
+    assertEquals(listOf<Long>(2, 3, 10, 11, 20, 30, 12, 21, 31), order)
   }
 
   @Test
-  fun `the cap drops the tail past the limit`() {
-    val pool =
-      orderedPool(
-        today = listOf(card(1)),
-        learning = listOf(card(2, dueAtSecs = 600)),
-        upcoming = listOf(card(3, dueDay = 20)),
-        newCards = listOf(card(4)),
-        limit = 2,
-      )
-    assertEquals(listOf(1L, 2L), pool.map { it.id })
+  fun `new cards come deck by deck within every limit above them`() {
+    val decks = decks("A" to 5, "A::B" to 2, "A::B::C" to 9, "A::D" to 9)
+
+    // A's own ten cards leave none of its limit of 10. B and C share B's.
+    assertEquals(
+      (100L until 110L).toList(),
+      pickNew(decks, days = 2),
+    )
+    val roomier = decks("A" to 10, "A::B" to 3, "A::B::C" to 9, "A::D" to 9)
+    assertEquals(
+      (100L until 110L) + (200L until 206L) + (400L until 404L),
+      pickNew(roomier, days = 2),
+    )
   }
 
   @Test
-  fun `a repeated card id is carried once, under its earliest group`() {
-    val pool =
-      orderedPool(
-        today = listOf(card(1)),
-        learning = listOf(card(1), card(2, dueAtSecs = 600)),
-        upcoming = emptyList(),
-        newCards = emptyList(),
-        limit = 10,
-      )
-    assertEquals(listOf(1L, 2L), pool.map { it.id })
+  fun `new cards gathered by position interleave the decks`() {
+    val decks = decks("A" to 3, "A::B" to 1, gather = 1)
+
+    assertEquals(
+      listOf<Long>(100, 200, 101),
+      pickNew(decks, days = 1),
+    )
   }
 
   @Test
-  fun `new cards are limited to the per-day allowance across the horizon`() {
-    assertEquals(140, newCardAllowance(newPerDay = 20, horizonDays = 7))
-    assertEquals(0, newCardAllowance(newPerDay = 0, horizonDays = 7))
-    assertEquals(0, newCardAllowance(newPerDay = -5, horizonDays = 7))
+  fun `gathering by position asks for no more cards than the day takes`() {
+    val decks = decks("A" to 6, "A::B" to 2, "A::C" to 2, "A::D" to 6, gather = 1)
+
+    // B and C are full after two each, and A and D fill the rest.
+    assertEquals(listOf<Long>(100, 200, 300, 400, 101, 201), pickNew(decks, days = 1))
+    assertEquals(6, mostAsked)
+    val tighter = decks("A" to 6, "A::B" to 1, "A::C" to 0, "A::D" to 6, gather = 1)
+    assertEquals(listOf<Long>(100, 200, 400, 101, 401, 102), pickNew(tighter, days = 1))
+    assertEquals(6, mostAsked)
+  }
+
+  @Test(timeout = 10_000)
+  fun `new cards whose deck can't be told are left out`() {
+    val decks = decks("A" to 3, "A::B" to 3, gather = 1)
+
+    assertEquals(
+      emptyList<Long>(),
+      pickNewCards(decks, days = 1, extra = 0, deckOf = { null }, ::firstNew),
+    )
+  }
+
+  @Test
+  fun `a deck's own retention shows on its reviewed cards`() {
+    val decks = decks("A" to 5, "A::B" to 5, "A::C" to 5)
+
+    fun reviewed(id: Long, deckId: Long?, retention: Double) =
+      card(id)
+        .copy(
+          deckId = deckId,
+          state =
+            CardScheduleState(
+              queue = 2,
+              cardType = 2,
+              intervalDays = 10.0,
+              learningStep = -1,
+              stability = 10.0,
+              easeFactor = 0.0,
+              difficulty = 5.0,
+              elapsedDays = 10.0,
+              fsrsRetention = retention,
+            ),
+        )
+
+    val own =
+      decks.withOwnRetention(
+        listOf(
+          reviewed(1, null, 0.9),
+          reviewed(2, 2, 0.8),
+          reviewed(3, 2, 0.8),
+          reviewed(4, 3, 0.8),
+          reviewed(5, 3, 0.85),
+        ),
+      )
+
+    assertEquals(listOf(0.9, 0.8, 0.9), own.configs.values.map { it?.desiredRetention })
   }
 
   @Test
@@ -80,7 +168,7 @@ class DuePoolTest {
         deckName = "deck",
         cards =
           listOf(
-            card(1, labels = listOf("1m", "10m", "1d", "4d")),
+            card(1).copy(queuedDay = 100),
             card(2, dueAtSecs = 600),
             card(3, dueDay = 100),
             card(4, dueDay = 101),
