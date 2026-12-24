@@ -184,7 +184,7 @@ private fun TransformingLazyColumnScope.staleReviewsItem(
       modifier = Modifier.fillMaxWidth(0.95f).transformedHeight(this, transformSpec),
       secondaryLabel = {
         Text(
-          "Oldest from ${humanAge(oldestSecs)} ago",
+          "From ${humanAge(oldestSecs)} ago",
           color = MaterialTheme.colorScheme.error,
         )
       },
