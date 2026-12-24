@@ -153,17 +153,24 @@ internal fun MainActivity.refreshPhoneCompanion() {
 
 /** Open this app's Play Store page on the phone; the watch cannot install it itself. */
 internal fun MainActivity.installPhoneCompanion() {
-  if (openOnPhone(this, playStoreUrl(this))) {
-    toast("Opening Play Store on your phone...")
-  } else {
-    toast("Open the Play Store on your phone to install it")
+  toast("Opening on your phone...")
+  scope.launch {
+    if (openOnPhone(this@installPhoneCompanion, playStoreUrl(this@installPhoneCompanion))) {
+      toast("Opened Play Store on your phone")
+    } else {
+      toast("Open the Play Store on your phone to install it")
+    }
   }
 }
 
-internal fun MainActivity.openPrivacyPolicy() {
-  if (openOnPhone(this, "https://$PRIVACY_POLICY_ADDRESS")) {
-    toast("Opening on your phone...")
-  } else {
-    toast("Open the address on your phone")
+/** [onUnreachable] should show the address, so it can be typed in by hand. */
+internal fun MainActivity.openPrivacyPolicy(onUnreachable: () -> Unit) {
+  toast("Opening on your phone...")
+  scope.launch {
+    if (openOnPhone(this@openPrivacyPolicy, "https://$PRIVACY_POLICY_ADDRESS")) {
+      toast("Opened on your phone")
+    } else {
+      onUnreachable()
+    }
   }
 }
