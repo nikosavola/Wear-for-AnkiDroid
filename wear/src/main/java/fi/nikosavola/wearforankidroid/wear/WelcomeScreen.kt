@@ -27,8 +27,24 @@ import androidx.wear.compose.material3.lazy.transformedHeight
 import uniffi.wearos_core.*
 
 /**
- * The deck ids pooled under [path] (itself included when it is a deck), for folder menu actions.
+ * The cards ready in the folder at [path], or null when none of its decks is on the watch. A parent
+ * deck's cards already include its subdecks', so only the topmost pooled decks count.
  */
+internal fun cardsReadyUnder(entries: List<DeckEntry>, path: String): Int? {
+  val pooled = entries.filter {
+    it.dueNow != null && (it.name == path || it.name.startsWith("$path::"))
+  }
+  val topmost = pooled.filter { deck -> pooled.none { deck.name.startsWith("${it.name}::") } }
+  return topmost.takeIf { it.isNotEmpty() }?.sumOf { it.dueNow ?: 0 }
+}
+
+private fun cardsReady(
+  node: DeckNodeInfo,
+  entries: List<DeckEntry>,
+  countById: Map<Long, Int?>,
+): Int = (if (node.isFolder) cardsReadyUnder(entries, node.path) else countById[node.id]) ?: 0
+
+/** The deck ids pooled below [path], for folder menu actions. */
 private fun pooledDecksUnder(entries: List<DeckEntry>, path: String): List<Long> =
   entries
     .filter { it.dueNow != null && (path.isEmpty() || it.name.startsWith("$path::")) }
@@ -79,6 +95,7 @@ private fun TransformingLazyColumnScope.deckLevelRows(
       val pooledUnder = remember(entries, node.path) { pooledDecksUnder(entries, node.path) }
       FolderCard(
         name = node.name,
+        dueNow = remember(entries, node.path) { cardsReadyUnder(entries, node.path) },
         transformation = transformation,
         modifier = cardModifier,
         onClick = { openFolder(node.path) },

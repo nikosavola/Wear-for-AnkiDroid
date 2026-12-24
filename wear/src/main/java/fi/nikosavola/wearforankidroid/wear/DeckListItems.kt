@@ -10,6 +10,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material3.Card
@@ -24,12 +26,16 @@ import androidx.wear.compose.material3.Text
 // render-testable outside MainActivity. The navigation each row triggers stays in the Activity via
 // the onClick lambdas.
 
-/** A folder row (Anki parent deck): folder icon, name, and a "Folder" subtitle. Taps drill in. */
+/**
+ * A folder row (Anki parent deck): folder icon, name, and the cards ready in the decks under it.
+ * [dueNow] null means none of them is on the watch yet, shown as "Folder". Taps drill in.
+ */
 @Composable
 fun FolderCard(
   name: String,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
+  dueNow: Int? = null,
   onLongClick: (() -> Unit)? = null,
   transformation: SurfaceTransformation? = null,
 ) {
@@ -55,11 +61,7 @@ fun FolderCard(
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
         )
-        Text(
-          text = "Folder",
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        CardsReadyText(dueNow, whenUnknown = "Folder")
       }
     }
   }
@@ -93,23 +95,28 @@ fun DeckCard(
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
       )
-      Text(
-        text =
-          when (dueNow) {
-            null -> "Tap to download"
-            1 -> "1 card ready"
-            else -> "$dueNow cards ready"
-          },
-        style = MaterialTheme.typography.labelSmall,
-        color =
-          if (dueNow != null) {
-            MaterialTheme.colorScheme.tertiary
-          } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-          },
-      )
+      CardsReadyText(dueNow, whenUnknown = "Tap to download")
     }
   }
+}
+
+@Composable
+private fun CardsReadyText(dueNow: Int?, whenUnknown: String) {
+  Text(
+    text =
+      when (dueNow) {
+        null -> whenUnknown
+        0 -> stringResource(R.string.no_cards_due)
+        else -> pluralStringResource(R.plurals.cards_ready, dueNow, dueNow)
+      },
+    style = MaterialTheme.typography.labelSmall,
+    color =
+      if (dueNow != null && dueNow > 0) {
+        MaterialTheme.colorScheme.tertiary
+      } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+      },
+  )
 }
 
 /**
