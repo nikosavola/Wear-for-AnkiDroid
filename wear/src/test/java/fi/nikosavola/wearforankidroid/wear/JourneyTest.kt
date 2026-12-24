@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -247,6 +248,24 @@ class JourneyTest(private val screenDp: Int) {
     journey.tap(Regex("^Read aloud"))
     assertTrue(activity.ttsEnabled && onQuestion())
     assertCost("voice-on", taps = 1, swipes = 0)
+  }
+
+  @Test
+  fun `decks that arrive on an empty list start at its top`() {
+    fun titleTop(title: String) = rule.onNodeWithText(title).fetchSemanticsNode().positionInRoot.y
+
+    val decksTop = titleTop("Decks")
+    forget()
+    rule.runOnUiThread { activity.vm.loadDecks() }
+    rule.waitUntil(5_000) { activity.vm.cachedDecks.isEmpty() }
+    rule.waitForIdle()
+    val emptyTop = titleTop("No decks yet")
+
+    seed()
+    rule.waitForIdle()
+
+    assertEquals(emptyTop, titleTop("Decks"), 1f)
+    assertEquals(emptyTop, decksTop, 1f)
   }
 }
 
