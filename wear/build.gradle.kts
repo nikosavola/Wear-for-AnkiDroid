@@ -27,6 +27,9 @@ android {
     versionName = "1.1.4"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    // The ABIs generateBindings builds. Dependencies bring more, which would install and then
+    // crash without the core.
+    ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
   }
 
   signingConfigs {
