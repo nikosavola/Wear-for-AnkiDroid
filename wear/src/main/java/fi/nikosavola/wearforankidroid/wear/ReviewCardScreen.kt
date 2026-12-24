@@ -1,6 +1,7 @@
 package fi.nikosavola.wearforankidroid.wear
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -29,6 +31,9 @@ import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
 import uniffi.wearos_core.*
+
+// Turns the scroll bar up around the round edge, off the Easy button.
+private const val ABOVE_GRADES_DEG = -16f
 
 @Composable
 internal fun MainActivity.ReviewCardScreen(session: ReviewSession, card: WearosCard) {
@@ -100,11 +105,11 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSession, card: WearosC
   ScreenScaffold(
     scrollState = scrollState,
     timeText = { if (showClock) TimeText() },
-    // Inside the progress ring, which hugs the same edge.
     scrollIndicator = {
-      ScrollIndicator(
+      ReviewScrollIndicator(
         scrollState,
-        Modifier.align(Alignment.CenterEnd).padding(end = if (hideProgress) 0.dp else 6.dp),
+        aboveGrades = isRevealed && !usesLargeTextLayout(fontScale),
+        insideRing = !hideProgress,
       )
     },
   ) {
@@ -173,6 +178,22 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSession, card: WearosC
             .offset(x = 36.dp + clockGrowth() / 2, y = 6.dp + labelGrowth()),
       )
     }
+  }
+}
+
+@Composable
+private fun ReviewScrollIndicator(
+  scrollState: ScrollState,
+  aboveGrades: Boolean,
+  insideRing: Boolean,
+) {
+  Box(
+    Modifier.fillMaxSize().graphicsLayer { rotationZ = if (aboveGrades) ABOVE_GRADES_DEG else 0f },
+  ) {
+    ScrollIndicator(
+      scrollState,
+      Modifier.align(Alignment.CenterEnd).padding(end = if (insideRing) 6.dp else 0.dp),
+    )
   }
 }
 
