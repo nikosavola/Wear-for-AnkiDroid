@@ -91,7 +91,10 @@ private fun TransformingLazyColumnScope.deckLevelRows(
     }
   }
 
-  items(level.children) { node ->
+  // Within each half the usual order, so rows only move when a deck is finished. No item keys: the
+  // list would follow a finished deck down.
+  val children = level.children.sortedBy { cardsReady(it, entries, countById) == 0 }
+  items(children) { node ->
     val transformation = SurfaceTransformation(transformSpec)
     val cardModifier = Modifier.fillMaxWidth(0.95f).transformedHeight(this, transformSpec)
     if (node.isFolder) {
@@ -128,30 +131,32 @@ private fun TransformingLazyColumnScope.emptyDeckPrompt(
   companionPresent: Boolean?,
   transformSpec: TransformationSpec,
   onInstall: () -> Unit,
+  onSync: () -> Unit,
   onTryDemo: () -> Unit,
 ) {
+  val installed = companionPresent != false
   item {
     Text(
       text =
-        if (companionPresent == false) {
-          stringResource(R.string.no_phone_companion)
-        } else {
-          "Open the phone app and press Sync, or sync from here. You can also try a demo deck."
-        },
+        stringResource(
+          if (installed) R.string.choose_decks_on_phone else R.string.no_phone_companion,
+        ),
       style = MaterialTheme.typography.bodyMedium,
       modifier = Modifier.padding(horizontal = roundTextInset(), vertical = 4.dp),
       textAlign = TextAlign.Center,
     )
   }
-  if (companionPresent == false) {
-    item {
-      Button(
-        onClick = onInstall,
-        colors = ButtonDefaults.filledTonalButtonColors(),
-        modifier = Modifier.fillMaxWidth(0.9f),
-        label = { Text(stringResource(R.string.no_phone_companion_action)) },
-      )
-    }
+  item {
+    Button(
+      onClick = if (installed) onSync else onInstall,
+      transformation = SurfaceTransformation(transformSpec),
+      modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
+      label = {
+        Text(
+          stringResource(if (installed) R.string.sync else R.string.no_phone_companion_action),
+        )
+      },
+    )
   }
   item {
     Button(
@@ -207,19 +212,21 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
   var rowMenu by remember { mutableStateOf<RowMenuTarget?>(null) }
 
   val title =
-    if (folderPath.isEmpty()) "Wear for AnkiDroid" else folderPath.substringAfterLast("::")
+    when {
+      folderPath.isNotEmpty() -> deckLeafName(folderPath)
+      entries.isEmpty() -> "No decks yet"
+      else -> "Decks"
+    }
+  val sync = {
+    syncWithPhone()
+    vm.loadDecks()
+  }
 
   ScreenScaffold(
     scrollState = listState,
     timeText = clockAtTop(listState),
     edgeButton = {
-      EdgeButton(
-        onClick = {
-          syncWithPhone()
-          vm.loadDecks()
-        },
-        buttonSize = EdgeButtonSize.Medium,
-      ) {
+      EdgeButton(onClick = sync, buttonSize = EdgeButtonSize.Medium) {
         Icon(
           painter = painterResource(id = R.drawable.ic_refresh),
           contentDescription = "Sync with phone",
@@ -244,26 +251,12 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
           companionPresent = phoneCompanionPresent,
           transformSpec = transformSpec,
           onInstall = ::installPhoneCompanion,
+          onSync = sync,
           onTryDemo = ::loadDemoDeck,
         )
       } else {
-        // Up one folder. Only shown when we've descended below the root.
-        if (folderPath.isNotEmpty()) {
-          item {
-            Button(
-              onClick = { goBack() },
-              colors = ButtonDefaults.filledTonalButtonColors(),
-              icon = {
-                Icon(
-                  painter = painterResource(id = R.drawable.ic_arrow_up),
-                  contentDescription = null,
-                  modifier = Modifier.size(18.dp),
-                )
-              },
-              modifier = Modifier.fillMaxWidth(0.9f),
-              label = { Text("Up") },
-            )
-          }
+        if (outstandingAnswersCount > 0 && outstandingOldestSecs >= STALE_REVIEW_SECS) {
+          staleReviewsItem(outstandingAnswersCount, outstandingOldestSecs, transformSpec, sync)
         }
 
         // Studying the folder itself, then its children; pooled rows long-press into the menu.
