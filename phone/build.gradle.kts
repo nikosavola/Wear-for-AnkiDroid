@@ -67,7 +67,10 @@ android {
   }
   // ../bindings is generated UniFFI Kotlin. AGP 9 built-in Kotlin compiles only the kotlin source
   // set, so java.srcDirs would be ignored.
-  sourceSets { getByName("main") { kotlin.directories.add("../bindings") } }
+  sourceSets {
+    getByName("main") { kotlin.directories.add("../bindings") }
+    getByName("test") { kotlin.directories.add("../ui-testing") }
+  }
 
   testOptions {
     unitTests {
