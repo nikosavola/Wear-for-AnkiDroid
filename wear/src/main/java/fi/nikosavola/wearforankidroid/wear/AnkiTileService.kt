@@ -140,11 +140,11 @@ class AnkiTileService : Material3TileService() {
         emptyList()
       }
     val count = summaries.sumOf { it.dueNow }
-    val top = summaries.filter { it.dueNow > 0 }.maxByOrNull { it.dueNow }
+    val top = summaries.mostDueFirst().firstOrNull()
     return TileData(
       dueCount = count,
       eta = etaText(count),
-      topDeck = top?.let { it.deckId to it.name.substringAfterLast("::") },
+      topDeck = top?.let { it.deckId to deckLeafName(it.name) },
       neverSynced = summaries.isEmpty() && loadKnownDecks(filesDir).isEmpty(),
     )
   }

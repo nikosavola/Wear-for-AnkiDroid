@@ -25,6 +25,12 @@ internal data class DueWidgetSnapshot(
 
 internal const val WIDGET_MAX_DECKS = 3
 
+/** The decks with cards due. The tile, the widget and the finished screen suggest the first one. */
+internal fun List<PoolDeckSummary>.mostDueFirst(): List<PoolDeckSummary> = filter {
+  it.dueNow > 0
+}
+  .sortedWith(compareByDescending<PoolDeckSummary> { it.dueNow }.thenBy { it.name.lowercase() })
+
 internal fun dueWidgetSnapshot(summaries: List<PoolDeckSummary>): DueWidgetSnapshot =
   DueWidgetSnapshot(
     hasDecks = summaries.isNotEmpty(),
@@ -32,13 +38,9 @@ internal fun dueWidgetSnapshot(summaries: List<PoolDeckSummary>): DueWidgetSnaps
     learningLater = summaries.sumOf { it.learningLater },
     nextLearningDueMs = summaries.mapNotNull { it.nextLearningDueSecs }.minOrNull()?.times(1000),
     topDecks =
-      summaries
-        .filter { it.dueNow > 0 }
-        .sortedWith(
-          compareByDescending<PoolDeckSummary> { it.dueNow }.thenBy { it.name.lowercase() },
-        )
-        .take(WIDGET_MAX_DECKS)
-        .map { WidgetDeck(it.deckId, deckLeafName(it.name), it.dueNow) },
+      summaries.mostDueFirst().take(WIDGET_MAX_DECKS).map {
+        WidgetDeck(it.deckId, deckLeafName(it.name), it.dueNow)
+      },
   )
 
 // "Japanese::Core 2k" is too long for a widget row; the leaf is what people recognise.
@@ -50,16 +52,18 @@ internal fun dueLabel(count: Int): String = if (count == 1) "card due" else "car
 internal fun emptyTitle(snapshot: DueWidgetSnapshot): String =
   if (snapshot.hasDecks) "All caught up" else "No decks yet"
 
-/**
- * Secondary line: learning cards still to come today, or a nudge to sync when the watch has
- * nothing. Uses an absolute time since the widget has no freshness hook to keep a relative one
- * current.
- */
+/** Secondary line: learning cards still to come today, or a nudge to sync an empty watch. */
 internal fun laterLine(snapshot: DueWidgetSnapshot, formatTime: (Long) -> String): String? =
+  if (snapshot.hasDecks) {
+    moreLater(snapshot.learningLater, snapshot.nextLearningDueMs, formatTime)
+  } else {
+    "Sync from phone"
+  }
+
+/** Absolute, because neither the widget nor the finished screen keeps a countdown current. */
+internal fun moreLater(count: Int, nextDueMs: Long?, formatTime: (Long) -> String): String? =
   when {
-    !snapshot.hasDecks -> "Sync from phone"
-    snapshot.learningLater > 0 && snapshot.nextLearningDueMs != null ->
-      "${snapshot.learningLater} more at ${formatTime(snapshot.nextLearningDueMs)}"
-    snapshot.learningLater > 0 -> "${snapshot.learningLater} more later today"
-    else -> null
+    count <= 0 -> null
+    nextDueMs == null -> "$count more later today"
+    else -> "$count more at ${formatTime(nextDueMs)}"
   }

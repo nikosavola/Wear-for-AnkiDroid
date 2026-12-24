@@ -167,7 +167,7 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSession, card: WearosC
         },
         modifier =
           Modifier.align(Alignment.TopCenter)
-            .offset(x = 34.dp + clockGrowth() / 2, y = 6.dp + labelGrowth()),
+            .offset(x = 36.dp + clockGrowth() / 2, y = 6.dp + labelGrowth()),
       )
     }
   }
@@ -221,7 +221,10 @@ internal fun TypeAnswerField(
   )
 }
 
-/** Undo the previous grade: a small glyph with a full 48dp touch target around it. */
+// Fits beside the N/M label inside the ring; the touch target around it is a full 48dp.
+private val TOP_GLYPH_SIZE = 20.dp
+
+/** Undo the previous grade. */
 @Composable
 internal fun UndoButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
   Box(
@@ -234,8 +237,8 @@ internal fun UndoButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Icon(
       painter = painterResource(R.drawable.ic_undo),
       contentDescription = "Undo",
-      tint = MaterialTheme.colorScheme.onSurfaceVariant,
-      modifier = Modifier.size(16.dp),
+      tint = MaterialTheme.colorScheme.onSurface,
+      modifier = Modifier.size(TOP_GLYPH_SIZE),
     )
   }
 }
@@ -256,7 +259,7 @@ internal fun ReadAloudButton(
       contentDescription = "Read aloud",
       tint =
         if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-      modifier = Modifier.size(16.dp),
+      modifier = Modifier.size(TOP_GLYPH_SIZE),
     )
   }
 }
