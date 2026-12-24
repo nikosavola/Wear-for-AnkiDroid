@@ -23,12 +23,16 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -55,7 +59,9 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeTextDefaults
 import androidx.wear.compose.material3.curvedText
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 import uniffi.wearos_core.ReviewSession
 import uniffi.wearos_core.WearosCard
@@ -334,6 +340,29 @@ internal fun BoxScope.ReviewFront(
 }
 
 /**
+ * Scrolls a just revealed answer into view when it ends below [clearHeight], at most until it
+ * starts where the question did. [bounds] is where the answer lies in the scrolled content, below
+ * its top padding.
+ */
+@Composable
+private fun BringAnswerIntoView(
+  scrollState: ScrollState,
+  bounds: () -> IntRange,
+  clearHeight: () -> Int,
+) {
+  val currentBounds by rememberUpdatedState(bounds)
+  val currentClearHeight by rememberUpdatedState(clearHeight)
+  LaunchedEffect(scrollState) {
+    // Runs again when an image loads and changes the layout.
+    snapshotFlow {
+      val answer = currentBounds()
+      minOf(answer.first, answer.last - currentClearHeight(), scrollState.maxValue)
+    }
+      .collectLatest { if (it > scrollState.value) scrollState.animateScrollTo(it) }
+  }
+}
+
+/**
  * Revealed card: front + answer scrolling under the curved grade buttons, or above a list of them
  * at large font sizes.
  */
@@ -366,6 +395,17 @@ internal fun BoxScope.ReviewAnswer(
       ReviewProgress(session, progressTrigger, curvedStyle, scrollState, clockShown)
     }
   }
+  // Clears the curved N/M progress label, which ends about 36dp down.
+  val topPadding = 40.dp + labelGrowth()
+  // Lets every line scroll clear of the overlay buttons.
+  val bottomPadding = if (largeText) 48.dp else 96.dp
+  var answerBounds by remember { mutableStateOf(IntRange.EMPTY) }
+  val paddingPx = with(LocalDensity.current) { (topPadding + bottomPadding).roundToPx() }
+  BringAnswerIntoView(
+    scrollState,
+    bounds = { answerBounds },
+    clearHeight = { scrollState.viewportSize - paddingPx },
+  )
   Column(
     modifier =
       Modifier.fillMaxSize()
@@ -373,14 +413,11 @@ internal fun BoxScope.ReviewAnswer(
         .rotaryScroll(scrollState)
         // Announced when it appears; TalkBack's focus goes to the first grade.
         .semantics { paneTitle = spokenBack }
-        // Extra bottom space so the answer can scroll past the overlay buttons and every line can
-        // be brought fully into the clear above them.
-        // Top inset clears the curved N/M progress label, which ends about 36dp down.
         .padding(
           start = cardSidePadding(),
           end = cardSidePadding(),
-          top = 40.dp + labelGrowth(),
-          bottom = if (largeText) 48.dp else 96.dp,
+          top = topPadding,
+          bottom = bottomPadding,
         ),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,
@@ -401,16 +438,23 @@ internal fun BoxScope.ReviewAnswer(
           .height(1.dp)
           .background(Color.DarkGray),
     )
-    CardSideContent(
-      cardId = card.id,
-      side = "back",
-      fallbackHtml = displayBack,
-      spokenText = spokenBack,
-      fontScale = fontScale,
-      cardFont = cardFont,
-      forceNative = suppressBackImage,
-      modifier = Modifier.fillMaxWidth(),
-    )
+    Box(
+      Modifier.onPlaced {
+        val top = it.positionInParent().y.roundToInt()
+        answerBounds = top..top + it.size.height
+      },
+    ) {
+      CardSideContent(
+        cardId = card.id,
+        side = "back",
+        fallbackHtml = displayBack,
+        spokenText = spokenBack,
+        fontScale = fontScale,
+        cardFont = cardFont,
+        forceNative = suppressBackImage,
+        modifier = Modifier.fillMaxWidth(),
+      )
+    }
     if (largeText) {
       GradeButtonList(
         card = card,

@@ -21,6 +21,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -131,6 +132,41 @@ class ReviewLayoutTest {
     assertTrue("the text itself is still readable", lit > 20)
   }
 
+  @Test
+  @Config(qualifiers = "w192dp-h192dp-small-notlong-round-watch-xhdpi")
+  fun `an answer too long for the screen starts where the question did`() {
+    RuntimeEnvironment.setFontScale(1f)
+    val scroll = ScrollState(0)
+    val back = "MMMM ".repeat(60)
+    showAnswer(clockShown = true, back = back, scrollState = scroll)
+    val questionRest = topOf(QUESTION) + scroll.value
+    assertEquals(questionRest, topOf(back), 1f)
+  }
+
+  @Test
+  @Config(qualifiers = "w192dp-h192dp-small-notlong-round-watch-xhdpi")
+  fun `an answer of a few lines is whole above the grades`() {
+    RuntimeEnvironment.setFontScale(1f)
+    val back = "It takes a line or two."
+    showAnswer(clockShown = true, back = back)
+    val node = composeRule.onNode(hasText(back)).fetchSemanticsNode()
+    val pillTop = 96 * node.layoutInfo.density.density
+    assertTrue(node.positionInRoot.y + node.size.height <= pillTop + 1)
+  }
+
+  @Test
+  @Config(qualifiers = "w192dp-h192dp-small-notlong-round-watch-xhdpi")
+  fun `a card that fits stays where it is`() {
+    RuntimeEnvironment.setFontScale(1f)
+    val scroll = ScrollState(0)
+    showAnswer(clockShown = true, front = "Dog", back = "Koira", scrollState = scroll)
+    composeRule.waitForIdle()
+    assertEquals(0, scroll.value)
+  }
+
+  private fun topOf(text: String): Float =
+    composeRule.onNode(hasText(text)).fetchSemanticsNode().positionInRoot.y
+
   private fun screenshot(): Bitmap {
     composeRule.waitForIdle()
     return composeRule.onRoot().captureToImage().asAndroidBitmap()
@@ -148,6 +184,7 @@ class ReviewLayoutTest {
 
   private fun showAnswer(
     clockShown: Boolean,
+    front: String = QUESTION,
     back: String = "Scroll.",
     scrollState: ScrollState = ScrollState(0),
   ) {
@@ -163,9 +200,9 @@ class ReviewLayoutTest {
           ReviewAnswer(
             session,
             card,
-            displayFront = QUESTION,
+            displayFront = front,
             displayBack = back,
-            spokenFront = QUESTION,
+            spokenFront = front,
             spokenBack = back,
             scrollState = scrollState,
             cardStartTime = 0L,
@@ -186,7 +223,9 @@ class ReviewLayoutTest {
   }
 
   private fun assertQuestionInsideRing() {
-    showAnswer(clockShown = true)
+    val scroll = ScrollState(0)
+    showAnswer(clockShown = true, scrollState = scroll)
+    composeRule.runOnIdle { runBlocking { scroll.scrollTo(0) } }
     val node = composeRule.onNode(hasText(QUESTION)).fetchSemanticsNode()
     val layouts = mutableListOf<TextLayoutResult>()
     node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
