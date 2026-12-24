@@ -57,7 +57,7 @@ class FinishedScreenTest {
     // The recap is information, so nothing on it may announce or act as a button.
     composeRule.onNodeWithText("REVIEWS").assertHasNoClickAction()
     composeRule.onNodeWithText("Today: 7 🔥").assertIsDisplayed()
-    composeRule.onNodeWithText("Outstanding reviews: 2").assertIsDisplayed()
+    composeRule.onNodeWithText("2 reviews to sync").assertIsDisplayed()
 
     composeRule.onNodeWithContentDescription("Sync and back to decks").performClick()
     assertEquals(1, synced)
@@ -97,7 +97,7 @@ class FinishedScreenTest {
     }
 
     composeRule.onNodeWithText("Nice Job! 🎉").assertIsDisplayed()
-    composeRule.onNodeWithText("Outstanding reviews: 0").assertIsDisplayed()
+    composeRule.onNodeWithText("Nothing left to sync").assertIsDisplayed()
     // No reviews this session means no recap card and no streak line.
     composeRule.onNodeWithText("REVIEWS").assertDoesNotExist()
     composeRule.onNodeWithText("Today: 0 🔥").assertDoesNotExist()
