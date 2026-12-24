@@ -252,6 +252,14 @@ class JourneyTest(private val screenDp: Int) {
   }
 
   @Test
+  fun `hide the clock during reviews`() {
+    journey.tap(Regex("^Settings"))
+    journey.tap(Regex("^Clock"))
+    assertTrue(activity.hideClock)
+    assertCost("hide-clock", taps = 2, swipes = 10)
+  }
+
+  @Test
   fun `decks that arrive on an empty list start at its top`() {
     fun titleTop(title: String) = rule.onNodeWithText(title).fetchSemanticsNode().positionInRoot.y
 

@@ -31,6 +31,7 @@ class NavRestoreTest {
         WatchScreen.Decks(""),
         WatchScreen.Decks("Lang::JP"),
         WatchScreen.Settings,
+        WatchScreen.About,
         WatchScreen.Review,
       )
     assertEquals(screens, screens.map(::encodeScreen).map(::decodeScreen))

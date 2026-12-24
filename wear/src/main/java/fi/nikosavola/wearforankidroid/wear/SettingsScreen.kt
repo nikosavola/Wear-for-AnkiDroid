@@ -141,7 +141,35 @@ internal fun MainActivity.SettingsScreen() {
         WatchSettings.setKeepScreenOn(activity, it)
       }
       appearanceToggles(activity, transformSpec)
-      aboutSection(activity, transformSpec)
+      item {
+        Button(
+          onClick = { pushScreen(WatchScreen.About) },
+          colors = ButtonDefaults.filledTonalButtonColors(),
+          transformation = SurfaceTransformation(transformSpec),
+          modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
+          label = { Text("About") },
+          secondaryLabel = { Text("Privacy and licences") },
+        )
+      }
+    }
+    ListEdgeFade()
+  }
+}
+
+@Composable
+internal fun MainActivity.AboutScreen() {
+  val activity = this
+  val listState = rememberTransformingLazyColumnState()
+  val transformSpec = rememberEdgeMorphSpec()
+  ScreenScaffold(scrollState = listState, timeText = clockAtTop(listState)) { contentPadding ->
+    TransformingLazyColumn(
+      state = listState,
+      contentPadding = contentPadding,
+      modifier = Modifier.fillMaxSize().rotaryScroll(listState),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      aboutItems(activity, transformSpec)
     }
     ListEdgeFade()
   }
@@ -154,8 +182,8 @@ private val ABOUT_NOTES =
     "Unofficial third-party companion, not affiliated with or endorsed by Anki or AnkiDroid.",
     "Anki and the Anki logo are trademarks of Anki Software, LLC. AnkiDroid is a trademark of " +
       "the AnkiDroid Open Source Team.",
-    "AGPL-3.0-or-later. Bundles Anki's rslib scheduler code (AGPL-3.0, Copyright Ankitects Pty " +
-      "Ltd and contributors).",
+    "Licensed under the AGPL, version 3.0 or later. Bundles Anki's rslib scheduler code " +
+      "(AGPL 3.0, Copyright Ankitects Pty Ltd and contributors).",
     // Zero-width spaces, or the address breaks in the middle of a word.
     "Source and licence texts: github.com/\u200Bnikosavola/\u200BWear-for-\u200BAnkiDroid",
   )
@@ -164,31 +192,17 @@ private val ABOUT_NOTES =
  * Trademark and licence notice. Both names describe what the app talks to, so this states plainly
  * that the app is not theirs, and names the source the AGPL asks us to offer with the APK.
  */
-internal fun TransformingLazyColumnScope.aboutSection(
+private fun TransformingLazyColumnScope.aboutItems(
   activity: MainActivity,
   transformSpec: TransformationSpec,
 ) {
-  item {
-    Text(
-      text = "About",
-      style = MaterialTheme.typography.titleMedium,
-      modifier = Modifier.padding(vertical = 6.dp),
-    )
-  }
+  item { ListTitle("About") }
   item {
     Text(
       text = "Wear for AnkiDroid ${activity.appVersionName()}",
       style = MaterialTheme.typography.bodyMedium,
       textAlign = TextAlign.Center,
       modifier = Modifier.padding(horizontal = roundTextInset()),
-    )
-  }
-  items(ABOUT_NOTES) { note ->
-    Text(
-      text = note,
-      style = MaterialTheme.typography.labelSmall,
-      textAlign = TextAlign.Center,
-      modifier = Modifier.padding(horizontal = roundTextInset(), vertical = 4.dp),
     )
   }
   item {
@@ -208,6 +222,14 @@ internal fun TransformingLazyColumnScope.aboutSection(
           maxLines = 6,
         )
       },
+    )
+  }
+  items(ABOUT_NOTES) { note ->
+    Text(
+      text = note,
+      style = MaterialTheme.typography.labelSmall,
+      textAlign = TextAlign.Center,
+      modifier = Modifier.padding(horizontal = roundTextInset(), vertical = 4.dp),
     )
   }
 }
@@ -291,7 +313,7 @@ internal fun TransformingLazyColumnScope.settingSwitchItem(
   }
 }
 
-/** The minimal-view appearance toggles (grade-button color + hide clock/progress in review). */
+/** What a review shows around the card. */
 internal fun TransformingLazyColumnScope.appearanceToggles(
   activity: MainActivity,
   transformSpec: TransformationSpec,
@@ -299,28 +321,28 @@ internal fun TransformingLazyColumnScope.appearanceToggles(
   settingSwitchItem(
     checked = activity.coloredGradeButtons,
     label = "Grade colors",
-    secondaryLabel = "Color the buttons",
+    secondaryLabel = "On the buttons",
     transformSpec = transformSpec,
   ) {
     activity.coloredGradeButtons = it
     WatchSettings.setColoredGradeButtons(activity, it)
   }
   settingSwitchItem(
-    checked = activity.hideProgress,
-    label = "Hide progress",
-    secondaryLabel = "The N/M count",
+    checked = !activity.hideProgress,
+    label = "Progress",
+    secondaryLabel = "Ring and card count",
     transformSpec = transformSpec,
   ) {
-    activity.hideProgress = it
-    WatchSettings.setHideProgress(activity, it)
+    activity.hideProgress = !it
+    WatchSettings.setHideProgress(activity, !it)
   }
   settingSwitchItem(
-    checked = activity.hideClock,
-    label = "Hide clock",
-    secondaryLabel = "The time",
+    checked = !activity.hideClock,
+    label = "Clock",
+    secondaryLabel = "During a review",
     transformSpec = transformSpec,
   ) {
-    activity.hideClock = it
-    WatchSettings.setHideClock(activity, it)
+    activity.hideClock = !it
+    WatchSettings.setHideClock(activity, !it)
   }
 }

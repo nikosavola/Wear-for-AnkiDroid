@@ -41,12 +41,14 @@ internal data class DeckEntry(val id: Long, val name: String, val dueNow: Int?)
 
 /**
  * A screen on the wear back stack. [Decks] carries the `::` folder being browsed, so descending
- * into a folder pushes another [Decks] and the up row / back gesture pops it.
+ * into a folder pushes another [Decks] and the back gesture pops it.
  */
 internal sealed interface WatchScreen {
   data class Decks(val folderPath: String) : WatchScreen
 
   data object Settings : WatchScreen
+
+  data object About : WatchScreen
 
   /** The card in front of the user; falls back to the finished recap if the queue empties. */
   data object Review : WatchScreen
@@ -550,6 +552,7 @@ class MainActivity : ComponentActivity() {
               entryProvider<WatchScreen> {
                 entry<WatchScreen.Decks> { WelcomeScreen(it.folderPath) }
                 entry<WatchScreen.Settings> { SettingsScreen() }
+                entry<WatchScreen.About> { AboutScreen() }
                 entry<WatchScreen.Review> { ReviewScreen() }
               },
           )

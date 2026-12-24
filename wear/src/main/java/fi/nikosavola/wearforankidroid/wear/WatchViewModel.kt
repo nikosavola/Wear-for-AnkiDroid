@@ -50,7 +50,7 @@ class WatchViewModel(app: Application, private val savedState: SavedStateHandle)
     val saved = savedState.get<Bundle>(KEY_NAV)
     val screens = saved?.getStringArrayList(KEY_SCREENS)?.mapNotNull(::decodeScreen).orEmpty()
     // The review is only pushed back once its session has been rebuilt, so it never renders empty.
-    backStack.addAll(screens.filter { it is WatchScreen.Decks || it == WatchScreen.Settings })
+    backStack.addAll(screens.filter { it != WatchScreen.Review })
     if (backStack.firstOrNull() != WatchScreen.Decks("")) backStack.add(0, WatchScreen.Decks(""))
     val deckId = saved?.getLong(KEY_DECK, -1L)?.takeIf { it >= 0 }
     if (deckId != null && WatchScreen.Review in screens) restoreSession(deckId)
@@ -97,7 +97,7 @@ class WatchViewModel(app: Application, private val savedState: SavedStateHandle)
             ReviewSession.fromPool(deckId, nowMs, utcOffsetSecs(nowMs))
           }
         replaceSession(session, deckId)
-        backStack.removeAll { it == WatchScreen.Settings }
+        backStack.removeAll { it == WatchScreen.Settings || it == WatchScreen.About }
         if (WatchScreen.Review !in backStack) backStack.add(WatchScreen.Review)
       } catch (e: Exception) {
         Log.w(TAG, "Couldn't restore deck $deckId's session: ${e.message}")
@@ -169,6 +169,7 @@ internal fun encodeScreen(screen: WatchScreen): String =
   when (screen) {
     is WatchScreen.Decks -> "decks:${screen.folderPath}"
     WatchScreen.Settings -> "settings"
+    WatchScreen.About -> "about"
     WatchScreen.Review -> "review"
   }
 
@@ -176,6 +177,7 @@ internal fun decodeScreen(encoded: String): WatchScreen? =
   when {
     encoded.startsWith("decks:") -> WatchScreen.Decks(encoded.removePrefix("decks:"))
     encoded == "settings" -> WatchScreen.Settings
+    encoded == "about" -> WatchScreen.About
     encoded == "review" -> WatchScreen.Review
     else -> null
   }
