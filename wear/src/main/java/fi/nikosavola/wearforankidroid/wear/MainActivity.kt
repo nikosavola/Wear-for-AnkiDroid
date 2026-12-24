@@ -498,6 +498,7 @@ class MainActivity : ComponentActivity() {
       try {
         withContext(Dispatchers.IO) { session.undoLastAnswer() }
         updateOutstandingCount()
+        launch { withdrawUndoneAnswer(applicationContext) }
         // Undo reverted the card in the pool, so the picker's due counts are stale.
         vm.loadDecks()
         cardCompletedTrigger++ // recompose the review screen onto the restored card

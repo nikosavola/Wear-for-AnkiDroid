@@ -1,9 +1,12 @@
 package fi.nikosavola.wearforankidroid.wear
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import com.google.android.gms.wearable.PutDataMapRequest
+import com.google.android.gms.wearable.PutDataRequest
 import com.google.android.gms.wearable.Wearable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
@@ -52,4 +55,24 @@ internal suspend fun uploadBufferedAnswers(
     Wearable.getDataClient(context).putDataItem(putDataReq).await()
     Log.i(TAG, "Broadcasted ${answers.size} answers to Phone Companion.")
     UploadResult.Sent(answers.size)
+  }
+
+/**
+ * The Data Layer keeps the last upload for a phone out of reach, and an undone grade must not
+ * arrive with it. The next upload replaces that item; with nothing left to upload it goes away.
+ */
+internal suspend fun withdrawUndoneAnswer(context: Context) =
+  withContext(Dispatchers.IO) {
+    try {
+      if (getBufferedAnswers().isNotEmpty()) {
+        AnswerUploadWorker.scheduleDebounced(context)
+      } else {
+        val uri = Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).path(PATH_ANSWERS).build()
+        Wearable.getDataClient(context).deleteDataItems(uri).await()
+      }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Log.w(TAG, "Couldn't withdraw the undone answer: ${e.message}")
+    }
   }
