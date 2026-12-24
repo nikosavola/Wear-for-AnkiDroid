@@ -3,11 +3,17 @@ package fi.nikosavola.wearforankidroid.wear
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.wear.compose.material3.AlertDialog
+import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.lazy.transformedHeight
 
 /**
  * The long-press menu for a deck or folder row: [title] over one full-width button per action, in
@@ -20,10 +26,19 @@ fun DeckRowMenu(
   actions: List<Pair<String, () -> Unit>>,
   onDismissRequest: () -> Unit,
 ) {
+  val transformSpec = rememberEdgeMorphSpec()
   AlertDialog(
     visible = true,
     onDismissRequest = onDismissRequest,
-    confirmButton = {},
+    edgeButton = {
+      AlertDialogDefaults.EdgeButton(
+        onClick = onDismissRequest,
+        colors = ButtonDefaults.filledTonalButtonColors(),
+      ) {
+        Icon(painterResource(R.drawable.ic_close), contentDescription = "Close")
+      }
+    },
+    transformationSpec = transformSpec,
     title = { Text(title, style = MaterialTheme.typography.titleMedium) },
   ) {
     actions.forEachIndexed { index, (label, action) ->
@@ -36,7 +51,8 @@ fun DeckRowMenu(
             } else {
               ButtonDefaults.filledTonalButtonColors()
             },
-          modifier = Modifier.fillMaxWidth(0.9f),
+          transformation = SurfaceTransformation(transformSpec),
+          modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
           label = { Text(label) },
         )
       }
@@ -81,12 +97,20 @@ internal fun MainActivity.DeckPickerRowMenu(
         title = target.name,
         actions =
           listOf(
-            "Refresh ${target.deckIds.size} decks" to
+            pluralStringResource(
+              R.plurals.refresh_decks,
+              target.deckIds.size,
+              target.deckIds.size,
+            ) to
               {
                 onDismiss()
                 onRefreshDecks(target.deckIds)
               },
-            "Remove ${target.deckIds.size} decks" to
+            pluralStringResource(
+              R.plurals.remove_decks,
+              target.deckIds.size,
+              target.deckIds.size,
+            ) to
               {
                 onDismiss()
                 onRemoveDecks(target.deckIds)
