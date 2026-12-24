@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
@@ -167,7 +168,7 @@ internal fun StatusChip(vm: PhoneViewModel, modifier: Modifier = Modifier) {
       fg = MaterialTheme.colorScheme.onSurfaceVariant
     }
   }
-  Surface(shape = CircleShape, color = bg, modifier = modifier.fillMaxWidth()) {
+  Surface(shape = RoundedCornerShape(24.dp), color = bg, modifier = modifier.fillMaxWidth()) {
     Row(
       verticalAlignment = Alignment.CenterVertically,
       modifier =
@@ -184,8 +185,6 @@ internal fun StatusChip(vm: PhoneViewModel, modifier: Modifier = Modifier) {
         color = fg,
         style = MaterialTheme.typography.bodyMedium,
         fontWeight = FontWeight.Medium,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f),
       )
       Icon(
@@ -354,9 +353,6 @@ internal fun SyncProgress(vm: PhoneViewModel) {
       text = it,
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
-      maxLines = 1,
-      softWrap = false,
-      overflow = TextOverflow.Ellipsis,
     )
   }
   if (vm.progressVisible) {

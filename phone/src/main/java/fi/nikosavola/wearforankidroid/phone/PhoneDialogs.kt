@@ -1,13 +1,17 @@
 package fi.nikosavola.wearforankidroid.phone
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +29,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -55,8 +63,11 @@ fun PhoneDialogs(vm: PhoneViewModel, actions: PhoneActions) {
 private fun AboutDialog(onDismiss: () -> Unit) {
   val context = LocalContext.current
   val open = { url: String ->
-    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-    Unit
+    try {
+      context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    } catch (_: ActivityNotFoundException) {
+      Toast.makeText(context, "No browser found for $url", Toast.LENGTH_LONG).show()
+    }
   }
   AlertDialog(
     onDismissRequest = onDismiss,
@@ -198,10 +209,14 @@ private fun SyncHelpDialog(onDismiss: () -> Unit) {
 private fun SettingSwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
   Row(
     verticalAlignment = Alignment.CenterVertically,
-    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+    modifier =
+      Modifier.fillMaxWidth()
+        .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+        .heightIn(min = 48.dp)
+        .padding(vertical = 2.dp),
   ) {
     Text(text = label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-    Switch(checked = checked, onCheckedChange = onCheckedChange)
+    Switch(checked = checked, onCheckedChange = null)
   }
 }
 
@@ -257,6 +272,11 @@ private fun SettingsDialog(vm: PhoneViewModel) {
             edit { copy(intervalHours = it.roundToInt()) }
           },
           enabled = draft.autoSync,
+          modifier =
+            Modifier.semantics {
+              contentDescription = "Auto-sync interval"
+              stateDescription = "${draft.intervalHours} hours"
+            },
         )
         Text(
           text = "Decks to pre-push on sync: ${draft.prePushCap}",
@@ -276,6 +296,11 @@ private fun SettingsDialog(vm: PhoneViewModel) {
             capState.value = it
             edit { copy(prePushCap = (it / 5).roundToInt() * 5) }
           },
+          modifier =
+            Modifier.semantics {
+              contentDescription = "Decks to pre-push on sync"
+              stateDescription = "${draft.prePushCap} decks"
+            },
         )
       }
     },
