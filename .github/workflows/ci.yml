@@ -67,8 +67,8 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
           cache: 'gradle'
-      # The Gradle unit tests compile the app, which runs generateBindings and then
-      # compileRustAndroid* through cargo-ndk, so the Android Rust targets are needed with the host.
+      # The release build below cross-compiles the core with cargo-ndk, so the Android Rust targets
+      # are needed with the host.
       - name: Set up Rust Toolchain
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master # zizmor: ignore[ref-version-mismatch]
         with:

@@ -129,10 +129,16 @@ tasks.register<Exec>("compileRustAndroidPhone") {
     )
 }
 
-tasks.register<Exec>("generateBindings") {
+tasks.register("generateBindings") {
     group = "rust"
-    description = "Generate Kotlin bindings using uniffi-bindgen"
-    dependsOn("compileRustHost", "compileRustAndroidWear", "compileRustAndroidPhone")
+    description = "Compile the Rust core for every target and generate the Kotlin bindings"
+    dependsOn("generateKotlinBindings", "compileRustAndroidWear", "compileRustAndroidPhone")
+}
+
+tasks.register<Exec>("generateKotlinBindings") {
+    group = "rust"
+    description = "Generate Kotlin bindings from the host build using uniffi-bindgen"
+    dependsOn("compileRustHost")
     workingDir = file("core")
     environment("RUSTFLAGS", "")
     commandLine(
