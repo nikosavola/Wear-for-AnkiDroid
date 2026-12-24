@@ -235,8 +235,13 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
   }
 
   @VisibleForTesting
-  internal fun showDecks(decks: List<Pair<DeckId, String>>, selection: Map<DeckId, Boolean>) {
+  internal fun showDecks(
+    decks: List<Pair<DeckId, String>>,
+    selection: Map<DeckId, Boolean>,
+    counts: Map<DeckId, Int> = emptyMap(),
+  ) {
     allDecks = decks
+    deckCounts = counts
     deckSelection.putAll(selection)
   }
 

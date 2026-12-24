@@ -32,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -174,7 +176,11 @@ private fun FolderRow(
         Spacer(Modifier.width(4.dp))
         // A folder that is only partly selected shows the indeterminate dash; a tap still
         // selects everything, or clears everything when it already is.
-        TriStateCheckbox(state = checkState, onClick = { onFolderCheckedChange(row, !allChecked) })
+        TriStateCheckbox(
+          state = checkState,
+          onClick = { onFolderCheckedChange(row, !allChecked) },
+          modifier = Modifier.semantics { contentDescription = "All decks in ${row.node.name}" },
+        )
         Icon(
           painter = painterResource(id = R.drawable.ic_folder),
           contentDescription = null,
@@ -183,7 +189,8 @@ private fun FolderRow(
         )
       }
     },
-    trailingContent = { if (due != null) DuePill(due) },
+    supportingContent = due?.takeIf { usesLargeText() }?.let { { DuePill(it) } },
+    trailingContent = due?.takeUnless { usesLargeText() }?.let { { DuePill(it) } },
   ) {
     Text(
       text = row.node.name,
@@ -218,7 +225,8 @@ private fun DeckLeafRow(
         Checkbox(checked = checkedOf(id), onCheckedChange = null)
       }
     },
-    trailingContent = { if (due != null) DuePill(due) },
+    supportingContent = due?.takeIf { usesLargeText() }?.let { { DuePill(it) } },
+    trailingContent = due?.takeUnless { usesLargeText() }?.let { { DuePill(it) } },
   ) {
     Text(text = row.node.name, style = MaterialTheme.typography.bodyLarge)
   }

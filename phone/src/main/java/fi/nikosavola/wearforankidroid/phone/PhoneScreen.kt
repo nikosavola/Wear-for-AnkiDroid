@@ -50,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -267,12 +268,16 @@ private fun SupportingPane(vm: PhoneViewModel, actions: PhoneActions) {
   }
 }
 
+/** Above this, a phone-width row has no room for a name next to a count. */
+@Composable internal fun usesLargeText(): Boolean = LocalDensity.current.fontScale >= 1.5f
+
 @Composable
 private fun SyncFab(vm: PhoneViewModel, actions: PhoneActions, expanded: Boolean) {
-  val syncing = !vm.syncEnabled
+  val label = if (vm.syncEnabled) vm.syncLabel() else "Syncing…"
   ExtendedFloatingActionButton(
-    text = { Text(if (syncing) "Syncing…" else vm.syncLabel()) },
-    icon = { Icon(painterResource(R.drawable.ic_sync), contentDescription = null) },
+    text = { Text(if (vm.syncEnabled && usesLargeText()) "Sync" else label) },
+    // The button hides its text from screen readers, so the icon carries the name.
+    icon = { Icon(painterResource(R.drawable.ic_sync), contentDescription = label) },
     // FABs have no disabled state, so a tap mid-sync is ignored here.
     onClick = { if (vm.syncEnabled) actions.onSync() },
     expanded = expanded,
