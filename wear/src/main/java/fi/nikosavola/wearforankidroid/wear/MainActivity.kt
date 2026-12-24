@@ -199,6 +199,7 @@ class MainActivity : ComponentActivity() {
     vm.loadDecks()
     updateOutstandingCount()
     refreshPhoneCompanion()
+    scope.launch { sendTextScale(this@MainActivity) }
 
     // Catch-up flush for grades from an earlier session that never got an explicit sync (backed out
     // of a review, or the send failed out of range). They would otherwise sit buffered until the
