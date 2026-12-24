@@ -22,11 +22,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputEventHandler
 import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +52,8 @@ import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.curvedText
+import kotlin.math.atan2
+import kotlin.math.hypot
 import uniffi.wearos_core.WearosCard
 
 // Angular gap (degrees) between adjacent segments. Round caps would stick out half the two-line
@@ -59,11 +63,16 @@ private const val GAP_SWEEP_DEG = 3f
 // A two-line answer only just fits above the curved pills on a 192dp watch at the default size, so
 // any larger text puts the grades in ordinary buttons below it.
 private const val MAX_PILL_FONT_SCALE = 1.02f
-// The tap strip covers the bottom this fraction of the screen (where the arc sits), so it doesn't
-// swallow taps meant for the card text / reveal above it.
-private const val TAP_STRIP_FRACTION = 0.42f
+// The answer fades out over the bottom this fraction of the screen, where the arc sits.
+private const val PILL_AREA_FRACTION = 0.42f
+// Arc length of a pill at the bezel. Every pill has the same one, so a tap's angle names its grade.
+private const val PILL_ARC_DP = 66f
+// How far in from the bezel a tap still counts: the pill plus a little slack for a thumb.
+private const val PILL_TOUCH_DEPTH_DP = 54f
+// Slack past the two outer pills' ends.
+private const val PILL_END_SLACK_DEG = 6f
 // Tint of the pill fill over the background. Kept low so the full-strength grade color on top
-// clears 4.5:1 even for Again's red at 11sp (it was 4.07:1 at 0.32).
+// clears 4.5:1 even for Again's red.
 internal const val PILL_FILL_ALPHA = 0.2f
 
 /**
@@ -73,6 +82,22 @@ internal const val PILL_FILL_ALPHA = 0.2f
 @Composable
 internal fun usesLargeTextLayout(cardFontScale: Float): Boolean =
   LocalDensity.current.fontScale * cardFontScale.coerceAtLeast(1f) > MAX_PILL_FONT_SCALE
+
+/** The angle each pill spans on a round screen of [radiusDp]. */
+private fun pillSweepDeg(radiusDp: Float): Float =
+  Math.toDegrees((PILL_ARC_DP / radiusDp).toDouble()).toFloat()
+
+/**
+ * The index of the pill under a tap at ([dx], [dy]) from the screen's center, or null off the
+ * pills. All lengths are in dp, and the pills run left to right, centered on the bottom.
+ */
+private fun pillAt(dx: Float, dy: Float, radiusDp: Float, sweepDeg: Float, count: Int): Int? {
+  if (hypot(dx, dy) < radiusDp - PILL_TOUCH_DEPTH_DP) return null
+  val pitch = sweepDeg + GAP_SWEEP_DEG
+  val fromStart = Math.toDegrees(atan2(dx, dy).toDouble()).toFloat() + pitch * count / 2
+  if (fromStart < -PILL_END_SLACK_DEG || fromStart > pitch * count + PILL_END_SLACK_DEG) return null
+  return (fromStart / pitch).toInt().coerceIn(0, count - 1)
+}
 
 /** One interval per grade, or empty when the phone sent none or a mismatched set. */
 private fun intervalLabels(card: WearosCard, grades: List<GradeSpec>): List<String> =
@@ -115,10 +140,9 @@ internal fun GradeButtonList(
  * Grade buttons as curved segments hugging the bottom bezel: an arc background
  * ([CurvedModifier.background]) with centered [curvedText], one per grade.
  *
- * wear-compose has no clickable curved modifier, so taps are handled by a single pointerInput strip
- * over the bottom arc that maps the tap's x-position to a button (the pills run left to right along
- * the arc, matching [gradeSpecs]). This reliably receives taps and leaves the card area above
- * untouched. Each pill shows the grade name with what that grade would schedule beneath it (from
+ * wear-compose has no clickable curved modifier, so a single pointerInput maps a tap to the pill
+ * under it by angle and distance from the bezel ([pillAt]). Taps on the answer grade nothing. Each
+ * pill shows the grade name with what that grade would schedule beneath it (from
  * [WearosCard.nextReviewTimes]), so the intervals are visible without scrolling.
  */
 @Composable
@@ -140,30 +164,40 @@ fun GradeEdgeButtons(
   // Segments are opaque (the tint blended over the background) so the answer scrolling underneath
   // never shows through the labels.
   val background = MaterialTheme.colorScheme.background
-  // Taps on the bottom strip map the x-position to a button (3 or 4 grades, Anki's ease scheme).
+  val pillSweep = pillSweepDeg(LocalConfiguration.current.screenWidthDp / 2f)
   // The handler sits on this root Box because Compose only shares a gesture with the node's direct
   // siblings, here the scrolling answer. It never consumes the down, so everything else on the
   // screen sees the gesture as before; a drag that scrolls consumes the moves and cancels the tap.
-  val tapStrip =
+  val pillTaps =
     if (!enabled) {
       Modifier
     } else {
       Modifier.pointerInputSharedWithSiblings(grades) {
         awaitEachGesture {
-          val down = awaitFirstDown()
-          if (down.position.y < size.height * (1f - TAP_STRIP_FRACTION)) return@awaitEachGesture
+          val radius = size.width / 2f
+
+          fun pillUnder(change: PointerInputChange) =
+            pillAt(
+              dx = (change.position.x - radius).toDp().value,
+              dy = (change.position.y - (size.height - radius)).toDp().value,
+              radiusDp = radius.toDp().value,
+              sweepDeg = pillSweep,
+              count = grades.size,
+            )
+          val pressed = pillUnder(awaitFirstDown()) ?: return@awaitEachGesture
           val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+          // Sliding onto another pill before lifting is not a clear choice of either.
+          if (pillUnder(up) != pressed) return@awaitEachGesture
           up.consume()
-          val zone = (up.position.x / size.width * grades.size).toInt().coerceIn(0, grades.size - 1)
-          onGrade(grades[zone].ease)
+          onGrade(grades[pressed].ease)
         }
       }
     }
-  Box(modifier = modifier.fillMaxSize().then(tapStrip)) {
+  Box(modifier = modifier.fillMaxSize().then(pillTaps)) {
     // Visual layer: the caller's [chrome] (progress ring etc.) and the pills, cached as one GPU
     // layer so the arcs and rotated glyphs aren't re-rasterized while the card scrolls underneath.
-    // Pills are sized to their text (so the label is centered inside each pill) and decorative for
-    // a11y: curvedText would otherwise expose each label as its own node, duplicating the
+    // Pills are decorative for a11y: curvedText would otherwise expose each label as its own node,
+    // duplicating the
     // accessible overlay below, which is the single labelled + activatable representation.
     Box(modifier = Modifier.fillMaxSize().cachedLayer()) {
       // Fades a long answer out before it reaches the pills, so no lines show through the gaps
@@ -172,7 +206,7 @@ fun GradeEdgeButtons(
         modifier =
           Modifier.align(Alignment.BottomCenter)
             .fillMaxWidth()
-            .fillMaxHeight(TAP_STRIP_FRACTION)
+            .fillMaxHeight(PILL_AREA_FRACTION)
             .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to background)),
       )
       chrome()
@@ -190,27 +224,28 @@ fun GradeEdgeButtons(
           curvedColumn(
             angularAlignment = CurvedAlignment.Angular.Center,
             modifier =
-              CurvedModifier.background(
+              CurvedModifier.angularSize(pillSweep)
+                .background(
                   color = pill.copy(alpha = PILL_FILL_ALPHA).compositeOver(background),
                   cap = StrokeCap.Butt,
                 )
-                .padding(angular = 6.dp, radial = 4.dp),
+                .padding(radial = 4.dp),
           ) {
             curvedText(text = g.text, color = pill, fontSize = 13.sp)
             labels.getOrNull(i)?.let { label ->
-              curvedText(text = label, color = pill, fontSize = 11.sp)
+              curvedText(text = label, color = pill, fontSize = 12.sp)
             }
           }
         }
       }
     }
     if (enabled) {
-      // Accessibility: the pointerInput strip is invisible to TalkBack, so overlay one focusable,
-      // activatable element per grade zone (same left-to-right order and equal widths as the tap
-      // mapping). They carry no pointer input, so sighted taps still reach the handler on the root.
+      // Accessibility: the pointerInput is invisible to TalkBack, so overlay one focusable,
+      // activatable element per grade, left to right like the pills. They carry no pointer input,
+      // so sighted taps still reach the handler on the root.
       Row(
         modifier =
-          Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(TAP_STRIP_FRACTION),
+          Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(PILL_AREA_FRACTION),
       ) {
         grades.forEachIndexed { i, g ->
           val label = labels.getOrNull(i)

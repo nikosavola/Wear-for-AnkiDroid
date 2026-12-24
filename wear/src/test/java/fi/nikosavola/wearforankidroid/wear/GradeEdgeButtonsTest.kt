@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.captureToImage
@@ -26,7 +28,9 @@ import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material3.MaterialTheme
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -41,13 +45,13 @@ import uniffi.wearos_core.WearosCard
 
 /**
  * Drives the real [GradeEdgeButtons] composable under Robolectric to lock the tap-to-ease mapping.
- * The buttons have no per-pill click targets. A single pointerInput strip over the bottom of the
- * screen maps the tap's x-position to a grade from left to right, so these tests click at known
- * horizontal fractions and assert the ease that fires. [GradeSpecTest] covers the pure ease mapping
- * and this covers the touch wiring on top of it.
+ * The buttons have no per-pill click targets. A single pointerInput maps a tap's angle to a pill,
+ * so these tests click at known horizontal fractions along the arc and assert the ease that fires.
+ * [GradeSpecTest] covers the pure ease mapping and this covers the touch wiring on top of it.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w200dp-h200dp-small-notlong-round-watch-xhdpi")
 class GradeEdgeButtonsTest {
   @get:Rule val composeRule = createComposeRule()
 
@@ -171,6 +175,62 @@ class GradeEdgeButtonsTest {
     setButtons(4, labels = listOf("1m", "6m")) {}
     composeRule.onNodeWithContentDescription("Good").assertExists()
     composeRule.onNodeWithContentDescription("Again, 1m").assertDoesNotExist()
+  }
+
+  @Test
+  fun tapOnTheAnswerAboveThePills_doesNotGrade() {
+    var graded: Int? = null
+    setButtons(4) { graded = it }
+    // Low on the screen, but still inside the ring of pills.
+    for (fx in listOf(0.35f, 0.5f, 0.65f)) {
+      composeRule.onNodeWithTag("host").performTouchInput {
+        click(Offset(width * fx, height * 0.62f))
+      }
+    }
+    composeRule.waitForIdle()
+    assertNull("a tap on the answer is not a grade", graded)
+  }
+
+  @Test
+  @Config(qualifiers = "w227dp-h227dp-small-notlong-round-watch-xhdpi")
+  fun everyTapOnAPill_gradesThatPill() {
+    RuntimeEnvironment.setFontScale(1f)
+    var graded: Int? = null
+    composeRule.setContent {
+      MaterialTheme {
+        GradeEdgeButtons(
+          card(4),
+          enabled = true,
+          colored = true,
+          onGrade = { graded = it },
+          modifier = Modifier.testTag("host"),
+        )
+      }
+    }
+    composeRule.waitForIdle()
+    val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
+    val fills =
+      gradeSpecs(card(4)).map { it.color.copy(alpha = PILL_FILL_ALPHA).compositeOver(Color.Black) }
+    val center = bitmap.width / 2f
+    var tapped = 0
+    for (degrees in -80..80 step 2) {
+      val radians = Math.toRadians(degrees.toDouble())
+      // Between the bezel and the label, where the fill is a flat color.
+      val x = center + center * 0.975f * sin(radians).toFloat()
+      val y = center + center * 0.975f * cos(radians).toFloat()
+      val pixel = Color(bitmap.getPixel(x.toInt(), y.toInt()))
+      val pill = fills.indexOfFirst {
+        maxOf(abs(it.red - pixel.red), abs(it.green - pixel.green), abs(it.blue - pixel.blue)) <
+          0.02f
+      }
+      if (pill < 0) continue
+      graded = null
+      composeRule.onNodeWithTag("host").performTouchInput { click(Offset(x, y)) }
+      composeRule.waitForIdle()
+      assertEquals("tap at $degrees degrees", pill + 1, graded)
+      tapped++
+    }
+    assertTrue("expected taps on every pill, got $tapped", tapped > 40)
   }
 
   @Test
