@@ -96,6 +96,17 @@ jobs:
         # Robolectric + host-JNA tests: the full FFI surface runs on the JVM (jna.library.path
         # points at the host-built libwearos_core.so via the compileRustHost task dependency).
         run: ./gradlew :phone:testDebugUnitTest :wear:testDebugUnitTest :ankidroid-provider:testDebugUnitTest :architecture:testDebugUnitTest --no-daemon
+      - name: Upload Screens
+        # Every screen and task storyboard the tests drew, to look at next to the diff.
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: screens
+          path: |
+            phone/build/screen-sweep/
+            wear/build/screen-sweep/
+            wear/build/journeys/
+          retention-days: 14
       - name: Run Android Lint (phone, wear, provider)
         run: ./gradlew :phone:lintDebug :wear:lintDebug :ankidroid-provider:lintDebug --no-daemon
       - name: Build Release (unsigned, exercises R8/minify)

@@ -140,7 +140,6 @@ class JourneyTest(private val screenDp: Int) {
 
   private fun assertCost(name: String, taps: Int, swipes: Int) {
     journey.finish(name)
-    println("JOURNEY ${screenDp}dp $name: ${journey.taps} taps, ${journey.swipes} swipes")
     assertTrue("$name took ${journey.taps} taps", journey.taps <= taps)
     assertTrue("$name took ${journey.swipes} swipes", journey.swipes <= swipes)
   }

@@ -99,6 +99,7 @@ sweep:
     # A frame left by a screen that is gone would be mistaken for a current one.
     rm -rf {wear,phone}/build/screen-sweep wear/build/journeys
     {{ gradle }} :wear:testDebugUnitTest --tests '*ScreenSweepTest' --tests '*.JourneyTest' :phone:testDebugUnitTest --tests '*ScreenSweepTest'
+    @echo "Task, taps, swipes:" && sort -u wear/build/journeys/*/costs.csv
     @echo "Frames: {wear,phone}/build/screen-sweep/, storyboards: wear/build/journeys/"
 
 # Walk the main tasks, the tile and large text on a Wear emulator. Replaces its decks with demo decks

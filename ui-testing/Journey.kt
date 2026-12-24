@@ -194,5 +194,6 @@ internal class Journey(
     }
     dir.mkdirs()
     File(dir, "$name.png").outputStream().use { board.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    File(dir, "costs.csv").appendText("$name,$taps,$swipes\n")
   }
 }
