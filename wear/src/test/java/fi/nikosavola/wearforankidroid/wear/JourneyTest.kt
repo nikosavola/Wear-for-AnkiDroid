@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.testing.WorkManagerTestInitHelper
+import fi.nikosavola.wearforankidroid.uitest.Journey
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -131,7 +132,7 @@ class JourneyTest(private val screenDp: Int) {
 
   private fun grade(label: String) {
     val before = activity.cardCompletedTrigger
-    journey.tapCard()
+    journey.tapCenter()
     journey.tap(Regex("^$label"))
     rule.waitUntil(5_000) { activity.cardCompletedTrigger > before }
     awaitCard()

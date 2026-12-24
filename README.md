@@ -103,6 +103,7 @@ flowchart LR
 ├── ankidroid-provider/  # Standalone Kotlin client for AnkiDroid's ContentProvider (LGPL)
 ├── bindings/            # Auto-generated Kotlin UniFFI binders (gitignored)
 ├── phone/               # Android companion phone app: ContentProvider client and sync service
+├── ui-testing/          # Screen checks and task journeys shared by the phone and wear unit tests
 └── wear/                # Android Wear OS watch app: Compose UI, tile, complication and widget
 ```
 
