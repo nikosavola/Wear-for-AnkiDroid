@@ -29,8 +29,7 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 
-// Presentational rows for the deck picker, and the glanceable stat used on the deck/session
-// screens.
+// Presentational rows for the deck picker, and the glanceable stat of the finished screen.
 // Kept top-level (state + click callbacks passed in, no Activity coupling) so they're reusable and
 // render-testable outside MainActivity. The navigation each row triggers stays in the Activity via
 // the onClick lambdas.
@@ -78,8 +77,7 @@ fun FolderCard(
 
 /**
  * A studyable deck row. [dueNow] null means the deck isn't pooled on the watch yet, shown as "Tap
- * to download"; otherwise "N cards ready" in green. Taps open it offline if pooled, else request
- * it.
+ * to download". Taps open it offline if pooled, else request it.
  */
 @Composable
 fun DeckCard(

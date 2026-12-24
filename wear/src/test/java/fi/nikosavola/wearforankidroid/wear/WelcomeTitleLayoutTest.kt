@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private const val LARGE_FONT_SCALE = 1.3f
-private const val APP_TITLE = "Wear for AnkiDroid"
+private const val APP_TITLE = "No decks yet"
 
 /**
  * The picker's title is the first line under the clock, where a round screen's chord is narrowest.
