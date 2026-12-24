@@ -1,5 +1,6 @@
 //! Per-topic tests for the crate. Everything resolves through the crate root's re-exports.
 
+mod anki_oracle;
 mod common;
 mod db;
 mod decks;
