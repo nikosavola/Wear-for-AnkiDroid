@@ -68,10 +68,11 @@ The full Rust FFI is callable from these tests. JNA loads the host-built `libwea
 
 ### Check a UI change
 1. Run `just sweep` (about a minute, no emulator) and look at the frames and storyboards of the screens you touched.
-2. On an emulator with both wear debug APKs installed (the app and its androidTest), drive the app by label with `scripts/watch.py <serial>`: `seed`, `launch`, `see`, `tap <label>`, `scroll` and `shot <file>`. `see` lists what a screen reader finds, so a missing label shows up there first.
-3. Walk the matching file in `journeys/`. They use the [Android CLI journey format](https://developer.android.com/tools/agents/android-cli/journeys): plain steps and expectations that an agent or a person carries out.
+2. Run `just check-watch <serial>` on a Wear emulator (about 90 seconds). It walks the main tasks, the tile and large text, checks where each step ends, and saves frames to `wear/build/device-check/`.
+3. For anything else on the emulator, drive the app by label with `scripts/watch.py <serial>`: `seed`, `launch`, `see`, `tap <label>`, `hold <label>`, `scroll`, `back`, `tile`, `font <scale>` and `shot <file>`. `see` lists what a screen reader finds, so a missing label shows up there first.
+4. Walk the matching file in `journeys/`. They use the [Android CLI journey format](https://developer.android.com/tools/agents/android-cli/journeys): plain steps and expectations that an agent or a person carries out.
 
-For TalkBack, `adb shell input` bypasses its gestures. Send touches through the emulator console (`event mouse x y 0 1`, then `0`), and turn on "Display speech output" in TalkBack's developer settings to read what it says.
+For TalkBack, `adb shell input` bypasses its gestures, and reading the screen with `see` or `tap` switches it off for a moment. Use `scripts/watch.py <serial> talkback on`, then `next`, `focus <x> <y>` and `activate`, and look at the result with `shot`. "Display speech output" in TalkBack's developer settings shows what it says.
 
 ### Stop daemons after toolchain changes
 Gradle and Kotlin each spawn a long-lived background daemon (`GradleDaemon`, `KotlinCompileDaemon`) for every distinct version they run. Bumping `gradle-wrapper.properties` or the Kotlin version leaves the old daemons running indefinitely, each holding `-Xmx2048m`. Run `./gradlew --stop` after a toolchain bump. It only stops daemons that match this project's wrapper version, so also check `ps aux | grep java` for stray daemons from versions you tried and reverted, and kill those directly.

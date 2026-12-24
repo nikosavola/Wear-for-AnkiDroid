@@ -101,6 +101,14 @@ sweep:
     {{ gradle }} :wear:testDebugUnitTest --tests '*ScreenSweepTest' --tests '*.JourneyTest' :phone:testDebugUnitTest --tests '*ScreenSweepTest'
     @echo "Frames: {wear,phone}/build/screen-sweep/, storyboards: wear/build/journeys/"
 
+# Walk the main tasks, the tile and large text on a Wear emulator. Replaces its decks with demo decks
+[group('test')]
+check-watch serial='emulator-5554':
+    {{ gradle }} :wear:assembleDebug :wear:assembleDebugAndroidTest
+    {{ adb }} -s {{ serial }} install -r wear/build/outputs/apk/debug/wear-debug.apk
+    {{ adb }} -s {{ serial }} install -r wear/build/outputs/apk/androidTest/debug/wear-debug-androidTest.apk
+    scripts/check-watch.py {{ serial }}
+
 # Run the instrumented phone tests against a device with AnkiDroid installed. They skip without it
 [group('test')]
 test-instrumented serial='emulator-5556':
