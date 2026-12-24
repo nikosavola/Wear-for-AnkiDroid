@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -130,6 +131,9 @@ class ScreenSweepTest(private val screenDp: Int, private val fontScale: Float) {
   @Test
   fun `the settings`() {
     rule.runOnUiThread { rule.activity.pushScreen(WatchScreen.Settings) }
+    rule.waitForIdle()
+    val medium = nodes().first { it.label() == "Medium" }
+    assertEquals(Role.RadioButton, medium.config.getOrNull(SemanticsProperties.Role))
     walk("settings")
     assertNoProblems()
   }
