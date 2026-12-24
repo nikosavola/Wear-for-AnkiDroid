@@ -48,7 +48,9 @@ fun DeckRowMenu(
           onClick = action,
           colors =
             if (label.startsWith("Remove")) {
-              ButtonDefaults.filledVariantButtonColors()
+              ButtonDefaults.filledTonalButtonColors(
+                contentColor = MaterialTheme.colorScheme.error,
+              )
             } else {
               ButtonDefaults.filledTonalButtonColors()
             },
