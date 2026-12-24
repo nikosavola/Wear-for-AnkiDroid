@@ -36,17 +36,15 @@ internal suspend fun phoneCompanionInstalled(context: Context): Boolean? =
     null
   }
 
-/**
- * Open this app's Play Store page on the phone. Returns false when the phone is not an Android
- * device, since the iOS route has no Play Store.
- */
-internal fun openOnPhone(context: Context): Boolean {
+/** This app's Play Store page. */
+internal fun playStoreUrl(context: Context): String = "market://details?id=${context.packageName}"
+
+/** Open [url] on the phone. Returns false when the phone is not an Android device. */
+internal fun openOnPhone(context: Context, url: String): Boolean {
   if (PhoneTypeHelper.getPhoneDeviceType(context) != PhoneTypeHelper.DEVICE_TYPE_ANDROID) {
     return false
   }
-  val intent =
-    Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${context.packageName}"))
-      .addCategory(Intent.CATEGORY_BROWSABLE)
+  val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
   RemoteActivityHelper(context, ContextCompat.getMainExecutor(context)).startRemoteActivity(intent)
   return true
 }
