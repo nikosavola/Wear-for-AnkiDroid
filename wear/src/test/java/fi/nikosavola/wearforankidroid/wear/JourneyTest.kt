@@ -260,6 +260,27 @@ class JourneyTest(private val screenDp: Int) {
   }
 
   @Test
+  fun `a double tap on the last grade does not start the next deck`() {
+    openFromTile(3)
+    grade("Good")
+    journey.tapCenter()
+    rule.mainClock.autoAdvance = false
+    journey.tap(Regex("^Good"))
+    rule.mainClock.advanceTimeBy(100)
+    journey.tap(Regex("^Next: "))
+    rule.mainClock.autoAdvance = true
+    // A deck opens in the background, so give a wrong one time to show up.
+    repeat(20) {
+      rule.waitForIdle()
+      Thread.sleep(25)
+    }
+    assertEquals(3L, activity.activeDeckId)
+
+    journey.tap(Regex("^Next: "))
+    awaitSession(4)
+  }
+
+  @Test
   fun `decks that arrive on an empty list start at its top`() {
     fun titleTop(title: String) = rule.onNodeWithText(title).fetchSemanticsNode().positionInRoot.y
 
