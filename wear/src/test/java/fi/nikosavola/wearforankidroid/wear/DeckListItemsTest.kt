@@ -3,12 +3,16 @@ package fi.nikosavola.wearforankidroid.wear
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.wear.compose.material3.MaterialTheme
 import org.junit.Assert.assertEquals
@@ -80,6 +84,54 @@ class DeckListItemsTest {
     composeRule.onNodeWithText("Folder").assertIsDisplayed()
     composeRule.onNodeWithTag("folder").performClick()
     assertEquals(1, clicks)
+  }
+
+  @Test
+  fun folderCard_showsTheCardsReadyUnderIt() {
+    composeRule.setContent {
+      MaterialTheme { FolderCard(name = "Languages", dueNow = 12, onClick = {}) }
+    }
+    composeRule.onNodeWithText("12 cards ready").assertIsDisplayed()
+    composeRule.onNodeWithText("Folder").assertDoesNotExist()
+  }
+
+  @Test
+  fun startReviewCard_isOneButtonThatStartsTheReview() {
+    var starts = 0
+    composeRule.setContent {
+      MaterialTheme {
+        StartReviewCard(due = 12, reviewedToday = 3, progress = "0/12", onClick = { starts++ })
+      }
+    }
+    val card = composeRule.onNodeWithContentDescription("Start review, 12 due, 3 reviewed today")
+    card.assertHasClickAction().performClick()
+    // What TalkBack invokes, on top of the touch above.
+    card.performSemanticsAction(SemanticsActions.OnClick)
+    assertEquals(2, starts)
+  }
+
+  @Test
+  fun startReviewCard_offersToContinueAStartedSession() {
+    composeRule.setContent {
+      MaterialTheme { StartReviewCard(due = 9, reviewedToday = 0, progress = "3/12", onClick = {}) }
+    }
+    composeRule.onNodeWithContentDescription("Continue 3/12, 9 due").assertIsDisplayed()
+  }
+
+  @Test
+  fun deckRowMenu_closeButtonDismisses() {
+    var dismissed = 0
+    composeRule.setContent {
+      MaterialTheme {
+        DeckRowMenu(
+          title = "Kaishi 1.5k",
+          actions = listOf("Refresh from phone" to {}, "Remove from watch" to {}),
+          onDismissRequest = { dismissed++ },
+        )
+      }
+    }
+    composeRule.onNodeWithContentDescription("Close").performClick()
+    assertEquals(1, dismissed)
   }
 
   @Test

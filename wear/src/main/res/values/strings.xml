@@ -10,6 +10,11 @@
         <item quantity="one">%1$d learning card due in %2$d min</item>
         <item quantity="other">%1$d learning cards due in %2$d min</item>
     </plurals>
+    <plurals name="cards_ready">
+        <item quantity="one">%1$d card ready</item>
+        <item quantity="other">%1$d cards ready</item>
+    </plurals>
+    <string name="no_cards_due">No cards due</string>
     <plurals name="sync_reviews">
         <item quantity="one">Sync %1$d review</item>
         <item quantity="other">Sync %1$d reviews</item>
