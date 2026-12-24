@@ -64,8 +64,10 @@ import uniffi.wearos_core.WearosCard
 private const val ROUND_SIDE_INSET = 0.15f
 private const val HINT_MAX_SWEEP_DEG = 150f
 private const val TOP_SLACK_PX = 12
-// Height the curved hint needs at the bottom of the front.
-private val HINT_FADE = 40.dp
+// The curved hint's ends sit this far above the bottom, higher for the longer type-in hint.
+private val HINT_HEIGHT = 34.dp
+private val TYPE_HINT_HEIGHT = 44.dp
+private val HINT_FADE = 14.dp
 
 // Ring inset plus stroke.
 private val RING_WIDTH = 6.dp
@@ -74,10 +76,10 @@ private const val CLOCK_SIDE_GAP_DEG = 5f
 
 /**
  * Fades card text out before the round edge, so scrolled lines never run under the progress ring or
- * the bezel labels. [topFade] and [bottomFade] are the heights kept clear for those labels.
+ * the bezel labels. [topFade] and [hintHeight] are the heights kept clear for those labels.
  */
 @Composable
-private fun EdgeScrim(topFade: Dp, modifier: Modifier = Modifier, bottomFade: Dp = 0.dp) {
+private fun EdgeScrim(topFade: Dp, modifier: Modifier = Modifier, hintHeight: Dp = 0.dp) {
   val background = MaterialTheme.colorScheme.background
   val round = LocalConfiguration.current.isScreenRound
   Canvas(modifier.fillMaxSize()) {
@@ -89,11 +91,11 @@ private fun EdgeScrim(topFade: Dp, modifier: Modifier = Modifier, bottomFade: Dp
         size = size.copy(height = top),
       )
     }
-    val bottom = bottomFade.toPx()
-    if (bottom > 0f) {
-      val start = size.height - bottom
+    if (hintHeight > 0.dp) {
+      val solid = size.height - hintHeight.toPx()
+      val start = solid - HINT_FADE.toPx()
       drawRect(
-        Brush.verticalGradient(0f to Color.Transparent, 0.5f to background, startY = start),
+        Brush.verticalGradient(listOf(Color.Transparent, background), startY = start, endY = solid),
         topLeft = Offset(0f, start),
       )
     }
@@ -239,6 +241,7 @@ internal fun BoxScope.ReviewFront(
 ) {
   val largeText = usesLargeTextLayout(fontScale)
   val hint = if (typeExpected != null) "Type, then tap to check" else "Tap to show answer"
+  val hintHeight = if (typeExpected != null) TYPE_HINT_HEIGHT else HINT_HEIGHT
   Column(
     modifier =
       Modifier.fillMaxSize()
@@ -259,7 +262,7 @@ internal fun BoxScope.ReviewFront(
           start = cardSidePadding(),
           end = cardSidePadding(),
           top = 40.dp + labelGrowth(),
-          bottom = 34.dp,
+          bottom = if (largeText) 34.dp else hintHeight + HINT_FADE,
         ),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,
@@ -293,7 +296,7 @@ internal fun BoxScope.ReviewFront(
   }
   val hintColor = MaterialTheme.colorScheme.onSurfaceVariant
   Box(modifier = Modifier.fillMaxSize().cachedLayer()) {
-    EdgeScrim(topFade = topFade(scrollState), bottomFade = if (largeText) 0.dp else HINT_FADE)
+    EdgeScrim(topFade = topFade(scrollState), hintHeight = if (largeText) 0.dp else hintHeight)
     if (showProgress) {
       ReviewProgress(session, progressTrigger, curvedStyle, scrollState, clockShown)
     }

@@ -153,6 +153,25 @@ class ScreenSweepTest(private val screenDp: Int, private val fontScale: Float) {
   }
 
   @Test
+  fun `a long question ends above the hint`() {
+    // The hint is an ordinary line of the card at large sizes.
+    if (fontScale > 1f) return
+    seedDecks(
+      front = "What is a domesticated descendant of the wolf called? ".repeat(5),
+      firstId = 9,
+    )
+    rule.runOnUiThread { rule.activity.selectDeck(9) }
+    rule.waitUntil(5_000) { rule.activity.vm.reviewSession != null }
+    rule.runOnUiThread { rule.activity.pushScreen(WatchScreen.Review) }
+    walk("long-question")
+    val hint = nodes().first { it.label() == "Tap to show answer" }.boundsInRoot
+    val card = textNodes().first { it.label().orEmpty().startsWith("What is") }.boundsInRoot
+    val gap = (hint.top - card.bottom) / rule.density.density
+    assertTrue("the card ends ${gap}dp above the hint", gap >= SAFE_MARGIN.value)
+    assertNoProblems()
+  }
+
+  @Test
   fun `the finished screen`() {
     rule.runOnUiThread {
       rule.activity.setContent {
@@ -182,17 +201,17 @@ class ScreenSweepTest(private val screenDp: Int, private val fontScale: Float) {
     assertTrue("announced: $panes", panes.any { it.startsWith(start) })
   }
 
-  private fun seedDecks() {
+  private fun seedDecks(front: String = "el perro", firstId: Long = 1) {
     val names =
       listOf("Japanese::$LONG_NAME", "Japanese::Kanji", "Note types", "Spanish", "Geography")
     names.forEachIndexed { index, name ->
-      val deckId = index + 1L
+      val deckId = firstId + index
       val card =
         WearosCard(
           id = deckId,
           noteId = deckId,
           ord = 0,
-          front = "el perro",
+          front = front,
           back = "A dog is a domesticated descendant of the wolf. ".repeat(6),
           buttonCount = 4,
           nextReviewTimes = listOf("1m", "6m", "1d", "4d"),
