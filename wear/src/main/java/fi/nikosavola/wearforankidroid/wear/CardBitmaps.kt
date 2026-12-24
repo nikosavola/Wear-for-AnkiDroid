@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 
 /**
  * Decoded card-side images, kept so a side is decoded once off the main thread, not in composition.
+ * That a side has none is kept too, or a text card would go blank for the check on every reveal.
  * Bitmaps decode straight into [Bitmap.Config.HARDWARE], so the pixels reach a GPU texture on the
  * decoding thread, not on the RenderThread at first draw.
  */
@@ -21,18 +22,25 @@ internal object CardBitmaps {
   // Hardware bitmaps are single GL textures; stay inside the smallest max texture size in use.
   private const val MAX_HARDWARE_DIMENSION = 4096
 
-  private val cache = LruCache<String, ImageBitmap>(MAX_ENTRIES)
+  private val cache = LruCache<String, SideImage>(MAX_ENTRIES)
 
   private fun key(cardId: Long, side: String) = "${cardId}_$side"
 
-  fun cached(cardId: Long, side: String): ImageBitmap? = cache.get(key(cardId, side))
+  fun cached(cardId: Long, side: String): SideImage? = cache.get(key(cardId, side))
 
-  /** The side's image scaled down to [targetWidthPx], or null if the watch has none for it. */
+  /** The side's image scaled down to [targetWidthPx], or [SideImage.None]. */
   @WorkerThread
-  fun load(context: Context, cardId: Long, side: String, targetWidthPx: Int): ImageBitmap? {
-    cached(cardId, side)?.let {
-      return it
-    }
+  fun load(context: Context, cardId: Long, side: String, targetWidthPx: Int): SideImage =
+    cached(cardId, side)
+      ?: (decode(context, cardId, side, targetWidthPx)?.let(SideImage::Ready) ?: SideImage.None)
+        .also { cache.put(key(cardId, side), it) }
+
+  private fun decode(
+    context: Context,
+    cardId: Long,
+    side: String,
+    targetWidthPx: Int,
+  ): ImageBitmap? {
     val file = CardImageCache.getImagePath(context, cardId, side)
     if (!file.exists()) return null
     val path = file.path
@@ -57,7 +65,7 @@ internal object CardBitmaps {
         }
       val bitmap = BitmapFactory.decodeFile(path, options) ?: return null
       if (bitmap.config != Bitmap.Config.HARDWARE) bitmap.prepareToDraw()
-      bitmap.asImageBitmap().also { cache.put(key(cardId, side), it) }
+      bitmap.asImageBitmap()
     } catch (e: Exception) {
       Log.w(TAG, "Couldn't decode card image $cardId/$side: ${e.message}")
       null

@@ -506,14 +506,13 @@ internal fun CardSideContent(
         if (forceNative) {
           SideImage.None
         } else {
-          CardBitmaps.cached(cardId, side)?.let { SideImage.Ready(it) } ?: SideImage.Loading
+          CardBitmaps.cached(cardId, side) ?: SideImage.Loading
         },
       )
     }
   if (image == SideImage.Loading) {
     LaunchedEffect(cardId, side) {
-      val bitmap = withContext(Dispatchers.IO) { CardBitmaps.load(context, cardId, side, widthPx) }
-      image = bitmap?.let { SideImage.Ready(it) } ?: SideImage.None
+      image = withContext(Dispatchers.IO) { CardBitmaps.load(context, cardId, side, widthPx) }
     }
   }
   CardSide(image, fallbackHtml, spokenText, fontScale, cardFont, modifier)
