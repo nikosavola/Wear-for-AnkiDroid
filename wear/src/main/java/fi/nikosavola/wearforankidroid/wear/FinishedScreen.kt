@@ -77,7 +77,7 @@ fun FinishedScreenContent(
       item { ListTitle("Nice Job! 🎉") }
       item {
         Text(
-          text = "You finished your study queue for now.",
+          text = "Queue finished for now.",
           style = MaterialTheme.typography.bodyMedium,
           textAlign = TextAlign.Center,
           modifier = Modifier.padding(horizontal = roundTextInset()),
@@ -86,7 +86,12 @@ fun FinishedScreenContent(
       if (summary.total > 0) recapItem(summary, reviewedToday, transformSpec)
       item {
         Text(
-          text = "Outstanding reviews: $outstandingCount",
+          text =
+            when (outstandingCount) {
+              0 -> "Nothing left to sync"
+              1 -> "1 review to sync"
+              else -> "$outstandingCount reviews to sync"
+            },
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           textAlign = TextAlign.Center,
