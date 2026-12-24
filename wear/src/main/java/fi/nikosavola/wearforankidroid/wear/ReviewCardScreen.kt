@@ -184,20 +184,22 @@ internal fun TypeAnswerField(
         1f to MaterialTheme.colorScheme.primary,
       ),
     decorationBox = { inner ->
-      if (value.isEmpty() && !focused) {
-        Text(
-          text = "Type answer",
-          style = style,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          textAlign = TextAlign.Center,
-          modifier = Modifier.fillMaxWidth(),
-        )
-      } else {
-        inner()
+      Box(contentAlignment = Alignment.Center) {
+        if (value.isEmpty() && !focused) {
+          Text(
+            text = "Type answer",
+            style = style,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+          )
+        } else {
+          inner()
+        }
       }
     },
     modifier =
-      modifier.fillMaxWidth(0.9f).onFocusChanged {
+      modifier.fillMaxWidth(0.9f).heightIn(min = 48.dp).onFocusChanged {
         focused = it.isFocused
         onFocusChange(it.isFocused)
       },
