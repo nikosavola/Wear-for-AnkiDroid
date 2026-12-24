@@ -29,6 +29,7 @@ import androidx.wear.compose.material3.TextToggleButton
 import androidx.wear.compose.material3.TextToggleButtonDefaults
 import androidx.wear.compose.material3.lazy.TransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
+import kotlinx.coroutines.launch
 import uniffi.wearos_core.*
 
 @Composable
@@ -70,6 +71,7 @@ internal fun MainActivity.SettingsScreen() {
           onSelect = { scale ->
             fontScale = scale
             WatchSettings.setFontScale(activity, scale)
+            activity.scope.launch { sendTextScale(activity) }
           },
         )
       }

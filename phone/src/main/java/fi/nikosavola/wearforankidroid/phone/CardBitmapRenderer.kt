@@ -33,11 +33,14 @@ class CardBitmapRenderer(private val context: Context) {
     private const val AUTHORITY = "com.ichi2.anki.flashcards"
     private const val KEY_CONTENT = "content_key"
     private const val IMAGE_PATH_PREFIX = "/card_image/"
+    private const val TEXT_SCALE_PATH = "/text_scale"
+    private const val KEY_TEXT_SCALE_PERCENT = "percent"
+    private const val DEFAULT_TEXT_ZOOM = 100
     private var slowDrawEnabled = false
 
     // Bump when the render output changes (WebView wrapper, capture size, sanitizing), so existing
     // Data Items with an old content key are treated as stale and re-rendered.
-    private const val RENDER_VERSION = 4
+    private const val RENDER_VERSION = 5
 
     // Wide enough for the largest current Wear round displays (~450-480px), so the watch downscales
     // (ContentScale.Fit) to a crisp image on any device. Per-device sizing would need the watch to
@@ -76,13 +79,20 @@ class CardBitmapRenderer(private val context: Context) {
     ord: Int = 0,
     css: String? = null,
     width: Int = RENDER_SIZE_PX,
+    textZoom: Int = DEFAULT_TEXT_ZOOM,
   ): ByteArray? {
     // WebView drawing has to happen on the main thread; PNG encoding is slow and must not.
-    val bitmap = drawOnMain(html, ord, css, width) ?: return null
+    val bitmap = drawOnMain(html, ord, css, width, textZoom) ?: return null
     return withContext(Dispatchers.Default) { encodePng(bitmap) }
   }
 
-  private suspend fun drawOnMain(html: String, ord: Int, css: String?, width: Int): Bitmap? {
+  private suspend fun drawOnMain(
+    html: String,
+    ord: Int,
+    css: String?,
+    width: Int,
+    textZoom: Int,
+  ): Bitmap? {
     return withContext(Dispatchers.Main) {
       if (!slowDrawEnabled) {
         try {
@@ -111,6 +121,8 @@ class CardBitmapRenderer(private val context: Context) {
         settings.domStorageEnabled = true
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = true
+        // WebView starts from the phone's font size, which has nothing to do with the watch's.
+        settings.textZoom = textZoom
 
         webView.setBackgroundColor(Color.TRANSPARENT)
 
@@ -352,10 +364,10 @@ class CardBitmapRenderer(private val context: Context) {
       true
     }
 
-  /** Stable hex SHA-256 of everything that shapes the render: version, ord, note type CSS, HTML. */
-  private fun contentKey(html: String, ord: Int, css: String?): String {
+  /** Stable hex SHA-256 of everything that shapes the render. */
+  private fun contentKey(html: String, ord: Int, css: String?, textZoom: Int): String {
     val digest = MessageDigest.getInstance("SHA-256")
-    val input = "$RENDER_VERSION:$ord:${css?.length ?: -1}:${css.orEmpty()}:$html"
+    val input = "$RENDER_VERSION:$textZoom:$ord:${css?.length ?: -1}:${css.orEmpty()}:$html"
     val bytes = digest.digest(input.toByteArray(Charsets.UTF_8))
     return bytes.joinToString("") { "%02x".format(it) }
   }
@@ -376,6 +388,19 @@ class CardBitmapRenderer(private val context: Context) {
     }
   }
 
+  /** The text size the watch reports, in percent. With several watches the largest wins. */
+  private suspend fun watchTextZoom(dataClient: DataClient): Int {
+    val uri = Uri.Builder().scheme("wear").path(TEXT_SCALE_PATH).build()
+    val buffer = dataClient.getDataItems(uri).await()
+    try {
+      return buffer.maxOfOrNull {
+        DataMapItem.fromDataItem(it).dataMap.getInt(KEY_TEXT_SCALE_PERCENT, DEFAULT_TEXT_ZOOM)
+      } ?: DEFAULT_TEXT_ZOOM
+    } finally {
+      buffer.release()
+    }
+  }
+
   /**
    * Render [html] for one card side and put it, unless [existing] shows the Data Layer already
    * holds an item with the same content key. [html] is expected to have been through
@@ -389,8 +414,9 @@ class CardBitmapRenderer(private val context: Context) {
     css: String?,
     side: String,
     html: String,
+    textZoom: Int,
   ): Boolean {
-    val key = contentKey(html, ord, css)
+    val key = contentKey(html, ord, css, textZoom)
     val imagePath = "$IMAGE_PATH_PREFIX$cardId/$side"
     if (existing[imagePath] == key) {
       Log.d(TAG, "Skipping unchanged $side image for card $cardId")
@@ -398,7 +424,7 @@ class CardBitmapRenderer(private val context: Context) {
     }
 
     Log.d(TAG, "Card $cardId ($side) needs rich rendering. Rendering offscreen...")
-    val bytes = render(html, ord, css)
+    val bytes = render(html, ord, css, textZoom = textZoom)
     if (bytes == null) {
       return false
     }
@@ -438,6 +464,7 @@ class CardBitmapRenderer(private val context: Context) {
   ) {
     val dataClient = Wearable.getDataClient(context)
     val existing = existingContentKeys(dataClient)
+    val textZoom = watchTextZoom(dataClient)
     var rendered = 0
     var unchanged = 0
     var removed = 0
@@ -451,7 +478,18 @@ class CardBitmapRenderer(private val context: Context) {
         val html = prepareForRender(rawHtml, isMediaReadable(rawHtml))
         val path = "$IMAGE_PATH_PREFIX${card.id}/$side"
         if (hasRichSignals(html)) {
-          if (syncSide(dataClient, existing, card.id, card.ord, css.orElse(null), side, html)) {
+          if (
+            syncSide(
+              dataClient,
+              existing,
+              card.id,
+              card.ord,
+              css.orElse(null),
+              side,
+              html,
+              textZoom,
+            )
+          ) {
             rendered++
           } else {
             unchanged++
