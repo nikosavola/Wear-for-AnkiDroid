@@ -1,0 +1,13 @@
+<journey name="Tile and ongoing activity">
+  <description>The app is reachable from outside itself.</description>
+  <actions>
+    <action>Add the "Wear for AnkiDroid" tile and open it</action>
+    <action>Verify that the tile shows the number of due cards and that no text is cut by the screen edge</action>
+    <action>Tap the tile</action>
+    <action>Verify that the app opens</action>
+    <action>Start a review of any deck, then go to the watch face</action>
+    <action>Verify that the watch face shows an ongoing activity icon</action>
+    <action>Tap the icon</action>
+    <action>Verify that the same review is shown</action>
+  </actions>
+</journey>

@@ -1,0 +1,15 @@
+<journey name="Review with TalkBack">
+  <description>Every step of the core loop works from what TalkBack speaks alone.</description>
+  <actions>
+    <action>Turn TalkBack on and open the app</action>
+    <action>Move focus to the "Spanish" deck and double-tap</action>
+    <action>Verify that the deck card is announced as one button with its action and counts</action>
+    <action>Double-tap it</action>
+    <action>Verify that the question is announced</action>
+    <action>Double-tap to reveal the answer</action>
+    <action>Move focus through the screen</action>
+    <action>Verify that each grade button is announced with its name and interval, and that nothing is announced as unlabelled</action>
+    <action>Double-tap "Good"</action>
+    <action>Verify that the next question is announced or focused</action>
+  </actions>
+</journey>
