@@ -97,7 +97,7 @@ internal fun PhoneViewModel.cardsDue(): Int? =
   if (deckCounts.isEmpty()) {
     null
   } else {
-    allDecks.filter { deckSelection[it.first] ?: true }.sumOf { deckCounts[it.first] ?: 0 }
+    dueTotal(allDecks.filter { deckSelection[it.first] ?: true }, deckCounts) ?: 0
   }
 
 private fun PhoneViewModel.syncLabel(): String {
@@ -321,9 +321,7 @@ private fun LazyListScope.deckItems(vm: PhoneViewModel, actions: PhoneActions) {
     onFolderCheckedChange = { row, checked ->
       row.deckIds.forEach { vm.setDeckSelected(it, checked) }
     },
-    dueCountOf = { row ->
-      row.deckIds.mapNotNull { vm.deckCounts[it] }.takeIf { it.isNotEmpty() }?.sum()
-    },
+    dueCountOf = { row -> dueTotal(vm.allDecks.filter { it.first in row.deckIds }, vm.deckCounts) },
     menu =
       DeckRowMenu(
         onStudy = actions.onStudyDeck,

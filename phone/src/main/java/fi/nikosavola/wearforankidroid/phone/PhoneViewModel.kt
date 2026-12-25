@@ -227,7 +227,7 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
       } else {
         setStatus("Mock mode: AnkiDroid not found", StatusTone.NEUTRAL)
       }
-      val decks = withContext(Dispatchers.IO) { bridge.fetchAllDecks() }
+      val decks = withContext(Dispatchers.IO) { bridge.fetchDeckList().orEmpty() }
       showDecks(decks, withContext(Dispatchers.IO) { readSelection(decks) })
       // Due counts (if the provider exposes them) can be slow; load them after the tree is drawn.
       deckCounts = withContext(Dispatchers.IO) { bridge.fetchDeckCounts() }

@@ -67,8 +67,9 @@ class RecordedDecksTest {
   private fun pool(deck: JSONObject, labels: String? = null): WearosDueBatch {
     ankiDroidWith(deck, dayOf(deck), labels)
     val zone = TimeZone.getTimeZone("GMT+${recording.getInt("tz_offset") / 3600}")
-    return AnkiDroidBridge(context, { deck.getLong("synced_at") * 1000 }, zone)
-      .fetchDuePool(DeckId(deck.decks()[0].getLong("id")), todayLimit = 20)
+    val bridge = AnkiDroidBridge(context, { deck.getLong("synced_at") * 1000 }, zone)
+    val deckId = DeckId(deck.decks()[0].getLong("id"))
+    return checkNotNull(bridge.fetchDuePool(deckId, todayLimit = 20))
   }
 
   private fun sync(deck: JSONObject) {

@@ -49,7 +49,7 @@ class DuePoolProviderTest {
   private fun new(id: Long, position: Long, deckId: Long = DECK_ID) =
     FakeCard(id, queue = 0, type = 0, due = position, interval = 0, deckId = deckId)
 
-  private fun pool() = bridge().fetchDuePool(DeckId(DECK_ID), todayLimit = 20)
+  private fun pool() = checkNotNull(bridge().fetchDuePool(DeckId(DECK_ID), todayLimit = 20))
 
   private fun bridge() =
     AnkiDroidBridge(
@@ -372,11 +372,29 @@ class DuePoolProviderTest {
   fun `extra new cards join today's queue`() {
     ankiDroid.cards += (100L until 140L).map { new(it, position = it) }
 
-    val batch = bridge().fetchNewCards(DeckId(DECK_ID), limit = 5)
+    val batch = checkNotNull(bridge().fetchNewCards(DeckId(DECK_ID), limit = 5))
 
     val queued = batch.cards.filter { it.queuedDay == todayIndex() }.map { it.id }
     assertEquals(listOf(TODAY.id) + (100L until 105L), queued)
     assertTrue("labels are worked out", batch.cards.last().nextReviewTimes.isEmpty())
+  }
+
+  @Test
+  fun `a deck that couldn't be read gives nothing to send`() {
+    ankiDroid.answersSchedule = false
+    assertNull("no answer about today's queue", bridge().fetchDuePool(DeckId(DECK_ID), 20))
+
+    ankiDroid.answersSchedule = true
+    ankiDroid.decks = emptyList()
+    assertNull("an empty deck list", bridge().fetchDeckList())
+    assertNull("a deck missing from the list", bridge().fetchDuePool(DeckId(DECK_ID), 20))
+  }
+
+  @Test
+  fun `a deck with nothing due still replaces the watch's cards`() {
+    ankiDroid.queue = emptyList()
+    ankiDroid.cards = emptyList()
+    assertTrue(pool().cards.isEmpty())
   }
 
   @Test

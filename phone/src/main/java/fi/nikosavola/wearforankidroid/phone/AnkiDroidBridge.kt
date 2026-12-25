@@ -208,15 +208,15 @@ class AnkiDroidBridge(
   /** Each deck's `[learn, review, new]` due counts from the same listing, limits applied. */
   @Volatile private var deckCountsByDeck: Map<Long, List<Int>> = emptyMap()
 
-  /** [deckId]'s `[learn, review, new]` counts from the last [fetchAllDecks]; null if unknown. */
+  /** [deckId]'s `[learn, review, new]` counts from the last [fetchDeckList]; null if unknown. */
   fun dueCounts(deckId: DeckId): List<Int>? = deckCountsByDeck[deckId.value]
 
   /**
-   * [deckId] and the decks below it with their options, or null when AnkiDroid has no such deck.
+   * [deckId] and the decks below it with their options, or null when AnkiDroid lists no such deck.
    * AnkiDroid exposes deck options only through its deck list (there is no per-deck URI).
    */
   private fun poolDecks(deckId: DeckId): PoolDecks? {
-    val listed = fetchAllDecks()
+    val listed = fetchDeckList().orEmpty()
     val name = listed.find { it.first == deckId }?.second
     if (name == null) {
       Log.w(TAG, "Requested deck ${deckId.value} not found.")
@@ -312,22 +312,15 @@ class AnkiDroidBridge(
 
   fun isAnkiDroidAvailable(): Boolean = provider.isAvailable()
 
-  /** Query all available decks in AnkiDroid dynamically. */
-  fun fetchAllDecks(): List<Pair<DeckId, String>> {
-    // Unavailable provider returns an empty list, never fake decks: substituting mocks would
-    // overwrite the user's real cached decks and offer phantom decks to sync.
-    if (!isAnkiDroidAvailable()) return emptyList()
-    return fetchDeckList().orEmpty().ifEmpty { listOf(Pair(DeckId(1L), "Default")) }
-  }
-
   /**
-   * AnkiDroid's decks exactly as it lists them, or null when the listing failed (AnkiDroid not set
-   * up yet, provider error), with no stand-in deck either way.
+   * AnkiDroid's decks exactly as it lists them, or null when it couldn't list them (not installed,
+   * not set up yet, provider error). A collection always has a deck, so none counts as a failure.
+   * The watch forgets every deck missing from a list it is sent, so never send a failed one.
    */
   fun fetchDeckList(): List<Pair<DeckId, String>>? {
     // The deck listing already carries every column, including OPTIONS, so the scheduling config
     // costs no extra provider query: capture it here and let fetchDeckScheduleConfig reuse it.
-    val decks = provider.listDecks() ?: return null
+    val decks = provider.listDecks()?.ifEmpty { null } ?: return null
     deckOptionsByDeck = decks.filter { it.hasOptionsColumn }.associate { it.id to it.optionsJson }
     deckCountsByDeck =
       decks.mapNotNull { deck -> deck.dueCounts?.let { deck.id to it.toList() } }.toMap()
@@ -420,8 +413,9 @@ class AnkiDroidBridge(
    * and the watch works out the labels from the deck options. [extraNew] more new cards join
    * today's queue, past the daily limit.
    *
-   * Falls back to today's batch alone in mock mode, when AnkiDroid is unreachable, when the deck no
-   * longer exists, or on an AnkiDroid too old to expose the cards search endpoint.
+   * An AnkiDroid too old to expose the cards search endpoint gives today's queue alone. Null when
+   * the deck couldn't be read. The watch replaces its cards with whatever it is sent, so there is
+   * nothing to send then.
    */
   fun fetchDuePool(
     deckId: DeckId,
@@ -429,14 +423,13 @@ class AnkiDroidBridge(
     horizonDays: Int = POOL_HORIZON_DAYS,
     forceMock: Boolean = false,
     extraNew: Int = 0,
-  ): WearosDueBatch {
-    if (forceMock || !isAnkiDroidAvailable()) return fetchDueBatch(deckId, todayLimit, forceMock)
+  ): WearosDueBatch? {
+    if (forceMock) return mockDueBatch(deckId)
     return try {
-      val decks = poolDecks(deckId) ?: return emptyBatch(deckId)
-      poolOf(decks, todayLimit, horizonDays, extraNew)
+      poolDecks(deckId)?.let { poolOf(it, todayLimit, horizonDays, extraNew) }
     } catch (e: Exception) {
       Log.e(TAG, "Failed to read the pool from AnkiDroid: ${e.message}", e)
-      emptyBatch(deckId)
+      null
     }
   }
 
@@ -631,7 +624,7 @@ class AnkiDroidBridge(
    * The deck's pool with [limit] more new cards for today than its daily limit allows, like Anki's
    * custom study.
    */
-  fun fetchNewCards(deckId: DeckId, limit: Int, forceMock: Boolean = false): WearosDueBatch =
+  fun fetchNewCards(deckId: DeckId, limit: Int, forceMock: Boolean = false): WearosDueBatch? =
     fetchDuePool(deckId, todayLimit = limit, forceMock = forceMock, extraNew = limit)
 
   /**

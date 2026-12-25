@@ -84,7 +84,7 @@ class AnkiDroidBridgeTest {
   }
 
   @Test
-  fun fetchAllDecks_parsesCursorRows() {
+  fun fetchDeckList_parsesCursorRows() {
     val cursor =
       mockk<Cursor>(relaxed = true) {
         every { getColumnIndex("deck_id") } returns 0
@@ -101,22 +101,24 @@ class AnkiDroidBridgeTest {
       }
     val context = mockk<Context>(relaxed = true) { every { contentResolver } returns resolver }
 
-    val decks = AnkiDroidBridge(context).fetchAllDecks()
+    val decks = AnkiDroidBridge(context).fetchDeckList()
     assertEquals(listOf(DeckId(10L) to "Deck A", DeckId(20L) to "Deck B"), decks)
   }
 
   @Test
-  fun fetchAllDecks_returnsEmptyWhenProviderUnavailable() {
+  fun anUnavailableProviderGivesNoListAndNoPool() {
     val resolver =
       mockk<ContentResolver>(relaxed = true) {
         every { acquireContentProviderClient(any<Uri>()) } returns null
+        every { query(any(), any(), any(), any(), any()) } returns null
       }
     val context = mockk<Context>(relaxed = true) { every { contentResolver } returns resolver }
 
-    // An unavailable provider must not synthesize phantom decks: mock decks would overwrite the
-    // user's real cached decks and offer non-existent decks to sync.
-    val decks = AnkiDroidBridge(context).fetchAllDecks()
-    assertTrue("expected no decks when provider unavailable", decks.isEmpty())
+    // The watch deletes whatever is missing from what it is sent, so an empty list or batch would
+    // cost it its cards.
+    val bridge = AnkiDroidBridge(context)
+    assertNull(bridge.fetchDeckList())
+    assertNull(bridge.fetchDuePool(DeckId(10L), todayLimit = 20))
   }
 
   // --- write-back contract (watch grades to AnkiDroid) ---------------------------------------
