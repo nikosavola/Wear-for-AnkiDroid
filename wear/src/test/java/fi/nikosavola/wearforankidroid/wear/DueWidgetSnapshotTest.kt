@@ -37,6 +37,20 @@ class DueWidgetSnapshotTest {
   }
 
   @Test
+  fun `cards of nested decks count once`() {
+    val decks =
+      listOf(
+        deck(1, "Japanese", 9, later = 2),
+        deck(2, "Japanese::Kanji", 5, later = 2),
+        deck(3, "Japanese::Kanji::N5", 5),
+        deck(4, "Japanese 2", 3),
+        deck(5, "Spanish::Verbs", 1),
+      )
+    assertEquals(13, dueWidgetSnapshot(decks).dueNow)
+    assertEquals(2, dueWidgetSnapshot(decks).learningLater)
+  }
+
+  @Test
   fun `decks with nothing due are not listed`() {
     val snapshot = dueWidgetSnapshot(listOf(deck(1, "A", 0)))
     assertEquals(0, snapshot.dueNow)
