@@ -1,0 +1,63 @@
+name: Publish to Google Play
+description: Uploads app bundles to Google Play tracks, or promotes them, in one edit so all of them go out or none.
+inputs:
+  package-name:
+    description: Application id of the listing.
+    required: true
+  version:
+    description: Name of the release on Play, such as 1.2.0. Promoting looks for this name.
+    default: ''
+  upload:
+    description: One track=path/to/bundle.aab per line. Watch tracks have a prefix, as in wear:internal.
+    default: ''
+  promote:
+    description: One from-track=to-track per line, instead of upload.
+    default: ''
+  metadata-directory:
+    description: Folder with <locale>/changelogs/<versionCode>.txt, the layout fastlane uses.
+    default: fastlane/metadata/android
+  workload-identity-provider:
+    description: Full resource name of the Workload Identity Federation provider.
+    required: true
+  service-account:
+    description: Email of the service account that is a user in Play Console.
+    required: true
+  dry-run:
+    description: Discard the changes after Play has checked them. With nothing to do it prints what is on each track.
+    default: 'false'
+  hold-for-review:
+    description: Leave the changes in Play Console to be sent for review by hand. Play demands it after a rejection.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Sign in to Google Cloud
+      id: auth
+      uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+      with:
+        workload_identity_provider: ${{ inputs.workload-identity-provider }}
+        service_account: ${{ inputs.service-account }}
+        token_format: access_token
+        access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+        create_credentials_file: false
+    - name: Publish
+      shell: bash
+      env:
+        PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        PACKAGE_NAME: ${{ inputs.package-name }}
+        VERSION: ${{ inputs.version }}
+        UPLOAD: ${{ inputs.upload }}
+        PROMOTE: ${{ inputs.promote }}
+        METADATA_DIRECTORY: ${{ inputs.metadata-directory }}
+        DRY_RUN: ${{ inputs.dry-run }}
+        HOLD_FOR_REVIEW: ${{ inputs.hold-for-review }}
+      run: |
+        set -euo pipefail
+        args=(--package "$PACKAGE_NAME" --name "$VERSION" --metadata "$METADATA_DIRECTORY")
+        [[ "$DRY_RUN" != true ]] || args+=(--dry-run)
+        [[ "$HOLD_FOR_REVIEW" != true ]] || args+=(--hold-for-review)
+        [[ -z "$PROMOTE" ]] || args+=(--promote)
+        while IFS= read -r pair; do
+          [[ -z "$pair" ]] || args+=("$pair")
+        done <<<"${PROMOTE:-$UPLOAD}"
+        python3 "$GITHUB_ACTION_PATH/play_publish.py" "${args[@]}"

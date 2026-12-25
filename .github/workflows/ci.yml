@@ -49,6 +49,8 @@ jobs:
       - name: Check Vendored Anki Sources
         # core/vendor/anki must stay byte-identical to upstream, checked offline by sha256.
         run: scripts/vendor-rslib.sh --check
+      - name: Test the Google Play Publisher
+        run: python3 -m unittest discover -s .github/actions/play-publish
       - name: Run Codebase Verification (Lint & Format Checks)
         run: ./gradlew lintAll --no-daemon
   test:
