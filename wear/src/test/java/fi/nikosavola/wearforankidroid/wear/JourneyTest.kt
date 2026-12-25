@@ -133,7 +133,7 @@ class JourneyTest(private val screenDp: Int) {
   private fun grade(label: String) {
     val before = activity.cardCompletedTrigger
     journey.tapCenter()
-    journey.tap(Regex("^$label"))
+    journey.tap(Regex("\\b$label\\b"))
     rule.waitUntil(5_000) { activity.cardCompletedTrigger > before }
     awaitCard()
   }
