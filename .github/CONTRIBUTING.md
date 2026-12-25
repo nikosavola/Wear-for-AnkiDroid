@@ -90,10 +90,8 @@ adb -s emulator-5554 exec-out screencap -p > watch.png  # visual check
 ```
 
 Both apps share the `fi.nikosavola.wearforankidroid` application id. The launcher activities are
-`.wear.MainActivity` and `.phone.MainActivity`. Without AnkiDroid installed on
-the phone emulator, debug builds fall back to mock cards (see the README), so the full
-review flow is testable with just the two AVDs. Release builds need the "Force mock mode"
-settings toggle enabled explicitly. The GMS Data Layer hop between phone and watch needs
+`.wear.MainActivity` and `.phone.MainActivity`. To review on a watch
+emulator alone, use its "Try a demo deck" button or `just seed-decks`. The GMS Data Layer hop between phone and watch needs
 both AVDs' Play Services to settle after first boot. If syncing does not start, let the
 emulators sit for a few minutes after a fresh cold boot.
 

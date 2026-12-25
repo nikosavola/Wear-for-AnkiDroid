@@ -87,7 +87,7 @@ class DuePoolProviderTest {
     ankiDroid.noteFields = 7L to "Capital of France?\u001f<b>Paris</b>"
     ankiDroid.fieldNames = "Front\u001fBack"
 
-    val card = bridge().fetchDueBatch(DeckId(DECK_ID), limit = 1).cards.single()
+    val card = pool().cards.single()
 
     assertEquals("Capital of France?<br>", card.front)
     assertEquals("Capital of France?<hr id=answer><code id=typeans>Paris</code>", card.back)
@@ -105,7 +105,7 @@ class DuePoolProviderTest {
     ankiDroid.noteFields = 7L to "{{c1::Paris}} is in {{c2::France}}\u001f"
     ankiDroid.fieldNames = "Text\u001fBack Extra"
 
-    val card = bridge().fetchDueBatch(DeckId(DECK_ID), limit = 1).cards.single()
+    val card = pool().cards.single()
 
     assertEquals("Paris<hr id=answer><code id=typeans>Paris</code>", card.back)
   }
@@ -122,7 +122,7 @@ class DuePoolProviderTest {
     ankiDroid.noteTypeCss =
       ".cloze { font-weight: bold; color: blue } .nightMode .cloze { color: lightblue }"
 
-    val card = bridge().fetchDueBatch(DeckId(DECK_ID), limit = 1).cards.single()
+    val card = pool().cards.single()
 
     assertEquals(
       "<span class=\"cloze\" style=\"color:#add8e6\"><b>[...]</b></span> is in France",
@@ -135,7 +135,7 @@ class DuePoolProviderTest {
     ankiDroid.cards =
       listOf(TODAY.copy(front = "Q [[type:Missing]]", back = "Q<hr id=answer>[[type:Missing]]"))
 
-    val card = bridge().fetchDueBatch(DeckId(DECK_ID), limit = 1).cards.single()
+    val card = pool().cards.single()
 
     assertEquals("Q ", card.front)
     assertEquals("Q<hr id=answer>", card.back)

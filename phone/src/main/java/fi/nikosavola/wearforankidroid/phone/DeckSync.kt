@@ -1,7 +1,6 @@
 package fi.nikosavola.wearforankidroid.phone
 
 import android.content.Context
-import android.content.pm.ApplicationInfo
 import android.util.Log
 import com.google.android.gms.wearable.Asset
 import com.google.android.gms.wearable.PutDataMapRequest
@@ -30,8 +29,7 @@ data class SyncSummary(val decksPushed: Int, val cardsPushed: Int, val decksRema
  * `serializeDueBatch`), renders rich card bitmaps, and reports intermediate steps through
  * [onProgress] (text, percent 0..100).
  *
- * Returns `null` (a no-op) when AnkiDroid isn't reachable and mock mode isn't explicitly forced, so
- * a background run never silently ships mock decks to the watch.
+ * Returns `null` (a no-op) when AnkiDroid can't list its decks.
  */
 object DeckSync {
   private const val TAG = "DeckSync"
@@ -48,14 +46,6 @@ object DeckSync {
   private const val DECK_PREFS = "deck_sync_prefs"
   private const val MAX_SCAN_DECKS = 60
   private const val CARDS_PER_DECK = 20
-
-  /**
-   * Default for the mock-mode preference when the user has never toggled it. Debuggable builds keep
-   * the dev-friendly auto-mock (demo cards when AnkiDroid is absent); release builds never silently
-   * fabricate cards; the user must opt in via the settings toggle.
-   */
-  fun defaultForceMock(context: Context, ankiDroidAvailable: Boolean): Boolean =
-    context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 && !ankiDroidAvailable
 
   /**
    * Whether the user keeps [deckId] synced to the watch (the deck list's checkbox; on by default).
@@ -130,18 +120,10 @@ object DeckSync {
     val bridge = AnkiDroidBridge(context)
     val renderer = CardBitmapRenderer(context)
 
-    val available = bridge.isAnkiDroidAvailable()
-    // PhoneSettings owns the settings store; its load() reuses defaultForceMock for the mock flag.
-    val settings = PhoneSettings.load(context, available)
-    if (!available && !settings.forceMock) {
-      Log.i(TAG, "AnkiDroid not reachable and mock mode not forced; skipping sync.")
-      return null
-    }
-    val prePushCap = settings.prePushCap
-
     onProgress("Syncing deck list…", 5)
 
     val decks = bridge.fetchDeckList() ?: return null
+    val prePushCap = PhoneSettings.load(context).prePushCap
     val filteredDecks = decks.filter { isDeckSynced(context, it.first) }
     pushDecksList(context, filteredDecks)
 
@@ -157,7 +139,6 @@ object DeckSync {
         bridge.fetchDuePool(
           deckId = deckId,
           todayLimit = CARDS_PER_DECK,
-          forceMock = settings.forceMock,
         )
       if (batch == null || batch.cards.isEmpty()) continue
 

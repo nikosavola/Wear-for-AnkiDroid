@@ -382,7 +382,6 @@ internal fun SettingsSummaryCard(vm: PhoneViewModel) {
           "Auto-sync: " + if (s.autoSync) "every ${s.intervalHours}h" else "off",
           "Pre-push: ${s.prePushCap} decks per sync",
           "Read-only mode: " + if (s.readOnly) "on" else "off",
-          "Mock mode: " + if (s.forceMock) "on" else "off",
         )
       lines.forEach {
         Text(
