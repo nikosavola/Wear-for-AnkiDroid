@@ -29,6 +29,23 @@ internal fun collectDeckIds(node: DeckNode, out: MutableList<DeckId>) {
 internal fun DeckNode.deckIds(): List<DeckId> = buildList { collectDeckIds(this@deckIds, this) }
 
 /**
+ * Cards due in [decks] together, null when none of their [counts] is known. AnkiDroid counts the
+ * subdecks into their parent, so a deck below another one of [decks] adds nothing.
+ */
+internal fun dueTotal(decks: List<Pair<DeckId, String>>, counts: Map<DeckId, Int>): Int? {
+  val names = decks.mapTo(HashSet()) { it.second }
+
+  fun isNested(name: String) = generateSequence(parentDeck(name), ::parentDeck).any { it in names }
+  return decks
+    .filterNot { (_, name) -> isNested(name) }
+    .mapNotNull { (id, _) -> counts[id] }
+    .takeIf { it.isNotEmpty() }
+    ?.sum()
+}
+
+private fun parentDeck(name: String): String? = name.substringBeforeLast("::", "").ifEmpty { null }
+
+/**
  * One visible row of the deck tree. [index]/[siblingCount] place it within its sibling group so the
  * segmented shapes still read as one connected card per level.
  */

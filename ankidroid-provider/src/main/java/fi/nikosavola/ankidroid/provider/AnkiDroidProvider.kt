@@ -132,35 +132,38 @@ public class AnkiDroidProvider(private val resolver: ContentResolver) {
    * query builds rslib's study queues for that deck. Empty when the provider returns no cursor;
    * provider errors propagate.
    */
-  public fun schedule(deckId: Long, limit: Int): List<ScheduledCard> =
-    resolver
-      .query(
+  public fun schedule(deckId: Long, limit: Int): List<ScheduledCard> {
+    val answer =
+      resolver.query(
         AnkiDroidContract.SCHEDULE_URI,
         null,
         "limit=?,deckID=?",
         arrayOf(limit.toString(), deckId.toString()),
         null,
       )
-      ?.use { cursor ->
-        val noteIdIdx = cursor.getColumnIndex(ScheduleColumns.NOTE_ID)
-        val ordIdx = cursor.getColumnIndex(ScheduleColumns.ORD)
-        val buttonCountIdx = cursor.getColumnIndex(ScheduleColumns.BUTTON_COUNT)
-        val reviewTimesIdx = cursor.getColumnIndex(ScheduleColumns.NEXT_REVIEW_TIMES)
-        buildList {
-          while (cursor.moveToNext()) {
-            add(
-              ScheduledCard(
-                noteId = if (noteIdIdx != -1) cursor.getLong(noteIdIdx) else 0L,
-                ord = if (ordIdx != -1) cursor.getInt(ordIdx) else 0,
-                buttonCount = if (buttonCountIdx != -1) cursor.getInt(buttonCountIdx) else null,
-                nextReviewTimes =
-                  if (reviewTimesIdx != -1) cursor.getString(reviewTimesIdx) else null,
-              ),
-            )
-          }
-        }
+    // No cursor means AnkiDroid is gone, which must not pass for a finished deck.
+    return checkNotNull(answer) { "AnkiDroid gave no answer to a schedule query" }
+      .use(::readSchedule)
+  }
+
+  private fun readSchedule(cursor: Cursor): List<ScheduledCard> {
+    val noteIdIdx = cursor.getColumnIndex(ScheduleColumns.NOTE_ID)
+    val ordIdx = cursor.getColumnIndex(ScheduleColumns.ORD)
+    val buttonCountIdx = cursor.getColumnIndex(ScheduleColumns.BUTTON_COUNT)
+    val reviewTimesIdx = cursor.getColumnIndex(ScheduleColumns.NEXT_REVIEW_TIMES)
+    return buildList {
+      while (cursor.moveToNext()) {
+        add(
+          ScheduledCard(
+            noteId = if (noteIdIdx != -1) cursor.getLong(noteIdIdx) else 0L,
+            ord = if (ordIdx != -1) cursor.getInt(ordIdx) else 0,
+            buttonCount = if (buttonCountIdx != -1) cursor.getInt(buttonCountIdx) else null,
+            nextReviewTimes = if (reviewTimesIdx != -1) cursor.getString(reviewTimesIdx) else null,
+          ),
+        )
       }
-      .orEmpty()
+    }
+  }
 
   /**
    * One card by note id and ordinal, or null when the provider has no such row. [includeContent]

@@ -113,9 +113,9 @@ class WearSyncService : WearableListenerService() {
       }
     Log.i(TAG, "Smartwatch requested card batch sync for deck ID: $deckId")
     try {
-      val batch = bridge.fetchDuePool(deckId = DeckId(deckId), todayLimit = 20)
+      val batch = bridge.fetchDuePool(deckId = DeckId(deckId), todayLimit = 20) ?: return
       Log.d(TAG, "Fetched ${batch.cards.size} pooled cards dynamically.")
-      DeckSync.pushDueBatch(this, DeckSync.PATH_DUE_BATCH, batch)
+      DeckSync.pushDueBatch(this, batch)
       Log.i(TAG, "Successfully synced requested deck $deckId back to watch!")
 
       // Sync card bitmaps independently, path-separated, asynchronously. Only the near horizon is
@@ -134,7 +134,8 @@ class WearSyncService : WearableListenerService() {
   private suspend fun handleRequestDecks() {
     Log.i(TAG, "Smartwatch requested fresh decks list refresh.")
     try {
-      val decks = bridge.fetchAllDecks().filter { DeckSync.isDeckSynced(this, it.first) }
+      val listed = bridge.fetchDeckList() ?: return
+      val decks = listed.filter { DeckSync.isDeckSynced(this, it.first) }
       DeckSync.pushDecksList(this, decks)
       Log.i(TAG, "Successfully synced filtered decks list back to watch background!")
     } catch (e: Exception) {
@@ -155,9 +156,9 @@ class WearSyncService : WearableListenerService() {
     val count = parts.getOrNull(1)?.toIntOrNull() ?: 10
     Log.i(TAG, "Smartwatch requested $count new cards for deck ID: $deckId")
     try {
-      val batch = bridge.fetchNewCards(deckId = DeckId(deckId), limit = count)
+      val batch = bridge.fetchNewCards(deckId = DeckId(deckId), limit = count) ?: return
       Log.d(TAG, "Fetched ${batch.cards.size} new cards for '${redact(batch.deckName)}'.")
-      DeckSync.pushDueBatch(this, "${DeckSync.PATH_DUE_BATCH}/$deckId", batch)
+      DeckSync.pushDueBatch(this, batch)
       Log.i(TAG, "Synced ${batch.cards.size} new cards for deck $deckId back to watch.")
 
       // Sync card bitmaps independently, path-separated, asynchronously

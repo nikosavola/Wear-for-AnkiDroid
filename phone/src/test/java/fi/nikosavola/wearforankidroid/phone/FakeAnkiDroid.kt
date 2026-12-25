@@ -67,6 +67,9 @@ class FakeAnkiDroid : ContentProvider() {
   /** Off models an AnkiDroid that can't list its decks yet (collection not set up). */
   var exposeDecks = true
 
+  /** Off models AnkiDroid's process dying during a schedule query. */
+  var answersSchedule = true
+
   /** Every note's type id and `\u001f`-joined field values. */
   var noteFields = 7L to "Front\u001fBack"
   var fieldNames = "Front\u001fBack"
@@ -90,7 +93,8 @@ class FakeAnkiDroid : ContentProvider() {
   ): Cursor? =
     when (uri.pathSegments.firstOrNull()) {
       "decks" -> if (exposeDecks) deckCursor() else null
-      "schedule" -> scheduleCursor(selectionArgs?.firstOrNull()?.toInt() ?: 0)
+      "schedule" ->
+        if (answersSchedule) scheduleCursor(selectionArgs?.firstOrNull()?.toInt() ?: 0) else null
       "cards" -> searchCursor(selection.orEmpty(), requireNotNull(projection))
       "notes" if uri.pathSegments.size == 2 ->
         MatrixCursor(arrayOf("mid", "flds")).apply {

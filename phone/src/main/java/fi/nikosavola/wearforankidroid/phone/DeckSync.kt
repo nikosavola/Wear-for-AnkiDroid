@@ -38,7 +38,7 @@ object DeckSync {
   private const val PATH_DECKS = "/decks"
 
   /** The Data Layer path every due batch lands on; per-deck requests suffix the deck id. */
-  const val PATH_DUE_BATCH = "/due_batch"
+  private const val PATH_DUE_BATCH = "/due_batch"
 
   private const val KEY_BATCH_ASSET = "batch_asset"
 
@@ -74,16 +74,17 @@ object DeckSync {
     context.getSharedPreferences(DECK_PREFS, Context.MODE_PRIVATE)
 
   /**
-   * Push [batch] to the watch on [path] (a plain [PATH_DUE_BATCH] or its per-deck form). The batch
-   * is sent as an Asset, not a DataMap byte array: putByteArray counts against the ~100KB DataItem
-   * limit and dense decks overflow it (DATA_ITEM_TOO_LARGE), while Assets have no such cap. The
-   * bytes are already zstd-compressed by serializeDueBatch (Rust).
+   * Push [batch] to the watch, on a path of its own per deck because the Data Layer only delivers
+   * the latest state of a path. The batch is sent as an Asset, not a DataMap byte array:
+   * putByteArray counts against the ~100KB DataItem limit and dense decks overflow it
+   * (DATA_ITEM_TOO_LARGE), while Assets have no such cap. The bytes are already zstd-compressed by
+   * serializeDueBatch (Rust).
    */
-  internal suspend fun pushDueBatch(context: Context, path: String, batch: WearosDueBatch) {
+  internal suspend fun pushDueBatch(context: Context, batch: WearosDueBatch) {
     val bytes = serializeDueBatch(AnkiDroidBridge.stripBase64Batch(batch))
     Wearable.getDataClient(context)
       .putDataItem(
-        PutDataMapRequest.create(path)
+        PutDataMapRequest.create("$PATH_DUE_BATCH/${batch.deckId}")
           .apply {
             dataMap.putAsset(KEY_BATCH_ASSET, Asset.createFromBytes(bytes))
             // Vary the item so an identical re-request still propagates to the watch.
@@ -140,7 +141,7 @@ object DeckSync {
 
     onProgress("Syncing deck list…", 5)
 
-    val decks = bridge.fetchAllDecks()
+    val decks = bridge.fetchDeckList() ?: return null
     val filteredDecks = decks.filter { isDeckSynced(context, it.first) }
     pushDecksList(context, filteredDecks)
 
@@ -158,9 +159,9 @@ object DeckSync {
           todayLimit = CARDS_PER_DECK,
           forceMock = settings.forceMock,
         )
-      if (batch.cards.isEmpty()) continue
+      if (batch == null || batch.cards.isEmpty()) continue
 
-      pushDueBatch(context, "$PATH_DUE_BATCH/${deckId.value}", batch)
+      pushDueBatch(context, batch)
 
       // render() switches to the main thread internally, so this is safe from any coroutine. Only
       // the near horizon gets bitmaps: they're the expensive leg over Bluetooth, so rendering the

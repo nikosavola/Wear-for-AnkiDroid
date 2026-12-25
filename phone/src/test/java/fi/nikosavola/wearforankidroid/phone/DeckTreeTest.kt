@@ -39,4 +39,16 @@ class DeckTreeTest {
       )
     assertEquals(setOf(DeckId(1L), DeckId(2L), DeckId(3L)), root.children["A"]!!.deckIds().toSet())
   }
+
+  @Test
+  fun dueTotal_countsNestedDecksOnce() {
+    val decks =
+      listOf(DeckId(1L) to "A", DeckId(2L) to "A::B", DeckId(3L) to "A::B::C", DeckId(4L) to "AB")
+    val counts = mapOf(DeckId(1L) to 10, DeckId(2L) to 7, DeckId(3L) to 4, DeckId(4L) to 1)
+
+    assertEquals(11, dueTotal(decks, counts))
+    assertEquals("without A, B stands for itself and C", 8, dueTotal(decks.drop(1), counts))
+    assertEquals("C is below A", 11, dueTotal(decks - decks[1], counts))
+    assertEquals(null, dueTotal(decks, emptyMap()))
+  }
 }

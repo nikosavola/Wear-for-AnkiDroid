@@ -45,8 +45,8 @@ class RealDeckPreviewAuditTest {
     var compared = 0
     val mismatches = mutableListOf<String>()
 
-    for ((deckId, name) in bridge.fetchAllDecks().filter { !it.second.contains("::") }) {
-      val batch = bridge.fetchDuePool(deckId = deckId, todayLimit = POOL_TODAY_LIMIT)
+    for ((deckId, name) in bridge.fetchDeckList().orEmpty().filter { !it.second.contains("::") }) {
+      val batch = checkNotNull(bridge.fetchDuePool(deckId = deckId, todayLimit = POOL_TODAY_LIMIT))
       if (InstrumentationRegistry.getArguments().getString("save") == "true") save(batch)
       val shown = labelsOnTheWatch(batch)
       val ours = labelsOnTheWatch(batch.withoutLabels())
@@ -93,9 +93,9 @@ class RealDeckPreviewAuditTest {
     val today = bridge.todayDayIndex()
     val problems = mutableListOf<String>()
 
-    for ((deckId, name) in bridge.fetchAllDecks().filter { !it.second.contains("::") }) {
+    for ((deckId, name) in bridge.fetchDeckList().orEmpty().filter { !it.second.contains("::") }) {
       val started = System.currentTimeMillis()
-      val batch = bridge.fetchDuePool(deckId = deckId, todayLimit = POOL_TODAY_LIMIT)
+      val batch = checkNotNull(bridge.fetchDuePool(deckId = deckId, todayLimit = POOL_TODAY_LIMIT))
       val tookMs = System.currentTimeMillis() - started
       val pool = batch.cards
       val dupes = pool.groupingBy { it.id }.eachCount().filter { it.value > 1 }.keys

@@ -41,7 +41,7 @@ class AnkiDroidProviderLiveTest {
 
   private fun assumeAnkiDroid(): Long {
     assumeTrue("AnkiDroid not installed/reachable", bridge.isAnkiDroidAvailable())
-    val deck = bridge.fetchAllDecks().firstOrNull()
+    val deck = bridge.fetchDeckList().orEmpty().firstOrNull()
     assumeTrue("AnkiDroid has no decks", deck != null)
     return deck!!.first.value
   }
@@ -109,7 +109,7 @@ class AnkiDroidProviderLiveTest {
   @Test
   fun poolCarriesDueDaysForUpcomingCards() {
     val deckId = assumeAnkiDroid()
-    val pool = bridge.fetchDuePool(deckId = DeckId(deckId), todayLimit = 20)
+    val pool = checkNotNull(bridge.fetchDuePool(deckId = DeckId(deckId), todayLimit = 20))
 
     val ids = pool.cards.map { it.id }
     assertEquals("pool must not repeat card ids", ids.size, ids.toSet().size)
@@ -231,7 +231,7 @@ class AnkiDroidProviderLiveTest {
 
   /** The id of the deck named [name], created on first use (the provider can't delete decks). */
   private fun liveDeckId(name: String): Long? =
-    bridge.fetchAllDecks().firstOrNull { it.second == name }?.first?.value
+    bridge.fetchDeckList().orEmpty().firstOrNull { it.second == name }?.first?.value
       ?: context.contentResolver
         .insert(
           android.net.Uri.parse("content://com.ichi2.anki.flashcards/decks"),
@@ -280,7 +280,8 @@ class AnkiDroidProviderLiveTest {
       val today = bridge.todayDayIndex()
       // FSRS graduates Easy several days out and fuzz can push it past the default 7-day horizon;
       // this test checks pool membership and state, not the horizon.
-      val pool = bridge.fetchDuePool(DeckId(deckId), todayLimit = 50, horizonDays = 14)
+      val pool =
+        checkNotNull(bridge.fetchDuePool(DeckId(deckId), todayLimit = 50, horizonDays = 14))
       assertEquals("no duplicate ids", pool.cards.size, pool.cards.map { it.id }.toSet().size)
       val card = pool.cards.firstOrNull { it.noteId == noteId }
       assertNotNull("the graduated card is in the pool", card)
