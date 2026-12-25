@@ -31,11 +31,16 @@ internal fun List<PoolDeckSummary>.mostDueFirst(): List<PoolDeckSummary> = filte
 }
   .sortedWith(compareByDescending<PoolDeckSummary> { it.dueNow }.thenBy { it.name.lowercase() })
 
+/** The decks without those below another one, whose cards the upper deck already has. */
+internal fun List<PoolDeckSummary>.topmost(): List<PoolDeckSummary> = filter { deck ->
+  none { deck.name.startsWith("${it.name}::") }
+}
+
 internal fun dueWidgetSnapshot(summaries: List<PoolDeckSummary>): DueWidgetSnapshot =
   DueWidgetSnapshot(
     hasDecks = summaries.isNotEmpty(),
-    dueNow = summaries.sumOf { it.dueNow },
-    learningLater = summaries.sumOf { it.learningLater },
+    dueNow = summaries.topmost().sumOf { it.dueNow },
+    learningLater = summaries.topmost().sumOf { it.learningLater },
     nextLearningDueMs = summaries.mapNotNull { it.nextLearningDueSecs }.minOrNull()?.times(1000),
     topDecks =
       summaries.mostDueFirst().take(WIDGET_MAX_DECKS).map {

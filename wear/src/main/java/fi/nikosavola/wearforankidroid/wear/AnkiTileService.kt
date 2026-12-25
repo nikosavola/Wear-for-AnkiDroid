@@ -139,7 +139,7 @@ class AnkiTileService : Material3TileService() {
       } catch (e: Exception) {
         emptyList()
       }
-    val count = summaries.sumOf { it.dueNow }
+    val count = summaries.topmost().sumOf { it.dueNow }
     val top = summaries.mostDueFirst().firstOrNull()
     return TileData(
       dueCount = count,
