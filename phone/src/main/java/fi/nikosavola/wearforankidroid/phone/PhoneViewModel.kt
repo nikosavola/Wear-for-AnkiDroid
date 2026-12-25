@@ -56,7 +56,6 @@ enum class CardAccess {
 
 /** The user-editable settings, snapshotted off the main thread for the dialog and the summary. */
 data class PhoneSettings(
-  val forceMock: Boolean,
   val readOnly: Boolean,
   val autoSync: Boolean,
   val intervalHours: Int,
@@ -64,22 +63,16 @@ data class PhoneSettings(
 ) {
   companion object {
     const val PREFS = "settings_prefs"
-    const val KEY_FORCE_MOCK = "force_mock"
     const val KEY_PREPUSH_CAP = "prepush_cap"
     const val KEY_READ_ONLY = "read_only"
     const val DEFAULT_PREPUSH_DECKS = 15
     const val PREPUSH_MIN = 5
     const val PREPUSH_MAX = 30
 
-    /** Blocking: reads prefs and asks the provider whether AnkiDroid is there. Call off main. */
-    fun load(context: Context, ankiDroidAvailable: Boolean): PhoneSettings {
+    /** Blocking: reads prefs. Call off main. */
+    fun load(context: Context): PhoneSettings {
       val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
       return PhoneSettings(
-        forceMock =
-          prefs.getBoolean(
-            KEY_FORCE_MOCK,
-            DeckSync.defaultForceMock(context, ankiDroidAvailable),
-          ),
         readOnly = prefs.getBoolean(KEY_READ_ONLY, false),
         autoSync = AutoSync.isEnabled(context),
         intervalHours = AutoSync.intervalHours(context),
@@ -165,9 +158,6 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
   /** The Settings dialog's unsaved edits. Lives here so a rotation doesn't drop them. */
   var settingsDraft by mutableStateOf<PhoneSettings?>(null)
 
-  // Null until the provider has been asked once; used for the mock-mode default.
-  private var ankiDroidAvailable: Boolean? = null
-
   init {
     refreshSettings()
     updateLastSyncLabel()
@@ -221,11 +211,10 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
     syncEnabled = true
     viewModelScope.launch {
       val available = withContext(Dispatchers.IO) { bridge.isAnkiDroidAvailable() }
-      ankiDroidAvailable = available
       if (available) {
         setStatus("Connected to AnkiDroid", StatusTone.CONNECTED)
       } else {
-        setStatus("Mock mode: AnkiDroid not found", StatusTone.NEUTRAL)
+        setStatus("AnkiDroid not found", StatusTone.NEUTRAL)
       }
       val decks = withContext(Dispatchers.IO) { bridge.fetchDeckList().orEmpty() }
       showDecks(decks, withContext(Dispatchers.IO) { readSelection(decks) })
@@ -300,12 +289,7 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
   }
 
   private suspend fun loadSettings(): PhoneSettings =
-    withContext(Dispatchers.IO) {
-      val app = getApplication<Application>()
-      val available =
-        ankiDroidAvailable ?: bridge.isAnkiDroidAvailable().also { ankiDroidAvailable = it }
-      PhoneSettings.load(app, available)
-    }
+    withContext(Dispatchers.IO) { PhoneSettings.load(getApplication()) }
 
   fun refreshSettings() {
     viewModelScope.launch { settings = loadSettings() }
@@ -325,7 +309,6 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
       app
         .getSharedPreferences(PhoneSettings.PREFS, Context.MODE_PRIVATE)
         .edit()
-        .putBoolean(PhoneSettings.KEY_FORCE_MOCK, new.forceMock)
         .putBoolean(PhoneSettings.KEY_READ_ONLY, new.readOnly)
         .putInt(PhoneSettings.KEY_PREPUSH_CAP, new.prePushCap)
         .apply()
@@ -341,8 +324,8 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
   suspend fun connectionReport(): String =
     withContext(Dispatchers.IO) {
       val app = getApplication<Application>()
-      val available = bridge.isAnkiDroidAvailable().also { ankiDroidAvailable = it }
-      val s = PhoneSettings.load(app, available)
+      val available = bridge.isAnkiDroidAvailable()
+      val s = PhoneSettings.load(app)
       val permGranted = granted(app, ANKIDROID_PERMISSION)
       val notifGranted =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -383,7 +366,6 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
           "   Decks selected to sync: $selectedCount / ${allDecks.size}",
           "",
           "▸ Settings",
-          "   Force mock mode: ${if (s.forceMock) "on" else "off"}",
           "   Read-only mode: ${if (s.readOnly) "on" else "off"}",
           "   Auto-sync (background): ${if (s.autoSync) "every ${s.intervalHours}h" else "off"}",
           "   Pre-push cap: ${s.prePushCap} decks",

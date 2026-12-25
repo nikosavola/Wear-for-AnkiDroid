@@ -52,7 +52,7 @@ flowchart LR
     subgraph Phone["📱 Phone (Kotlin)"]
         AD["AnkiDroid<br/>collection.anki2 + rslib scheduler"]
         CR["ContentResolver"]
-        Bridge["Mock / AnkiDroid Bridge<br/>+ WearSyncService"]
+        Bridge["AnkiDroid Bridge<br/>+ WearSyncService"]
         AD <-->|FlashCardsContract IPC| CR
         CR <--> Bridge
     end
@@ -91,8 +91,6 @@ flowchart LR
   today.
 - Rich card rendering: cards that need CSS or images are rendered on the phone and cached on
   the watch as bitmaps, because most watches have no WebView. Plain text cards render natively.
-- Mock fallback: debug builds generate virtual cards when AnkiDroid is not installed, so the
-  full review flow is testable on emulators. Release builds need the "Force mock mode" toggle.
 
 ---
 

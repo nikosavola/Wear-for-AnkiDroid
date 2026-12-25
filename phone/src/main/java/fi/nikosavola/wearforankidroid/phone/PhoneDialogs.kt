@@ -221,8 +221,8 @@ private fun SettingSwitchRow(label: String, checked: Boolean, onCheckedChange: (
 }
 
 /**
- * Settings dialog opened from the overflow menu: mock/read-only/auto-sync + interval and cap. Edits
- * live in [PhoneViewModel.settingsDraft] until Done, so rotating mid-edit keeps them.
+ * Settings dialog opened from the overflow menu: read-only/auto-sync + interval and cap. Edits live
+ * in [PhoneViewModel.settingsDraft] until Done, so rotating mid-edit keeps them.
  */
 @Composable
 private fun SettingsDialog(vm: PhoneViewModel) {
@@ -242,9 +242,6 @@ private fun SettingsDialog(vm: PhoneViewModel) {
         modifier = Modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        SettingSwitchRow("Force mock mode (demo and testing)", draft.forceMock) {
-          edit { copy(forceMock = it) }
-        }
         SettingSwitchRow("Read-only mode (don't write reviews back)", draft.readOnly) {
           edit { copy(readOnly = it) }
         }

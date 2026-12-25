@@ -11,6 +11,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import uniffi.wearos_core.WearosAnswer
+import uniffi.wearos_core.WearosDueBatch
 import uniffi.wearos_core.formatIntervalLabel
 import uniffi.wearos_core.previewIntervalSecs
 
@@ -46,10 +47,16 @@ class AnkiDroidProviderLiveTest {
     return deck!!.first.value
   }
 
+  /** The pool's cards that AnkiDroid queued for today. */
+  private fun today(deckId: Long, limit: Int): WearosDueBatch {
+    val pool = checkNotNull(bridge.fetchDuePool(DeckId(deckId), todayLimit = limit))
+    return pool.copy(cards = pool.cards.filter { it.queuedDay != null })
+  }
+
   @Test
   fun deckScheduleConfigParsesFromRealAnkiDroid() {
     val deckId = assumeAnkiDroid()
-    val batch = bridge.fetchDueBatch(deckId = DeckId(deckId), limit = 20)
+    val batch = today(deckId, limit = 20)
     val config = batch.scheduleConfig
 
     assertNotNull("deck OPTIONS must parse into a schedule config", config)
@@ -82,7 +89,7 @@ class AnkiDroidProviderLiveTest {
   @Test
   fun cardSchedulerStateIsReadAlongsideTheBatch() {
     val deckId = assumeAnkiDroid()
-    val batch = bridge.fetchDueBatch(deckId = DeckId(deckId), limit = 20)
+    val batch = today(deckId, limit = 20)
     assumeTrue("deck has no due cards to inspect", batch.cards.isNotEmpty())
 
     batch.cards.forEach { card ->
@@ -143,7 +150,7 @@ class AnkiDroidProviderLiveTest {
     val (noteUri, noteId) = note!!
 
     try {
-      val batch = bridge.fetchDueBatch(deckId = DeckId(deckId), limit = 50)
+      val batch = today(deckId, limit = 50)
       val card =
         batch.cards.firstOrNull { it.noteId == noteId }
           ?: error("the new note's card is missing from the due batch")
@@ -420,7 +427,7 @@ class AnkiDroidProviderLiveTest {
   @Test
   fun shippedLabelsAgreeWithRecomputedPreviews() {
     val deckId = assumeAnkiDroid()
-    val batch = bridge.fetchDueBatch(deckId = DeckId(deckId), limit = 20)
+    val batch = today(deckId, limit = 20)
     val config = batch.scheduleConfig
     assumeTrue("no cards to compare", batch.cards.isNotEmpty())
     assumeTrue("no schedule config to recompute from", config != null)
@@ -490,7 +497,7 @@ class AnkiDroidProviderLiveTest {
       stages.forEachIndexed { index, stage ->
         if (index > 0) answerFirstCard(noteId, ease = 3)
 
-        val batch = bridge.fetchDueBatch(deckId = DeckId(deckId), limit = 50)
+        val batch = today(deckId, limit = 50)
         val card =
           batch.cards.firstOrNull { it.noteId == noteId }
             ?: error("card for the test note is missing at stage '$stage'")
@@ -531,7 +538,7 @@ class AnkiDroidProviderLiveTest {
   @Test
   fun previewsFollowTheReviewStateAfterADayBoundary() {
     val deckId = assumeAnkiDroid()
-    val due = bridge.fetchDueBatch(deckId = DeckId(deckId), limit = 50)
+    val due = today(deckId, limit = 50)
     val config = due.scheduleConfig
     val fixture = due.cards.firstOrNull { it.state?.queue == 2 && isTestNote(it.noteId) }
 
@@ -574,7 +581,7 @@ class AnkiDroidProviderLiveTest {
       // keeps a lapsed card in the *learning* queue with type 3 (relearning), not queue 3, which is
       // day-learning. The type is what tells the two ladders apart.
       answerFirstCard(fixture.noteId, ease = 1)
-      val lapsed = bridge.fetchDueBatch(deckId = DeckId(deckId), limit = 50)
+      val lapsed = today(deckId, limit = 50)
       val lapsedCard = lapsed.cards.firstOrNull { it.noteId == fixture.noteId }
       assumeTrue("lapsed card left today's queue", lapsedCard != null)
       val lapsedState = lapsedCard!!.state ?: error("lapsed card carries no state")

@@ -35,7 +35,7 @@ typealias WriteBackOutcome = fi.nikosavola.ankidroid.provider.WriteBackOutcome
 
 /**
  * The app's view of AnkiDroid: maps the provider library's raw rows onto the Rust core's `Wearos*`
- * types and adds the watch-specific logic (due pool, previews state, mock decks, read-only mode).
+ * types and adds the watch-specific logic (due pool, previews state, read-only mode).
  */
 class AnkiDroidBridge(
   private val context: Context,
@@ -342,40 +342,6 @@ class AnkiDroidBridge(
   fun getSelectedDeck(): Pair<DeckId, String> =
     provider.selectedDeck()?.let { Pair(DeckId(it.id), it.name) } ?: Pair(DeckId(1L), "Default")
 
-  /** Fetch the due cards batch. Returns mock cards only when [forceMock] is set (offline demo). */
-  fun fetchDueBatch(deckId: DeckId, limit: Int, forceMock: Boolean = false): WearosDueBatch {
-    if (forceMock) {
-      Log.i(TAG, "Mock mode forced. Returning mock due batch.")
-      return mockDueBatch(deckId)
-    }
-    // Unavailable gives an empty batch, never mocks: mock cards stamped with the real deck id would
-    // clobber the cached deck and, if graded, enter the buffer as answers that never settle.
-    if (!isAnkiDroidAvailable()) {
-      Log.w(TAG, "AnkiDroid unavailable; returning empty batch for deck ${deckId.value}.")
-      return emptyBatch(deckId)
-    }
-
-    return try {
-      val decks = poolDecks(deckId) ?: return emptyBatch(deckId)
-      Log.i(TAG, "Using AnkiDroid deck: ${redact(decks.name)} (ID: $deckId)")
-      WearosDueBatch(
-        deckId = decks.rootId,
-        deckName = decks.name,
-        cards = todaysQueue(decks, limit),
-        scheduleConfig = decks.config,
-      )
-    } catch (e: Exception) {
-      // Return an empty batch (not mocks) so a transient provider error can't overwrite the
-      // real cached deck with phantom cards.
-      Log.e(
-        TAG,
-        "Failed to query AnkiDroid ContentProvider: ${e.message}. Returning empty batch.",
-        e,
-      )
-      emptyBatch(deckId)
-    }
-  }
-
   /** Up to [limit] cards of AnkiDroid's own queue for today, with its interval labels. */
   private fun todaysQueue(decks: PoolDecks, limit: Int): List<WearosCard> =
     provider.schedule(decks.rootId, limit).map { scheduled ->
@@ -399,14 +365,6 @@ class AnkiDroidBridge(
     }
 
   /**
-   * An empty batch tagged with the requested id, never a substitute deck: the watch matches the
-   * arrival on the id it asked for, so a different deck just leaves it waiting out the full
-   * download timeout.
-   */
-  private fun emptyBatch(deckId: DeckId): WearosDueBatch =
-    WearosDueBatch(deckId = deckId.value, deckName = "Deck ${deckId.value}", cards = emptyList())
-
-  /**
    * Fetch a multi-day card pool for [deckId]: today's scheduler queue plus what Anki would show
    * over the next [horizonDays] days, so the watch can keep reviewing offline. Today's cards keep
    * AnkiDroid's exact interval labels; the rest carry their scheduler state and absolute due day,
@@ -421,10 +379,8 @@ class AnkiDroidBridge(
     deckId: DeckId,
     todayLimit: Int,
     horizonDays: Int = POOL_HORIZON_DAYS,
-    forceMock: Boolean = false,
     extraNew: Int = 0,
   ): WearosDueBatch? {
-    if (forceMock) return mockDueBatch(deckId)
     return try {
       poolDecks(deckId)?.let { poolOf(it, todayLimit, horizonDays, extraNew) }
     } catch (e: Exception) {
@@ -624,8 +580,8 @@ class AnkiDroidBridge(
    * The deck's pool with [limit] more new cards for today than its daily limit allows, like Anki's
    * custom study.
    */
-  fun fetchNewCards(deckId: DeckId, limit: Int, forceMock: Boolean = false): WearosDueBatch? =
-    fetchDuePool(deckId, todayLimit = limit, forceMock = forceMock, extraNew = limit)
+  fun fetchNewCards(deckId: DeckId, limit: Int): WearosDueBatch? =
+    fetchDuePool(deckId, todayLimit = limit, extraNew = limit)
 
   /**
    * Write answers back to AnkiDroid's schedule table. Returns a [WriteBackOutcome] whose `settled`

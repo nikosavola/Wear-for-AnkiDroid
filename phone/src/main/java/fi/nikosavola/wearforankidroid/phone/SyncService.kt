@@ -110,8 +110,7 @@ class SyncService : Service() {
     // The actual push lives in DeckSync (shared with the background AutoSyncWorker); this service
     // just surfaces its progress as a notification + in-app broadcast.
     val summary = DeckSync.run(applicationContext) { text, percent -> progress(text, percent) }
-    val summaryText =
-      summary?.message() ?: "Nothing to sync. AnkiDroid is not reachable and mock mode is off."
+    val summaryText = summary?.message() ?: "Nothing to sync. AnkiDroid is not reachable."
     currentCoroutineContext().ensureActive()
     finish(summaryText, summaryText, error = false)
     Log.i(TAG, summaryText)

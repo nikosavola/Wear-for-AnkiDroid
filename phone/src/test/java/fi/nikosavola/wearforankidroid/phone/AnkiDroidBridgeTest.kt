@@ -362,7 +362,7 @@ class AnkiDroidBridgeTest {
     }
   }
 
-  // --- fetchDueBatch (AnkiDroid schedule and card cursors to WearosCard) ----------------------
+  // --- fetchDuePool (AnkiDroid schedule and card cursors to WearosCard) ----------------------
   // The primary data path the watch studies from. These drive it with fake cursors for the three
   // query shapes it issues (decks list, schedule rows, per-card front/back).
 
@@ -386,7 +386,7 @@ class AnkiDroidBridgeTest {
       every { getString(2) } returns back
     }
 
-  /** Routes fetchDueBatch's queries (decks / schedule / per-card) to the given fake cursors. */
+  /** Routes fetchDuePool's queries (decks / schedule / per-card) to the given fake cursors. */
   private fun dueBatchResolver(
     deck: Cursor,
     schedule: Cursor,
@@ -403,54 +403,11 @@ class AnkiDroidBridgeTest {
       }
   }
 
-  @Test
-  fun fetchDueBatch_forceMock_neverTouchesProvider() {
-    // Guards the safety path the user relies on to never grade real decks from a test build.
-    val resolver = availableResolver {}
-    val batch = bridge(resolver).fetchDueBatch(deckId = DeckId(7L), limit = 10, forceMock = true)
-
-    verify(exactly = 0) { resolver.query(any(), any(), any(), any(), any()) }
-    assertTrue("mock batch should carry cards", batch.cards.isNotEmpty())
-  }
+  private fun pool(resolver: ContentResolver) =
+    checkNotNull(bridge(resolver).fetchDuePool(DeckId(42L), todayLimit = 10))
 
   @Test
-  fun fetchDueBatch_parsesScheduleAndCardCursors() {
-    val schedule =
-      mockk<Cursor>(relaxed = true) {
-        every { getColumnIndex("note_id") } returns 0
-        every { getColumnIndex("ord") } returns 1
-        every { getColumnIndex("button_count") } returns 2
-        every { getColumnIndex("next_review_times") } returns 3
-        every { moveToNext() } returnsMany listOf(true, false)
-        every { getLong(0) } returns 1001L
-        every { getInt(1) } returns 0
-        every { getInt(2) } returns 3
-        every { getString(3) } returns "1m, 8m, 3d"
-      }
-    val resolver =
-      dueBatchResolver(
-        deck = deckCursor(42L, "Japani::文法"),
-        schedule = schedule,
-        card = cardCursor(555L, "<b>Front</b>", "Back"),
-      )
-
-    val batch = bridge(resolver).fetchDueBatch(deckId = DeckId(42L), limit = 10)
-
-    assertEquals(42L, batch.deckId)
-    assertEquals("Japani::文法", batch.deckName)
-    assertEquals(1, batch.cards.size)
-    val card = batch.cards.single()
-    assertEquals(555L, card.id)
-    assertEquals(1001L, card.noteId)
-    assertEquals(0, card.ord)
-    assertEquals(3, card.buttonCount)
-    assertEquals("<b>Front</b>", card.front)
-    assertEquals("Back", card.back)
-    assertEquals(listOf("1m", "8m", "3d"), card.nextReviewTimes)
-  }
-
-  @Test
-  fun fetchDueBatch_defaultsWhenScheduleColumnsMissing() {
+  fun fetchDuePool_defaultsWhenScheduleColumnsMissing() {
     // Older or leaner providers may omit button_count and next_review_times, so fall back to
     // defaults.
     val schedule =
@@ -470,7 +427,7 @@ class AnkiDroidBridgeTest {
         card = cardCursor(555L, "Q", "A"),
       )
 
-    val card = bridge(resolver).fetchDueBatch(deckId = DeckId(42L), limit = 10).cards.single()
+    val card = pool(resolver).cards.single()
 
     assertEquals(4, card.buttonCount)
     assertEquals(listOf("1m", "10m", "4d", "7d"), card.nextReviewTimes)
@@ -494,7 +451,7 @@ class AnkiDroidBridgeTest {
   }
 
   @Test
-  fun fetchDueBatch_readsDeckOptionsFromTheDeckListingItAlreadyDoes() {
+  fun fetchDuePool_readsDeckOptionsFromTheDeckListingItAlreadyDoes() {
     // The scheduling config must not cost an extra provider query: the deck listing carries every
     // column, OPTIONS included, so one /decks query serves both.
     val decks =
@@ -526,7 +483,7 @@ class AnkiDroidBridgeTest {
         card = cardCursor(555L, "Q", "A"),
       )
 
-    val batch = bridge(resolver).fetchDueBatch(deckId = DeckId(42L), limit = 10)
+    val batch = pool(resolver)
 
     assertEquals(1, batch.cards.size)
     val config = batch.scheduleConfig
@@ -538,7 +495,7 @@ class AnkiDroidBridgeTest {
   }
 
   @Test
-  fun fetchDueBatch_survivesADeckRowWithoutOptions() {
+  fun fetchDuePool_survivesADeckRowWithoutOptions() {
     // A deck row with a null OPTIONS value must not break the sync, and must not be re-queried.
     val decks =
       mockk<Cursor>(relaxed = true) {
@@ -563,7 +520,7 @@ class AnkiDroidBridgeTest {
     val resolver =
       dueBatchResolver(deck = decks, schedule = schedule, card = cardCursor(555L, "Q", "A"))
 
-    val batch = bridge(resolver).fetchDueBatch(deckId = DeckId(42L), limit = 10)
+    val batch = pool(resolver)
 
     assertEquals(1, batch.cards.size)
     assertNull("no options means no config, not a failed sync", batch.scheduleConfig)
