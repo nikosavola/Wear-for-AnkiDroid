@@ -52,7 +52,7 @@ class WatchViewModel(app: Application, private val savedState: SavedStateHandle)
     // The review is only pushed back once its session has been rebuilt, so it never renders empty.
     backStack.addAll(screens.filter { it != WatchScreen.Review })
     if (backStack.firstOrNull() != WatchScreen.Decks("")) backStack.add(0, WatchScreen.Decks(""))
-    val deckId = saved?.getLong(KEY_DECK, -1L)?.takeIf { it >= 0 }
+    val deckId = saved?.takeIf { it.containsKey(KEY_DECK) }?.getLong(KEY_DECK)
     if (deckId != null && WatchScreen.Review in screens) restoreSession(deckId)
     savedState.setSavedStateProvider(KEY_NAV) {
       Bundle().apply {

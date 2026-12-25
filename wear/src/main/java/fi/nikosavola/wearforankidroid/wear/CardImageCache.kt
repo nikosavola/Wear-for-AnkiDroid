@@ -8,7 +8,7 @@ import com.google.android.gms.wearable.DataClient
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.Wearable
 import java.io.File
-import java.io.FileOutputStream
+import java.io.IOException
 import kotlinx.coroutines.tasks.await
 
 object CardImageCache {
@@ -36,9 +36,10 @@ object CardImageCache {
       val inputStream = fdResult.inputStream
       val outputFile = getImagePath(context, cardId, side)
 
-      inputStream.use { input ->
-        FileOutputStream(outputFile).use { output -> input.copyTo(output) }
-      }
+      // A copy cut short must not pass for the image, since the phone won't send it again.
+      val partial = File(outputFile.path + ".part")
+      inputStream.use { input -> partial.outputStream().use { input.copyTo(it) } }
+      if (!partial.renameTo(outputFile)) throw IOException("Couldn't replace $outputFile")
       CardBitmaps.evict(cardId, side)
       Log.i(TAG, "Successfully cached image locally on watch: img_${cardId}_$side.png")
     } catch (e: Exception) {

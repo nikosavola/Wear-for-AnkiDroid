@@ -69,7 +69,7 @@ abstract class BaseWatchAppFunctionService : AppFunctionService() {
    * Required workflow: Call "listCachedDecks" first to get the deck ID.
    *
    * @param deckId AnkiDroid deck ID from "listCachedDecks".
-   * @return An intent that opens the deck's overview screen on the watch.
+   * @return An intent that opens the first due card of the deck on the watch.
    * @throws AppFunctionElementNotFoundException If the deck is not stored on the watch; the user
    *   needs to sync it from the Wear for AnkiDroid phone app first.
    */
