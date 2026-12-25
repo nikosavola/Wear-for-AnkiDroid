@@ -131,7 +131,7 @@ class ScreenSweepTest(private val screenDp: Int, private val fontScale: Float) {
   fun `the settings`() {
     rule.runOnUiThread { rule.activity.pushScreen(WatchScreen.Settings) }
     rule.waitForIdle()
-    val medium = nodes().first { it.spokenLabel() == "Medium" }
+    val medium = nodes().first { it.spokenLabel()?.endsWith("Medium") == true }
     assertEquals(Role.RadioButton, medium.config.getOrNull(SemanticsProperties.Role))
     sweep.walk("settings")
     assertNoProblems()

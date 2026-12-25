@@ -3,13 +3,11 @@ package fi.nikosavola.wearforankidroid.uitest
 import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -38,25 +36,32 @@ internal class ScreenSweep(
   private val safeMarginDp: Float = if (round) 6f else 12f,
   private val minTargetDp: Float = 48f,
   private val mayBeCut: Regex? = null,
+  // Text that scrolls past by itself, such as a long title in a player.
+  private val mayMove: Regex? = null,
   // Labels of pinned headers and bars that content scrolls under.
   private val mayCover: Regex? = null,
   // Where to swipe, as a share of the width. A window with two panes needs one for each.
   private val swipeAt: List<Float> = listOf(0.5f),
+  // Waits for what Compose doesn't know about, such as pictures from a server.
+  private val settle: () -> Unit = rule::waitForIdle,
 ) {
   val problems = sortedSetOf<String>()
 
-  /** Stops after [maxSwipes], for a screen where only the top matters. */
-  fun walk(screen: String, maxSwipes: Int = MAX_SWIPES) {
-    rule.waitForIdle()
+  /**
+   * Stops after [maxSwipes], for a screen where only the top matters. A list that opens on its
+   * current row, and not at its top, sets [opensAtTop] to false.
+   */
+  fun walk(screen: String, maxSwipes: Int = MAX_SWIPES, opensAtTop: Boolean = true) {
     var previous: List<Offset>? = null
     for (step in 0..maxSwipes) {
+      settle()
       val positions = textNodes().map { it.positionInRoot }
       val atEnd = positions == previous
-      check(screen, atTop = step == 0, atEnd = atEnd)
+      check(screen, atTop = opensAtTop && step == 0, atEnd = atEnd)
       if (atEnd) return
       // For a dialog or a menu, Robolectric captures the app behind it.
       if (!rule.topWindow().fetchSemanticsNode().isOverlay()) {
-        save(rule.topWindow().captureToImage().asAndroidBitmap(), "$screen-%02d".format(step))
+        save(rule.drawTopWindow(), "$screen-%02d".format(step))
       }
       previous = positions
       for (x in swipeAt) {
@@ -79,9 +84,11 @@ internal class ScreenSweep(
     for (node in textNodes()) {
       val layouts = mutableListOf<TextLayoutResult>()
       node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
-      val layout = layouts.singleOrNull() ?: continue
-      checkMargins(screen, node, layout, atTop, atEnd)
-      checkWholeText(screen, layout)
+      val layout = layouts.singleOrNull()
+      if (layout != null && mayMove?.containsMatchIn(layout.layoutInput.text.text) != true) {
+        checkMargins(screen, node, layout, atTop, atEnd)
+        checkWholeText(screen, layout)
+      }
     }
     val nodes = nodes()
     nodes.filter { it.isControl() && !it.boundsInRoot.isEmpty }.forEach { checkControl(screen, it) }
@@ -109,7 +116,6 @@ internal class ScreenSweep(
         listOf(layout.getLineLeft(line), layout.getLineRight(line)).flatMap { x ->
           listOf(baseline - capHeight, baseline).map { coordinates.localToRoot(Offset(x, it)) }
         }
-      if (corners.any { it.y !in band }) return@repeat
       val clearance =
         if (round) {
           val radius = window.width / 2f
@@ -117,7 +123,7 @@ internal class ScreenSweep(
         } else {
           corners.minOf { minOf(it.x, window.width - it.x) }
         }
-      if (clearance < safeMarginDp * density.density) {
+      if (corners.all { it.y in band } && clearance < safeMarginDp * density.density) {
         val text = layout.layoutInput.text.text
         val shown = text.substring(layout.getLineStart(line), layout.getLineEnd(line)).trim()
         val dp = (clearance / density.density).roundToInt()
@@ -152,7 +158,10 @@ internal class ScreenSweep(
   private fun checkControl(screen: String, node: SemanticsNode) {
     val label = node.spokenLabel()
     val density = node.layoutInfo.density.density
-    if (label == null) {
+    // A symbol such as a heart is not a name.
+    val nameless = label == null || label.none(Char::isLetterOrDigit)
+    // Material's dialog buttons keep the name on a second control inside.
+    if (nameless && node.children.all { !it.isControl() || it.spokenLabel() == null }) {
       val at = node.boundsInRoot
       problems +=
         "$screen: a control has no spoken label, at ${(at.left / density).roundToInt()}," +
@@ -172,7 +181,7 @@ internal class ScreenSweep(
     }
   }
 
-  /** Android hides an element from screen readers when a later one with a label covers it. */
+  // Android hides an element from screen readers when a later one with a label covers it.
   private fun checkCovered(screen: String, nodes: List<SemanticsNode>) {
     val labelled = nodes.filter { it.spokenLabel() != null && !it.boundsInRoot.isEmpty }
     labelled.forEachIndexed { index, node ->
@@ -181,7 +190,7 @@ internal class ScreenSweep(
         .drop(index + 1)
         .filter { it.id !in own && it.boundsInRoot.covers(node.boundsInRoot) }
         .filter { mayCover?.containsMatchIn(it.spokenLabel().orEmpty()) != true }
-        .forEach { problems += "$screen: \"${it.spokenLabel()}\" hides \"${node.spokenLabel()}\"" }
+        .forEach { problems += """$screen: "${it.spokenLabel()}" hides "${node.spokenLabel()}"""" }
     }
   }
 

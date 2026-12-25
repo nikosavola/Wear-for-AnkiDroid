@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -20,22 +21,26 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.toSize
 import java.io.File
 
 private const val MAX_SWIPES = 30
 private const val AWAIT_MILLIS = 10_000L
+private const val SWIPE_MILLIS = 300L
 private const val CAPTION_HEIGHT = 44
 private const val GAP = 12
 private const val COLUMNS = 4
 
 /** What a screen reader would say for this element. */
 internal fun SemanticsNode.spokenLabel(): String? =
-  (config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()
-      ?: config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text })
-    ?.takeIf { it.isNotBlank() }
+  (config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
+      config.getOrNull(SemanticsProperties.ContentDescription).orEmpty())
+    .joinToString()
+    .takeIf { it.isNotBlank() }
 
+// Some layouts keep a second copy of their content only to measure it, which is never placed.
 internal fun SemanticsNode.tree(): List<SemanticsNode> =
-  listOf(this) + children.flatMap { it.tree() }
+  listOf(this) + children.filter { it.layoutInfo.isPlaced }.flatMap { it.tree() }
 
 /** Whether this is the root of a dialog or a menu, which has a window of its own. */
 internal fun SemanticsNode.isOverlay(): Boolean =
@@ -49,14 +54,34 @@ internal fun ComposeTestRule.topWindow(unmerged: Boolean = false): SemanticsNode
   return roots[roots.fetchSemanticsNodes().indexOfLast { it.isOverlay() }.coerceAtLeast(0)]
 }
 
+// A control fixed along the edge of a round screen is meant to be there. A row can move inwards.
+private fun SemanticsNode.scrolls(): Boolean =
+  generateSequence(this) { it.parent }
+    .any { SemanticsProperties.VerticalScrollAxisRange in it.config }
+
+/** Draws the window on top. Compose's own capture times out while a picture is loading. */
+internal fun ComposeTestRule.drawTopWindow(): Bitmap {
+  val view = (topWindow().fetchSemanticsNode().root as ViewRootForTest).view.rootView
+  val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+  runOnUiThread {
+    val canvas = Canvas(image)
+    canvas.drawColor(Color.BLACK)
+    view.draw(canvas)
+  }
+  return image
+}
+
 /**
  * Carries out one task the way a user would: it looks for a control by its spoken label, scrolls
  * until the control is on screen and taps it. It counts the taps and swipes and keeps a frame
  * before each one, marked with where the finger lands. [finish] saves the frames as a storyboard.
+ *
+ * [settle] waits for what Compose doesn't know about, such as pictures from a server.
  */
 internal class Journey(
   private val rule: AndroidComposeTestRule<*, out ComponentActivity>,
   private val dir: File,
+  private val settle: () -> Unit = rule::waitForIdle,
 ) {
   var taps = 0
     private set
@@ -66,9 +91,13 @@ internal class Journey(
 
   private val frames = mutableListOf<Pair<Bitmap, String>>()
 
-  fun tap(label: Regex) = press(label, "tap")
+  /**
+   * Returns the whole label, for a [label] that matches more than one control. [upFirst] is for a
+   * list that opens on its current row, when the user knows that the target is above it.
+   */
+  fun tap(label: Regex, upFirst: Boolean = false): String = press(label, "tap", upFirst)
 
-  fun hold(label: Regex) = press(label, "hold")
+  fun hold(label: Regex): String = press(label, "hold")
 
   /** Taps the middle of the screen, for a surface that is one large target. */
   fun tapCenter() {
@@ -77,6 +106,19 @@ internal class Journey(
     val center = Offset(size.width / 2f, size.height / 2f)
     record("${++taps}. tap the middle", center)
     rule.topWindow().performTouchInput { click(center) }
+    rule.waitForIdle()
+  }
+
+  /** Swipes once across the screen, as from one photo to the next. */
+  fun swipe(caption: String, from: Offset, to: Offset) {
+    rule.waitForIdle()
+    val size = rule.topWindow().fetchSemanticsNode().size
+    val start = Offset(from.x * size.width, from.y * size.height)
+    record(caption, start)
+    swipes++
+    rule.topWindow().performTouchInput {
+      swipe(start, Offset(to.x * width, to.y * height), SWIPE_MILLIS)
+    }
     rule.waitForIdle()
   }
 
@@ -98,12 +140,27 @@ internal class Journey(
       }
     }
 
-  private fun press(label: Regex, verb: String) {
-    val target = scrollTo(label)
+  /** Scrolls until the text can be read, not only until it is somewhere on the screen's tree. */
+  fun read(text: Regex) {
+    scrollUntil("text $text") { nodes ->
+      nodes.filterIndexed { index, node ->
+        val label = node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
+        val at = node.boundsInRoot
+        // Later nodes are drawn on top.
+        val above = nodes.drop(index + 1).filter { SemanticsActions.OnClick in it.config }
+        label?.let(text::containsMatchIn) == true && above.none { it.boundsInRoot.overlaps(at) }
+      }
+    }
+  }
+
+  private fun press(label: Regex, verb: String, upFirst: Boolean = false): String {
+    val target = scrollUntil("control labelled $label", upFirst) { find(label) }
+    val name = target.spokenLabel().orEmpty()
     val at = target.boundsInRoot.center
-    record("${++taps}. $verb \"${target.spokenLabel()?.take(28)}\"", at)
+    record("${++taps}. $verb \"${name.take(28)}\"", at)
     rule.topWindow().performTouchInput { if (verb == "hold") longClick(at) else click(at) }
     rule.waitForIdle()
+    return name
   }
 
   private fun find(label: Regex): List<SemanticsNode> =
@@ -111,44 +168,53 @@ internal class Journey(
       SemanticsActions.OnClick in it.config && it.spokenLabel()?.let(label::containsMatchIn) == true
     }
 
-  /**
-   * Scrolls down, and back up once the end is reached. A control counts as reachable once its
-   * middle is on screen and most of it is showing.
-   */
-  private fun scrollTo(label: Regex): SemanticsNode {
-    var down = true
+  // Scrolls down, and back up once the end is reached, or the other way around. Something counts as
+  // reachable once its middle is on screen and most of it is showing.
+  private fun scrollUntil(
+    what: String,
+    upFirst: Boolean = false,
+    find: (List<SemanticsNode>) -> List<SemanticsNode>,
+  ): SemanticsNode {
+    var down = !upFirst
     var before: List<Offset>? = null
     repeat(MAX_SWIPES) {
       rule.waitForIdle()
       val nodes = rule.topWindow().fetchSemanticsNode().tree()
       val height = nodes.first().size.height
+      val middle = nodes.first().size.toSize().center
       // On a round screen the first and last rows are too narrow to hit.
       val edge = minOf(height * 0.08f, 24 * rule.density.density)
-      find(label)
+      val isRound = rule.activity.resources.configuration.isScreenRound
+      find(nodes)
         .firstOrNull {
           val bounds = it.boundsInRoot
           !bounds.isEmpty &&
             bounds.height >= it.size.height * 0.7f &&
-            bounds.center.y in edge..height - edge
+            bounds.center.y in edge..height - edge &&
+            (!isRound ||
+              !it.scrolls() ||
+              (bounds.center - middle).getDistance() < middle.y - edge)
         }
         ?.let {
           return it
         }
       val positions = nodes.map { it.positionInRoot }
-      if (positions == before) down = false
+      if (positions == before) down = upFirst
       before = positions
       record(if (down) "swipe up" else "swipe down", null)
       swipes++
-      val (from, to) = if (down) 0.75f to 0.3f else 0.3f to 0.75f
+      // Low enough to be natural, and above a button at the bottom edge.
+      val (from, to) = if (down) 0.65f to 0.2f else 0.2f to 0.65f
       rule.topWindow().performTouchInput {
-        swipe(Offset(centerX, height * from), Offset(centerX, height * to), 300)
+        swipe(Offset(centerX, height * from), Offset(centerX, height * to), SWIPE_MILLIS)
       }
     }
-    finish("stuck-${label.pattern.filter(Char::isLetter)}")
-    error("nothing labelled $label after $MAX_SWIPES swipes")
+    finish("stuck-${what.filter(Char::isLetter)}")
+    error("no $what after $MAX_SWIPES swipes")
   }
 
   private fun record(caption: String, touch: Offset?) {
+    settle()
     val app = rule.activity.window.decorView
     val top = (rule.topWindow().fetchSemanticsNode().root as ViewRootForTest).view.rootView
     val image = Bitmap.createBitmap(app.width, app.height, Bitmap.Config.ARGB_8888)
@@ -169,7 +235,6 @@ internal class Journey(
   }
 
   fun finish(name: String) {
-    rule.waitForIdle()
     record("done: $taps taps, $swipes swipes", null)
     val (width, height) = frames.first().first.let { it.width to it.height }
     val rowHeight = height + CAPTION_HEIGHT + GAP
