@@ -6,23 +6,15 @@ Two things can ship from this repository: the `ankidroid-provider` library and t
 
 `.github/workflows/publish.yml` publishes `fi.nikosavola:ankidroid-provider` to this repository's
 GitHub Packages registry on any `v*` tag. It runs the library's unit tests before publishing, and
-takes the artifact version from the tag without the leading `v`.
+takes the artifact version from the tag without the leading `v`. The tag comes from publishing a
+release, see [Cutting a release](#cutting-a-release).
 
-1. Tag the commit and push the tag:
+GitHub Packages never allows an existing version to be overwritten. If a publish fails halfway,
+delete that version from the package page, then run the workflow manually with the `version` input
+set to the same tag.
 
-   ```bash
-   git tag vX.Y.Z
-   git push origin vX.Y.Z
-   ```
-
-2. `publish.yml` publishes `fi.nikosavola:ankidroid-provider:X.Y.Z`.
-
-3. GitHub Packages never allows an existing version to be overwritten. If a publish fails halfway,
-   delete that version from the package page, then either re-push a new tag or run the workflow
-   manually with the `version` input set to the same tag.
-
-4. The same tag builds on [JitPack](https://jitpack.io) on demand, without a token, now that the
-   repository is public. The README's dependency snippet shows the coordinates.
+The same tag builds on [JitPack](https://jitpack.io) on demand, without a token, now that the
+repository is public. The README's dependency snippet shows the coordinates.
 
 No `v*` tag has been pushed yet, so the version in the README is still the next one to cut.
 
@@ -69,16 +61,15 @@ still builds unsigned APKs as an R8 check.
    keytool -printcert -jarfile wear/build/outputs/bundle/release/wear-release.aab | grep SHA256
    ```
 
-6. Upload both bundles to the same Play release, and opt in to Play App Signing on the first upload.
+6. For the first upload, add both bundles in Play Console by hand and opt in to Play App Signing.
+   Play's API only takes over after that.
    The upload key's SHA-256 fingerprint is needed for Android developer verification as well as
    Play App Signing. Registering the application id and fingerprint does not require a public
    listing.
 
-`.github/workflows/release.yml` runs on a `v*` tag. It builds both bundles and both release APKs,
-checks that the tag matches both `versionName`s and that the version codes follow the
-`release * 10 + form factor` scheme, verifies all four artifacts carry the same certificate, and
-attaches them plus the R8 `mapping.txt` files to a GitHub Release. It does not upload to Play, so
-that stays a manual step.
+`.github/workflows/release.yml` does all of this for a release, see below. It also checks that both
+apps have the same `versionName`, that the version codes follow the `release * 10 + form factor`
+scheme, and that all four artifacts carry the same certificate.
 
 The workflow reads the upload key from repository secrets:
 
@@ -89,10 +80,99 @@ The workflow reads the upload key from repository secrets:
 
 Set or rotate them with `gh secret set NAME < file`, which keeps the values out of shell history.
 
+## Cutting a release
+
+Every channel gets the release at one moment, when the GitHub Release is published. Until then only
+internal testers have it.
+
+1. Bump both `versionCode`s and `versionName`s, see [Version numbers](#version-numbers).
+2. Write what's new, at most 500 characters, in
+   `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`, one file per app. Play, F-Droid
+   and the GitHub Release all show these.
+3. Merge that, then run the "Release" workflow. It builds and signs both apps, puts the bundles in
+   Play's internal testing, and attaches the APKs to a draft GitHub Release. A draft has no tag yet.
+4. Install the update from Play as an internal tester and try it. For another try, fix it, bump the
+   version codes and run the workflow again. The version name can stay.
+5. Publish the draft on GitHub. That creates the tag, and each channel takes it from there:
+
+| Channel | What happens |
+| --- | --- |
+| GitHub Release | The APKs are public. Apps such as Obtainium find them there. |
+| Google Play | `google-play.yml` promotes the tested bundles to production. Google reviews them first. |
+| F-Droid | Its bot finds the new tag, builds the app from source and signs it with its own key. This takes a few days and needs nothing from here. |
+| GitHub Packages | `publish.yml` publishes the provider library. |
+
+Don't push a `v*` tag by hand, since F-Droid and the library publish react to any of them.
+
+This app is not on F-Droid. It needs Google Play services to talk between the phone and the watch,
+which F-Droid doesn't accept, and Wear OS has no free replacement for that.
+
+The three copies of an app are signed with different keys. Play and F-Droid use their own, and the
+APKs on GitHub have the upload key. One can't update another without uninstalling first.
+
+## Google Play
+
+The phone app goes to the `internal` and `production` tracks and the watch app to `wear:internal`
+and `wear:production`. Both go in one Play edit, so Play never gets only one of them.
+
+When a Play job fails, run the "Google Play" workflow by hand first. It changes nothing and prints
+what is on each track. If the release isn't there, "Re-run failed jobs" tries again with the same
+bundles. Two failures need something first:
+
+- A review is still under way. The job stops because Play would otherwise cancel that review. Wait
+  for it to finish, or withdraw it in Play Console.
+- The last release was rejected, and Play asks for `changesNotSentForReview`. Set the repository
+  variable `PLAY_HOLD_FOR_REVIEW` to `true`, re-run, and send the changes for review in Play
+  Console. Remove the variable afterwards, since Play refuses it when nothing was rejected.
+
+The store texts and screenshots are not uploaded. Change those in Play Console.
+
+### One-time setup
+
+GitHub signs in to Google with Workload Identity Federation, so there is no key to store or rotate.
+Only release tags and the main branch can do that.
+
+1. Pick or create a Google Cloud project, and run this in its
+   [Cloud Shell](https://shell.cloud.google.com):
+
+   ```bash
+   curl -fsSLO https://raw.githubusercontent.com/nikosavola/Wear-for-AnkiDroid/main/.github/actions/play-publish/setup.sh
+   bash setup.sh <project-id> nikosavola/Wear-for-AnkiDroid
+   ```
+
+2. In Play Console, open Users and permissions and invite the service account it prints, with the
+   two permissions it names, for this app only.
+3. Add yourself as a tester of the internal testing track, for the phone and for Wear OS.
+4. Run the two `gh variable set` commands it prints. Without these variables the Play jobs are
+   skipped.
+5. Run the "Google Play" workflow by hand. It should list `wear:internal` among the tracks.
+
+### Other apps
+
+The action works from any repository. Run `setup.sh` again with the same project and the new
+repository, invite the service account to that app too, and call the action from a job that has
+`id-token: write`:
+
+```yaml
+- uses: nikosavola/Wear-for-AnkiDroid/.github/actions/play-publish@<commit sha>
+  with:
+    package-name: <application id>
+    version: <version name>
+    upload: |
+      internal=<phone bundle>
+      wear:internal=<watch bundle>
+    workload-identity-provider: ${{ vars.PLAY_IDENTITY_PROVIDER }}
+    service-account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+```
+
+`release.yml` and `google-play.yml` here show both steps. An app without Google Play services in one
+of its flavors can be on F-Droid too. Its recipe in fdroiddata needs `UpdateCheckMode: Tags` and
+`AutoUpdateMode: Version`, and then every published release reaches F-Droid without any CI here.
+
 ## Version numbers
 
 - Application id: `fi.nikosavola.wearforankidroid`, shared by both apps.
 - `versionCode` is `release * 10 + form factor`, where the phone is 0 and the watch is 1. Bump the
   release number in both build files at the same time.
 - `versionName` is an independent literal in each app module. Bump both by hand.
-- The release workflow fails if either `versionName` does not match the tag.
+- The release workflow fails if the `versionName`s differ, or if that version is already released.
