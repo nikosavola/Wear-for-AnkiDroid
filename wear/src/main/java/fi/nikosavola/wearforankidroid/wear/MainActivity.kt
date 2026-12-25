@@ -98,15 +98,13 @@ class MainActivity : ComponentActivity() {
   internal val backStack: MutableList<WatchScreen>
     get() = vm.backStack
 
-  // Deck the user tapped to download; loaded automatically once its batch arrives from the phone.
-  // Compose state so the UI can show a sync-progress arc while a download is in flight.
-  internal var pendingDeckId: Long? by mutableStateOf(null)
+  // The deck the user is waiting for. Opening another one ends the wait, so a late batch can't
+  // replace the review on screen.
+  internal var download: Download? by mutableStateOf(null)
   // The deck currently open in a review session (for requesting more new cards of it).
   internal val activeDeckId: Long?
     get() = vm.activeDeckId
 
-  // Whether the pending request was for new cards, so we can report when none came back.
-  internal var pendingIsNew = false
   // Phone-communication failure to surface as a transient M3 dialog; null means no failure showing.
   internal var phoneFailure by mutableStateOf<String?>(null)
   // Whether a connected phone has the companion app; null while no phone is connected or unknown.
@@ -133,26 +131,8 @@ class MainActivity : ComponentActivity() {
             vm.loadDecks()
             val arrived = intent.getLongExtra(WearSyncService.EXTRA_DECK_ID, -1L)
             vm.dropLeftSession(arrived)
-            val pending = pendingDeckId
-            if (pending != null) {
-              scope.launch {
-                try {
-                  val pooled =
-                    arrived == pending || withContext(Dispatchers.IO) { poolHasDeck(pending) }
-                  if (pooled) {
-                    val wasNew = pendingIsNew
-                    pendingDeckId = null
-                    pendingIsNew = false
-                    // toastIfEmptyNew runs the "no studyable new cards" check after the async load.
-                    loadDeckSession(pending, toastIfEmptyNew = wasNew)
-                  }
-                } catch (e: CancellationException) {
-                  throw e
-                } catch (e: Exception) {
-                  Log.e(TAG, "Failed to check pooled deck $pending: ${e.message}", e)
-                }
-              }
-            }
+            val wanted = download?.takeIf { it.deckId == arrived }
+            if (wanted != null) loadDeckSession(arrived, toastIfEmptyNew = wanted.newCards)
           }
           WearSyncService.ACTION_ANSWERS_CLEARED -> {
             updateOutstandingCount()
@@ -236,11 +216,12 @@ class MainActivity : ComponentActivity() {
 
   /** Open the deck an assistant asked for (the AppFunctions "startReview" intent). */
   private fun openDeckFrom(intent: Intent) {
-    val deckId = intent.getLongExtra(EXTRA_OPEN_DECK_ID, -1L)
-    if (deckId < 0) return
+    // The demo deck's id is negative, so no id can stand for "none".
+    if (!intent.hasExtra(EXTRA_OPEN_DECK_ID)) return
+    val deckId = intent.getLongExtra(EXTRA_OPEN_DECK_ID, 0L)
     intent.removeExtra(EXTRA_OPEN_DECK_ID)
     // The ongoing-activity chip carries the deck too; tapping it must not restart a live session.
-    if (!vm.resumeReview(deckId)) loadDeckSession(deckId)
+    if (vm.resumeReview(deckId)) download = null else loadDeckSession(deckId)
   }
 
   override fun onDestroy() {
@@ -313,6 +294,7 @@ class MainActivity : ComponentActivity() {
    * loaded.
    */
   private fun loadDeckSession(deckId: Long, toastIfEmptyNew: Boolean = false) {
+    download = null
     val app = applicationContext
     // viewModelScope: a load in flight across a recreation still lands in the kept session.
     vm.viewModelScope.launch {
@@ -333,7 +315,7 @@ class MainActivity : ComponentActivity() {
         if (toastIfEmptyNew && session.getTotalCards() == 0) {
           Toast.makeText(
               app,
-              "No studyable new cards (multi-template notes are skipped).",
+              "No more new cards in this deck.",
               Toast.LENGTH_LONG,
             )
             .show()
@@ -349,6 +331,7 @@ class MainActivity : ComponentActivity() {
 
   /** Pick a deck: open it offline if it is pooled, otherwise download it from the phone. */
   internal fun selectDeck(deckId: Long) {
+    download = null
     if (vm.resumeReview(deckId)) return
     scope.launch {
       try {
@@ -566,7 +549,7 @@ class MainActivity : ComponentActivity() {
         // While a deck/new-card batch is downloading from the phone, sweep an indeterminate arc
         // around the round edge (the Data Layer transfer exposes no fraction). Cleared when the
         // batch arrives or the request times out.
-        if (pendingDeckId != null) {
+        if (download != null) {
           androidx.wear.compose.material3.CircularProgressIndicator(
             modifier = Modifier.fillMaxSize().padding(2.dp),
           )

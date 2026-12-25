@@ -279,6 +279,47 @@ class JourneyTest(private val screenDp: Int) {
     awaitSession(4)
   }
 
+  /** The phone sent [deckId]'s cards. Gives a wrong deck time to open. */
+  private fun batchArrives(deckId: Long) {
+    val intent =
+      Intent(WearSyncService.ACTION_BATCH_UPDATED).putExtra(WearSyncService.EXTRA_DECK_ID, deckId)
+    rule.runOnUiThread { activity.syncReceiver.onReceive(activity, intent) }
+    repeat(20) {
+      rule.waitForIdle()
+      Thread.sleep(25)
+    }
+  }
+
+  @Test
+  fun `a download opens with its own batch, not another deck's`() {
+    val wanted = Download(3, newCards = true)
+    rule.runOnUiThread { activity.download = wanted }
+
+    batchArrives(4)
+    assertEquals(null, activity.reviewSession)
+    assertEquals(wanted, activity.download)
+
+    batchArrives(3)
+    awaitSession(3)
+    assertEquals(null, activity.download)
+  }
+
+  @Test
+  fun `a late download leaves the review on screen alone`() {
+    rule.runOnUiThread { activity.download = Download(3, newCards = false) }
+    openFromTile(4)
+
+    batchArrives(3)
+    assertEquals(4L, activity.activeDeckId)
+  }
+
+  @Test
+  fun `the demo deck opens from the tile`() {
+    storeDeck(DEMO_DECK_ID, "Demo deck", count = 1)
+    openFromTile(DEMO_DECK_ID)
+    assertTrue(onQuestion())
+  }
+
   @Test
   fun `decks that arrive on an empty list start at its top`() {
     fun titleTop(title: String) = rule.onNodeWithText(title).fetchSemanticsNode().positionInRoot.y

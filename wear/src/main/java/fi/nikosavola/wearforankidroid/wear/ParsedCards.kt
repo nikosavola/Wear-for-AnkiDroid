@@ -14,10 +14,11 @@ import uniffi.wearos_core.typeAnswerExpected
  * functions are pure, so a background thread is safe.
  */
 internal object ParsedCards {
-  // The current card plus the next couple, mirroring the bitmap cache.
+  // The current card plus the next couple, mirroring the bitmap cache. Keyed by the card's text, so
+  // a card edited on the phone is parsed again.
   private const val MAX_ENTRIES = 6
 
-  private val cache = LruCache<Long, ParsedCard>(MAX_ENTRIES)
+  private val cache = LruCache<Pair<String, String>, ParsedCard>(MAX_ENTRIES)
 
   internal data class ParsedCard(
     val answerBack: String,
@@ -30,18 +31,13 @@ internal object ParsedCards {
 
   /** The card's parsed strings, parsing them now on a miss (the first card of a session). */
   fun parsed(card: WearosCard): ParsedCard {
-    val hit = cache.get(card.id)
-    if (hit != null) return hit
-    val fresh = parse(card)
-    cache.put(card.id, fresh)
-    return fresh
+    val key = card.front to card.back
+    return cache.get(key) ?: parse(card).also { cache.put(key, it) }
   }
 
   /** Parse the cards the queue will show next. */
   fun prefetch(cards: List<WearosCard>) {
-    for (card in cards) {
-      if (cache.get(card.id) == null) cache.put(card.id, parse(card))
-    }
+    cards.forEach(::parsed)
   }
 
   private fun parse(card: WearosCard): ParsedCard {

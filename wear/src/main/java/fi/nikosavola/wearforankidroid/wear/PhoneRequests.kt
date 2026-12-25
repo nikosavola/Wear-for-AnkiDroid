@@ -1,7 +1,9 @@
 package fi.nikosavola.wearforankidroid.wear
 
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.wearos_core.CoreException
@@ -10,35 +12,33 @@ import uniffi.wearos_core.poolNeedsReconcile
 private const val TAG = "WatchMainActivity"
 private const val DOWNLOAD_TIMEOUT_MS = 20_000L
 
+/** A deck being fetched from the phone, which opens once its batch arrives. */
+internal class Download(val deckId: Long, val newCards: Boolean)
+
 /**
- * Send [payload] to [path] on every connected phone node, off the main thread. Callbacks run on the
- * main thread: [onNotConnected] when no node is reachable, [onSent] after a successful broadcast,
- * [onError] on failure (all default to no-ops for fire-and-forget sends).
+ * Send [payload] to [path] on every connected phone. Returns what to tell the user if it failed.
  */
-private fun MainActivity.sendToPhone(
+private suspend fun MainActivity.sendToPhone(
   path: String,
   payload: ByteArray = ByteArray(0),
-  onNotConnected: () -> Unit = {},
-  onSent: () -> Unit = {},
-  onError: (Exception) -> Unit = {},
-) {
-  scope.launch(Dispatchers.IO) {
-    try {
-      val sent = sendToConnectedPhones(this@sendToPhone, path, payload)
-      launch(Dispatchers.Main) { if (sent == 0) onNotConnected() else onSent() }
-    } catch (e: Exception) {
-      Log.e(TAG, "Failed to send $path to phone: ${e.message}", e)
-      launch(Dispatchers.Main) { onError(e) }
-    }
+): String? =
+  try {
+    val sent =
+      withContext(Dispatchers.IO) { sendToConnectedPhones(this@sendToPhone, path, payload) }
+    if (sent == 0) "Phone not connected" else null
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    Log.e(TAG, "Failed to send $path to phone: ${e.message}", e)
+    "Couldn't reach phone"
   }
-}
 
 /**
  * Reconcile a deck's cached queue with AnkiDroid's real schedule: re-request its batch without
- * opening a session or showing the sync arc (no pendingDeckId). The batch is fetched live from
- * AnkiDroid, so it reflects the answers just written back, and it refreshes the local cache. The
- * next open then shows the true next-due, not the in-session requeue approximation. Best-effort: on
- * failure the deck converges on the next manual open or refresh.
+ * opening a session or showing the sync arc. The batch is fetched live from AnkiDroid, so it
+ * reflects the answers just written back, and it refreshes the local cache. The next open then
+ * shows the true next-due, not the in-session requeue approximation. Best-effort: on failure the
+ * deck converges on the next manual open or refresh.
  */
 internal fun MainActivity.reconcileIfStale(deckId: Long) {
   scope.launch {
@@ -51,65 +51,39 @@ internal fun MainActivity.reconcileIfStale(deckId: Long) {
           false
         }
       }
-    if (stale) silentlyRefreshDeck(deckId)
+    // Failures converge on the next open, so they are not shown.
+    if (stale) sendToPhone(WearPaths.REQUEST_DECK, deckId.toString().toByteArray())
   }
-}
-
-/** Silent reconcile refresh after write-back; failures converge on the next open, so no toasts. */
-private fun MainActivity.silentlyRefreshDeck(deckId: Long) {
-  sendToPhone(WearPaths.REQUEST_DECK, deckId.toString().toByteArray())
 }
 
 internal fun MainActivity.requestDeckFromPhone(deckId: Long) =
   requestFromPhone(
-    deckId,
+    Download(deckId, newCards = false),
     WearPaths.REQUEST_DECK,
-    deckId.toString().toByteArray(),
-    isNew = false,
-  ) {
-    "Syncing deck from phone..."
-  }
+    deckId.toString(),
+    "Syncing deck from phone...",
+  )
 
 /**
- * One on-demand request to the phone with the shared pending/timeout plumbing: the deck goes into
- * [pendingDeckId] so the sync arc shows until its batch lands, and [startDownloadTimeout] clears it
- * if the phone never answers. Failures clear the arc and surface as the failure dialog.
+ * Ask the phone for a deck, with the sync arc showing until its batch lands. The arc stops and a
+ * dialog says so when the request can't be sent or the phone never answers.
  */
 private fun MainActivity.requestFromPhone(
-  deckId: Long,
+  request: Download,
   path: String,
-  payload: ByteArray,
-  isNew: Boolean,
-  sentToast: () -> String,
+  payload: String,
+  sentToast: String,
 ) {
-  pendingDeckId = deckId
-  pendingIsNew = isNew
-  sendToPhone(
-    path,
-    payload,
-    onNotConnected = {
-      pendingDeckId = null // stop the sync arc; nothing is coming
-      phoneFailure = "Phone not connected"
-    },
-    onSent = {
-      toast(sentToast())
-      startDownloadTimeout(deckId)
-    },
-    onError = {
-      pendingDeckId = null
-      phoneFailure = "Couldn't reach phone"
-    },
-  )
-}
-
-/** Stop the sync-progress arc if the phone never sends the batch, so it does not spin forever. */
-private fun MainActivity.startDownloadTimeout(deckId: Long) {
+  download = request
   scope.launch {
-    kotlinx.coroutines.delay(DOWNLOAD_TIMEOUT_MS)
-    if (pendingDeckId == deckId) {
-      pendingDeckId = null
-      pendingIsNew = false
-      phoneFailure = "Phone didn't respond"
+    val failure = sendToPhone(path, payload.toByteArray())
+    if (failure == null) {
+      toast(sentToast)
+      delay(DOWNLOAD_TIMEOUT_MS)
+    }
+    if (download === request) {
+      download = null
+      phoneFailure = failure ?: "Phone didn't respond"
     }
   }
 }
@@ -121,26 +95,29 @@ private fun MainActivity.startDownloadTimeout(deckId: Long) {
  */
 internal fun MainActivity.refreshDecksSilently(deckIds: List<Long>) {
   if (deckIds.isEmpty()) return
-  deckIds.forEach { id -> sendToPhone(WearPaths.REQUEST_DECK, id.toString().toByteArray()) }
-  toast("Refreshing ${deckIds.size} decks...")
+  scope.launch {
+    deckIds.forEach { id -> sendToPhone(WearPaths.REQUEST_DECK, id.toString().toByteArray()) }
+  }
+  toast(if (deckIds.size == 1) "Refreshing 1 deck..." else "Refreshing ${deckIds.size} decks...")
 }
 
 /** Ask the phone for [count] new cards of [deckId] to study ahead; auto-loads when it arrives. */
 internal fun MainActivity.requestNewCardsFromPhone(deckId: Long, count: Int) =
-  requestFromPhone(deckId, WearPaths.REQUEST_NEW, "$deckId:$count".toByteArray(), isNew = true) {
-    "Fetching $count new cards..."
-  }
+  requestFromPhone(
+    Download(deckId, newCards = true),
+    WearPaths.REQUEST_NEW,
+    "$deckId:$count",
+    "Fetching $count new cards...",
+  )
 
 /** The one Sync action: hands over buffered reviews and asks for the current deck list. */
 internal fun MainActivity.syncWithPhone() {
   triggerAnswersSync(quiet = true)
   refreshPhoneCompanion()
-  sendToPhone(
-    WearPaths.REQUEST_DECKS,
-    onNotConnected = { phoneFailure = "Phone not connected" },
-    onSent = { toast("Syncing with your phone...") },
-    onError = { phoneFailure = "Couldn't reach phone" },
-  )
+  scope.launch {
+    val failure = sendToPhone(WearPaths.REQUEST_DECKS)
+    if (failure == null) toast("Syncing with your phone...") else phoneFailure = failure
+  }
 }
 
 /**
