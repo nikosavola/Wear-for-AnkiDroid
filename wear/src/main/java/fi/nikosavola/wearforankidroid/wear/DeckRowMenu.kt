@@ -73,7 +73,7 @@ internal fun MainActivity.NewCardsMenu(deckId: Long, onDismiss: () -> Unit) {
         pluralStringResource(R.plurals.new_cards, count, count) to
           {
             onDismiss()
-            requestNewCardsFromPhone(deckId, count)
+            learnNewCards(deckId, count)
           }
       },
     onDismissRequest = onDismiss,
@@ -101,18 +101,20 @@ internal fun MainActivity.DeckPickerRowMenu(
         title = target.name,
         actions =
           listOf(
-            stringResource(R.string.learn_new_cards) to { onLearnNewCards(target.id) },
-            "Refresh from phone" to
-              {
-                onDismiss()
-                onRefreshDeck(target.id)
-              },
-            "Remove from watch" to
-              {
-                onDismiss()
-                onRemoveDecks(listOf(target.id))
-              },
-          ),
+              stringResource(R.string.learn_new_cards) to { onLearnNewCards(target.id) },
+              "Refresh from phone" to
+                {
+                  onDismiss()
+                  onRefreshDeck(target.id)
+                },
+              "Remove from watch" to
+                {
+                  onDismiss()
+                  onRemoveDecks(listOf(target.id))
+                },
+            )
+            // The other two are about the phone's cards.
+            .take(if (serverDecks.isActive) 1 else 3),
         onDismissRequest = onDismiss,
       )
     is RowMenuTarget.Folder ->

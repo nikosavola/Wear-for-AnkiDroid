@@ -2,6 +2,7 @@ package fi.nikosavola.wearforankidroid.wear
 
 import android.app.Application
 import android.util.Log
+import fi.nikosavola.wearforankidroid.wear.server.ServerDecks
 import java.io.File
 import uniffi.wearos_core.initDatabase
 
@@ -15,6 +16,8 @@ class WearApp : Application() {
   companion object {
     private const val TAG = "WearApp"
   }
+
+  internal val serverDecks by lazy { ServerDecks(this) }
 
   override fun onCreate() {
     super.onCreate()

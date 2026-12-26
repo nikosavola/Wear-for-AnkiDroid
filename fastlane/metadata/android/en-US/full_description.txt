@@ -1,6 +1,6 @@
 Wear for AnkiDroid puts your AnkiDroid reviews on your wrist. See what is due, read the card, reveal the answer and grade it, then get back to your day.
 
-It is the free, unofficial Wear OS companion for AnkiDroid. It needs the free phone companion app on the paired phone, and AnkiDroid 2.24 or newer with your collection set up. The watch app is not standalone.
+It is the free, unofficial Wear OS companion for AnkiDroid. It needs the free phone companion app on the paired phone, and AnkiDroid 2.24 or newer with your collection set up. If you run your own Anki sync server, the watch can use that instead, without a phone.
 
 WHAT IT DOES
 
@@ -13,8 +13,8 @@ WHAT IT DOES
 
 WHAT IT DOES NOT DO
 
-- No account, no sign-in and no ads.
-- No analytics, no tracking and no developer servers. Your cards move only between your phone and your watch, through Google Play services.
+- No account needed and no ads.
+- No analytics, no tracking and no developer servers. Your cards move only between your phone and your watch, through Google Play services, or between your watch and your own sync server if you sign in to one.
 - It is not Anki or AnkiDroid, and it is not an official client.
 
 REQUIREMENTS

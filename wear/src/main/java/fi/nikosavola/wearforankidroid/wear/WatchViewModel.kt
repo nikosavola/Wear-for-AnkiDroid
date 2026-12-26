@@ -1,6 +1,7 @@
 package fi.nikosavola.wearforankidroid.wear
 
 import android.app.Application
+import android.content.Context
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
@@ -17,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.wearos_core.PoolDeckSummary
 import uniffi.wearos_core.ReviewSession
+import uniffi.wearos_core.ReviewSessionInterface
 
 /**
  * UI state that has to outlive the Activity: the deck list (pooled + known decks), the screen stack
@@ -38,7 +40,7 @@ class WatchViewModel(app: Application, private val savedState: SavedStateHandle)
 
   internal val backStack = mutableStateListOf<WatchScreen>()
 
-  var reviewSession by mutableStateOf<ReviewSession?>(null)
+  var reviewSession by mutableStateOf<ReviewSessionInterface?>(null)
   var activeDeckId by mutableStateOf<Long?>(null)
   // Bumped after each grade/undo so screens reading the session recompose onto the next card.
   var cardCompletedTrigger by mutableIntStateOf(0)
@@ -92,10 +94,7 @@ class WatchViewModel(app: Application, private val savedState: SavedStateHandle)
     viewModelScope.launch {
       try {
         val nowMs = systemWatchClock.nowMs()
-        val session =
-          withContext(Dispatchers.IO) {
-            ReviewSession.fromPool(deckId, nowMs, utcOffsetSecs(nowMs))
-          }
+        val session = withContext(Dispatchers.IO) { openSession(getApplication(), deckId, nowMs) }
         replaceSession(session, deckId)
         backStack.removeAll { it == WatchScreen.Settings || it == WatchScreen.About }
         if (WatchScreen.Review !in backStack) backStack.add(WatchScreen.Review)
@@ -108,15 +107,15 @@ class WatchViewModel(app: Application, private val savedState: SavedStateHandle)
   }
 
   /** Swap in [session], freeing the previous native one. */
-  fun replaceSession(session: ReviewSession?, deckId: Long?) {
-    reviewSession?.destroy()
+  fun replaceSession(session: ReviewSessionInterface?, deckId: Long?) {
+    (reviewSession as? AutoCloseable)?.close()
     reviewSession = session
     if (deckId != null) activeDeckId = deckId
   }
 
   override fun onCleared() {
     // ReviewSession is backed by a Rust handle the JVM GC can't size; free it explicitly.
-    reviewSession?.destroy()
+    (reviewSession as? AutoCloseable)?.close()
     reviewSession = null
   }
 
@@ -139,8 +138,13 @@ class WatchViewModel(app: Application, private val savedState: SavedStateHandle)
   suspend fun refreshDecks() {
     val app = getApplication<Application>()
     try {
-      val cached = withContext(Dispatchers.IO) { poolSummariesNow() }
-      val known = withContext(Dispatchers.IO) { loadKnownDecks(app.filesDir) }
+      val cached = withContext(Dispatchers.IO) { app.deckSummariesNow() }
+      val known =
+        if (app.serverDecks.isActive) {
+          emptyList()
+        } else {
+          withContext(Dispatchers.IO) { loadKnownDecks(app.filesDir) }
+        }
       cachedDecks = cached
       knownDecks = known
       Log.d(TAG, "Loaded ${cached.size} pooled decks, ${known.size} known decks.")
@@ -165,11 +169,24 @@ class WatchViewModel(app: Application, private val savedState: SavedStateHandle)
   }
 }
 
+/** Today's review of [deckId], from the sync server's collection or the phone's pool. Blocks. */
+internal suspend fun openSession(
+  context: Context,
+  deckId: Long,
+  nowMs: Long,
+): ReviewSessionInterface =
+  if (context.serverDecks.isActive) {
+    context.serverDecks.session(deckId)
+  } else {
+    ReviewSession.fromPool(deckId, nowMs, utcOffsetSecs(nowMs))
+  }
+
 internal fun encodeScreen(screen: WatchScreen): String =
   when (screen) {
     is WatchScreen.Decks -> "decks:${screen.folderPath}"
     WatchScreen.Settings -> "settings"
     WatchScreen.About -> "about"
+    WatchScreen.SyncServer -> "sync_server"
     WatchScreen.Review -> "review"
   }
 
@@ -178,6 +195,7 @@ internal fun decodeScreen(encoded: String): WatchScreen? =
     encoded.startsWith("decks:") -> WatchScreen.Decks(encoded.removePrefix("decks:"))
     encoded == "settings" -> WatchScreen.Settings
     encoded == "about" -> WatchScreen.About
+    encoded == "sync_server" -> WatchScreen.SyncServer
     encoded == "review" -> WatchScreen.Review
     else -> null
   }
