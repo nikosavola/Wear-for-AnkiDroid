@@ -5,6 +5,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -247,8 +249,15 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
       else -> "Decks"
     }
   val server = serverDecks.account.collectAsStateWithLifecycle().value != null
+  val haptics = LocalHapticFeedback.current
   val sync = {
-    if (server) syncWithServer() else syncWithPhone()
+    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    if (server) {
+      toast(getString(R.string.syncing))
+      syncWithServer()
+    } else {
+      syncWithPhone()
+    }
     vm.loadDecks()
   }
 

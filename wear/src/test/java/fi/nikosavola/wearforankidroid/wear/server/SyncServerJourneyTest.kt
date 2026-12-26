@@ -13,6 +13,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import fi.nikosavola.wearforankidroid.synctest.SyncServerRule
 import fi.nikosavola.wearforankidroid.uitest.Journey
 import fi.nikosavola.wearforankidroid.wear.MainActivity
+import fi.nikosavola.wearforankidroid.wear.R
 import fi.nikosavola.wearforankidroid.wear.WatchScreen
 import fi.nikosavola.wearforankidroid.wear.deckSummariesNow
 import fi.nikosavola.wearforankidroid.wear.serverDecks
@@ -33,6 +34,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowToast
 
 /**
  * The watch app without a phone, by touch, against Anki's own sync server. The checks read what
@@ -173,6 +175,17 @@ internal class SyncServerJourneyTest {
     assertEquals(card, currentCard())
     assertTrue(activity.reviewSession?.isRevealed() == true)
     assertEquals(SEEDED + 2, server.dump().getJSONArray("cards").ids().distinct().size)
+  }
+
+  @Test
+  fun `the sync button on the deck list says that it syncs`() {
+    signIn()
+    val syncs = decks.syncs.value
+
+    journey.tap(Regex("^Sync$"))
+
+    assertEquals(activity.getString(R.string.syncing), ShadowToast.getTextOfLatestToast())
+    rule.waitUntil(WAIT_MILLIS) { decks.syncs.value > syncs }
   }
 
   @Test
