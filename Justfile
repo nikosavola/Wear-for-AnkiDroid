@@ -31,7 +31,7 @@ lint:
 # Run Android Lint. Needs a resolved SDK, so it is not part of lintAll
 [group('lint')]
 android-lint:
-    {{ gradle }} :phone:lintDebug :wear:lintDebug :ankidroid-provider:lintDebug
+    {{ gradle }} :phone:lintDebug :wear:lintDebug :ankidroid-provider:lintDebug :anki-collection:lintDebug
 
 # Check Rust dependencies for advisories, licenses and sources. Needs cargo-audit and cargo-deny
 [group('lint')]

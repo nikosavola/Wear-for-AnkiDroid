@@ -223,7 +223,16 @@ the `Wearos*` types and owns the pool, the new-limit inference and the `read_onl
 
 ---
 
-## 12. Watch surfaces and app quality
+## 12. Collection on the watch (`:anki-collection`)
+For using the watch without a phone, `AnkiCollection` keeps a whole Anki collection and syncs it with a self-hosted sync server. The engine is Anki's own, in the package AnkiDroid publishes (`anki-android-backend`), so scheduling, card templates, undo and the sync protocol are not reimplemented. No app uses the module yet.
+- Pinned to the version AnkiDroid ships, which is also the version of the vendored scheduler (§5). Newer packages have no native code in the AAR.
+- Never upload a whole collection (`setUpload(true)`), because that replaces what is on the server. A server without cards is reported, and a conflict waits for the user to accept the server's copy.
+- Always set the endpoint. The engine uses AnkiWeb when it is missing. `SyncServerUrl` refuses AnkiWeb addresses.
+- `AnkiCollectionSyncTest` runs against Anki's own server and a second client (`scripts/anki-sync-client.py`). It needs a Python with `anki==26.5` in `ANKI_PYTHON`, and is skipped without one except on CI.
+
+---
+
+## 13. Watch surfaces and app quality
 - Surfaces: a tile (`AnkiTileService`, Material3TileService), a complication (`AnkiComplicationService`: short text, long text, ranged progress) and a Wear OS 7 widget (`DueCardsWidget`, alpha Glance Wear + Remote Compose; small and large containers). `WearSurfaceUpdater` updates all three after a phone sync (`refresh`, which waits for the widget push since the listener's process can die once it returns) and when the app stops (`requestRefresh`; grades change the counts). The carousel picker only lists `BIND_TILE_PROVIDER` services, so the widget service declares that action too and is enabled from API 37 only (`values-v37/bools.xml`), keeping older watches to the one tile. The widget API has no timed refresh, so it shows absolute times ("at 14:35"), never countdowns. Add it on an emulator with `adb shell am broadcast -a com.google.android.wearable.app.DEBUG_SURFACE --es operation add-tile --ecn component fi.nikosavola.wearforankidroid/fi.nikosavola.wearforankidroid.wear.DueCardsWidgetService --ei type 1` (2 for small).
 - Emulator decks without a phone: emulators can't pair without the Play Store Wear OS app, and GMS won't deliver a data item back to the node that wrote it. Seed demo decks with the instrumentation helper `DemoDeckSeeder` instead (`./gradlew :wear:installDebug :wear:installDebugAndroidTest`, then `adb shell am instrument -w -e seed true -e class fi.nikosavola.wearforankidroid.wear.DemoDeckSeeder fi.nikosavola.wearforankidroid.test/androidx.test.runner.AndroidJUnitRunner`). It does nothing without `-e seed true`. Never pass that to a real watch, because it replaces the deck list.
 - Ongoing review: `ReviewOngoing` posts an OngoingActivity notification while a session has cards left (no foreground service; the session is foreground UI only), so the watch face links back into the review.

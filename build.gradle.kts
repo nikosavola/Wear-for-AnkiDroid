@@ -166,7 +166,7 @@ tasks.register<Exec>("rustLint") {
 tasks.register("formatAll") {
     group = "formatting"
     description = "Auto-format both Kotlin and Rust codebases"
-    dependsOn(":phone:ktfmtFormat", ":wear:ktfmtFormat", ":ankidroid-provider:ktfmtFormat", ":architecture:ktfmtFormat", "rustFmt")
+    dependsOn(":phone:ktfmtFormat", ":wear:ktfmtFormat", ":ankidroid-provider:ktfmtFormat", ":anki-collection:ktfmtFormat", ":architecture:ktfmtFormat", "rustFmt")
 }
 
 tasks.register("lintAll") {
@@ -176,14 +176,17 @@ tasks.register("lintAll") {
         ":phone:ktfmtCheck",
         ":wear:ktfmtCheck",
         ":ankidroid-provider:ktfmtCheck",
+        ":anki-collection:ktfmtCheck",
         ":architecture:ktfmtCheck",
         ":phone:ktlintCheck",
         ":wear:ktlintCheck",
         ":ankidroid-provider:ktlintCheck",
+        ":anki-collection:ktlintCheck",
         ":architecture:ktlintCheck",
         ":phone:detekt",
         ":wear:detekt",
         ":ankidroid-provider:detekt",
+        ":anki-collection:detekt",
         ":architecture:detekt",
         "rustLint"
     )

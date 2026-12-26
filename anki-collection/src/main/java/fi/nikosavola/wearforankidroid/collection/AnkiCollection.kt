@@ -1,0 +1,192 @@
+package fi.nikosavola.wearforankidroid.collection
+
+import anki.card_rendering.RenderedTemplateNode
+import anki.decks.DeckTreeNode
+import anki.scheduler.CardAnswer
+import anki.scheduler.SchedulingState
+import anki.scheduler.SchedulingStates
+import anki.sync.FullUploadOrDownloadRequest
+import anki.sync.SyncAuth
+import anki.sync.SyncCollectionResponse.ChangesRequired
+import anki.sync.SyncLoginRequest
+import java.io.Closeable
+import java.io.File
+import net.ankiweb.rsdroid.Backend
+import net.ankiweb.rsdroid.BackendException
+import net.ankiweb.rsdroid.BackendFactory
+import net.ankiweb.rsdroid.exceptions.BackendNetworkException
+import net.ankiweb.rsdroid.exceptions.BackendSyncException
+
+/**
+ * An Anki collection on this device, run by Anki's own engine. Every call blocks, and the engine
+ * runs one at a time, so a grade given during a sync waits for it.
+ *
+ * It never uploads a whole collection. That would replace what is on the server.
+ */
+class AnkiCollection private constructor(private val backend: Backend) : Closeable {
+  fun decks(nowSeconds: Long): List<DeckCounts> = buildList {
+    fun add(node: DeckTreeNode, parent: String) {
+      val name = if (parent.isEmpty()) node.name else "$parent::${node.name}"
+      add(DeckCounts(node.deckId, name, node.newCount, node.learnCount, node.reviewCount))
+      node.childrenList.forEach { add(it, name) }
+    }
+    backend.deckTree(nowSeconds).childrenList.forEach { add(it, "") }
+  }
+
+  /** The next [limit] cards of [deckId] and its subdecks, in the order Anki shows them. */
+  fun queue(deckId: Long, limit: Int): StudyQueue {
+    backend.setCurrentDeck(deckId)
+    val queued = backend.getQueuedCards(limit, false)
+    val cards =
+      queued.cardsList.map { card ->
+        val rendered = backend.renderExistingCard(card.card.id, false, false)
+        StudyCard(
+          queued = card,
+          frontHtml = rendered.questionNodesList.html(),
+          backHtml = rendered.answerNodesList.html(),
+          css = rendered.css,
+          intervals = backend.describeNextStates(card.states).map { it.withoutIsolates() },
+        )
+      }
+    return StudyQueue(
+      cards,
+      RemainingCounts(queued.newCount, queued.learningCount, queued.reviewCount),
+    )
+  }
+
+  /** Grades the card at the front of the queue. */
+  fun answer(card: StudyCard, grade: Grade, answeredAtMillis: Long, tookMillis: Long) {
+    val states = card.queued.states
+    backend.answerCard(
+      CardAnswer.newBuilder()
+        .setCardId(card.id)
+        .setCurrentState(states.current)
+        .setNewState(states.after(grade))
+        .setRating(grade.rating())
+        .setAnsweredAtMillis(answeredAtMillis)
+        .setMillisecondsTaken(tookMillis.coerceIn(0, Int.MAX_VALUE.toLong()).toInt())
+        .build(),
+    )
+  }
+
+  /** Takes back the last change. False when there is none, as after a sync. */
+  fun undo(): Boolean {
+    if (backend.getUndoStatus().undo.isEmpty()) return false
+    backend.undo()
+    return true
+  }
+
+  fun signIn(server: SyncServerUrl, username: String, password: String): SignInOutcome =
+    try {
+      val auth =
+        backend.syncLogin(
+          SyncLoginRequest.newBuilder()
+            .setUsername(username)
+            .setPassword(password)
+            .setEndpoint(server.value)
+            .build(),
+        )
+      SignInOutcome.SignedIn(SyncAccount(server, username, auth.hkey))
+    } catch (_: BackendSyncException.BackendSyncAuthFailedException) {
+      SignInOutcome.WrongPassword
+    } catch (e: BackendException) {
+      SignInOutcome.Failed(e.reason(), e.message)
+    }
+
+  /** Merges with the server. Downloads everything the first time, when this side has no cards. */
+  fun sync(account: SyncAccount): SyncOutcome = attempt {
+    when (backend.syncCollection(account.auth(), false).required) {
+      ChangesRequired.NO_CHANGES,
+      ChangesRequired.NORMAL_SYNC -> synced(downloadedAll = false)
+      ChangesRequired.FULL_DOWNLOAD -> download(account)
+      ChangesRequired.FULL_UPLOAD -> SyncOutcome.ServerEmpty
+      ChangesRequired.FULL_SYNC -> if (isEmpty()) download(account) else SyncOutcome.NeedsServerCopy
+      ChangesRequired.UNRECOGNIZED,
+      null -> SyncOutcome.Failed(SyncOutcome.Reason.OTHER, null)
+    }
+  }
+
+  /** Downloads the server's collection over this one. Changes that weren't synced are lost. */
+  fun replaceWithServerCopy(account: SyncAccount): SyncOutcome = attempt { download(account) }
+
+  /** Stops a sync that runs on another thread. */
+  fun abortSync() = backend.abortSync()
+
+  override fun close() {
+    backend.closeCollection(false)
+    backend.close()
+  }
+
+  // Two empty collections count as in sync.
+  private fun synced(downloadedAll: Boolean): SyncOutcome =
+    if (isEmpty()) SyncOutcome.ServerEmpty else SyncOutcome.Synced(downloadedAll)
+
+  // The engine leaves the counts out when the time is zero.
+  private fun isEmpty(): Boolean =
+    backend.deckTree(System.currentTimeMillis() / MILLIS_PER_SECOND).childrenList.all {
+      it.totalIncludingChildren == 0
+    }
+
+  // A download that fails leaves the collection as it was.
+  private fun download(account: SyncAccount): SyncOutcome {
+    backend.fullUploadOrDownload(
+      FullUploadOrDownloadRequest.newBuilder().setAuth(account.auth()).setUpload(false).build(),
+    )
+    return synced(downloadedAll = true)
+  }
+
+  private inline fun attempt(sync: () -> SyncOutcome): SyncOutcome =
+    try {
+      sync()
+    } catch (_: BackendSyncException.BackendSyncAuthFailedException) {
+      SyncOutcome.Failed(SyncOutcome.Reason.SIGNED_OUT, null)
+    } catch (e: BackendException) {
+      SyncOutcome.Failed(e.reason(), e.message)
+    }
+
+  companion object {
+    private const val MILLIS_PER_SECOND = 1000
+
+    /** Opens the collection in [directory], or an empty one. Only one may be open at a time. */
+    fun open(directory: File): AnkiCollection {
+      directory.mkdirs()
+      val backend = BackendFactory.getBackend()
+      try {
+        backend.openCollection(File(directory, "collection.anki2").path)
+      } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+        backend.close()
+        throw e
+      }
+      return AnkiCollection(backend)
+    }
+  }
+}
+
+// The engine talks to AnkiWeb when the endpoint is missing, so it is always set.
+private fun SyncAccount.auth(): SyncAuth =
+  SyncAuth.newBuilder().setHkey(key).setEndpoint(server.value).build()
+
+private fun BackendException.reason(): SyncOutcome.Reason =
+  if (this is BackendNetworkException) SyncOutcome.Reason.NETWORK else SyncOutcome.Reason.OTHER
+
+private fun SchedulingStates.after(grade: Grade): SchedulingState =
+  when (grade) {
+    Grade.AGAIN -> again
+    Grade.HARD -> hard
+    Grade.GOOD -> good
+    Grade.EASY -> easy
+  }
+
+private fun Grade.rating(): CardAnswer.Rating =
+  when (this) {
+    Grade.AGAIN -> CardAnswer.Rating.AGAIN
+    Grade.HARD -> CardAnswer.Rating.HARD
+    Grade.GOOD -> CardAnswer.Rating.GOOD
+    Grade.EASY -> CardAnswer.Rating.EASY
+  }
+
+private fun List<RenderedTemplateNode>.html(): String =
+  joinToString("") { if (it.hasText()) it.text else it.replacement.currentText }
+
+// Direction marks around the numbers in translated text.
+private fun String.withoutIsolates(): String = filterNot { it == '\u2068' || it == '\u2069' }

@@ -94,10 +94,17 @@ jobs:
         run: command -v cargo-ndk >/dev/null || cargo install cargo-ndk --locked
       - name: Run Rust Core Tests
         run: cargo test --manifest-path core/Cargo.toml
-      - name: Run Kotlin Unit Tests (phone, wear, provider, architecture)
+      - name: Install Anki
+        # Its library and sync server, for the tests of :anki-collection.
+        run: |
+          python3 -m venv "$RUNNER_TEMP/anki"
+          "$RUNNER_TEMP/anki/bin/pip" install --quiet anki==26.5
+      - name: Run Kotlin Unit Tests (phone, wear, provider, collection, architecture)
         # Robolectric + host-JNA tests: the full FFI surface runs on the JVM (jna.library.path
         # points at the host-built libwearos_core.so via the compileRustHost task dependency).
-        run: ./gradlew :phone:testDebugUnitTest :wear:testDebugUnitTest :ankidroid-provider:testDebugUnitTest :architecture:testDebugUnitTest --no-daemon
+        run: ./gradlew :phone:testDebugUnitTest :wear:testDebugUnitTest :ankidroid-provider:testDebugUnitTest :anki-collection:testDebugUnitTest :architecture:testDebugUnitTest --no-daemon
+        env:
+          ANKI_PYTHON: ${{ runner.temp }}/anki/bin/python
       - name: Upload Screens
         # Every screen and task storyboard the tests drew, to look at next to the diff.
         if: ${{ !cancelled() }}
@@ -109,8 +116,8 @@ jobs:
             wear/build/screen-sweep/
             wear/build/journeys/
           retention-days: 14
-      - name: Run Android Lint (phone, wear, provider)
-        run: ./gradlew :phone:lintDebug :wear:lintDebug :ankidroid-provider:lintDebug --no-daemon
+      - name: Run Android Lint (phone, wear, provider, collection)
+        run: ./gradlew :phone:lintDebug :wear:lintDebug :ankidroid-provider:lintDebug :anki-collection:lintDebug --no-daemon
       - name: Build Release (unsigned, exercises R8/minify)
         # CI has no upload key, so the release signing config is skipped and the APKs are unsigned.
         # The point is exercising R8 with the JNA and UniFFI keep rules, not a distributable build.
