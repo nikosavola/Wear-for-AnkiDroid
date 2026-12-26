@@ -3,7 +3,7 @@
 
 use std::fmt::Write as _;
 
-use crate::css::{BASE_PX, VOID_ELEMENTS};
+use crate::css::{FontSize, VOID_ELEMENTS, parse_font_size};
 use crate::util::attr_value;
 
 /// Consume a tag from `chars`, which sits just past `<`, up to and including `>`. Returns the raw
@@ -234,10 +234,10 @@ fn annotate_font_sizes(html: &str) -> String {
             }
         } else {
             let parent = stack.last().map_or(1.0, |(_, s)| *s);
-            let factor = tag_font_factor(inner, &name).unwrap_or(1.0);
             let self_closing = inner.ends_with('/') || VOID_ELEMENTS.contains(&name.as_str());
             if !self_closing {
-                stack.push((name, parent * factor));
+                let size = tag_font_size(inner, &name);
+                stack.push((name, size.map_or(parent, |s| s.scale_in(parent))));
             }
         }
     }
@@ -267,22 +267,22 @@ fn format_scale(v: f32) -> String {
     format!("{v:.3}").trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
-/// The font-size factor an opening tag imposes on its parent: the `style` attribute's font-size,
-/// or the legacy `<font size=N>` ladder. `None` when the tag carries no size.
-fn tag_font_factor(inner: &str, name: &str) -> Option<f32> {
+/// The font size an opening tag sets: the `style` attribute's font-size, or the legacy
+/// `<font size=N>` ladder. `None` when the tag carries no size.
+fn tag_font_size(inner: &str, name: &str) -> Option<FontSize> {
     if let Some(style) = attr_value(inner, "style")
         && let Some((_, value)) = style.split(';').find_map(|d| {
             d.split_once(':').filter(|(p, _)| p.trim().eq_ignore_ascii_case("font-size"))
         })
     {
-        return crate::css::font_size_px(value).map(|px| px / BASE_PX);
+        return parse_font_size(value);
     }
     if name == "font"
         && let Some(size) = attr_value(inner, "size")
         && let Some(n) = size.trim().parse::<u32>().ok()
         && let Some(px) = [10.0, 13.0, 16.0, 18.0, 24.0, 32.0, 48.0].get(n.checked_sub(1)? as usize)
     {
-        return Some(px / BASE_PX);
+        return Some(FontSize::Px(*px));
     }
     None
 }
