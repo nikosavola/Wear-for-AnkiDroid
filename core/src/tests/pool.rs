@@ -1028,3 +1028,98 @@ fn a_card_buried_on_the_phone_waits_for_the_next_day() {
     assert_eq!(queue_ids(1, POOL_NOW_MS + 86_400_000).len(), 3);
     cleanup_db(&path);
 }
+
+#[test]
+fn forgetting_decks_keeps_the_ones_still_chosen() {
+    let _guard = db_test_guard();
+    let path = pool_db("pool_forget");
+    for (deck, card) in [(1, 11), (2, 21), (3, 31)] {
+        pool_store_batch(pool_batch(deck, "Deck", vec![pool_review_card(card, POOL_DAY)])).unwrap();
+    }
+
+    pool_forget_decks(vec![1, 3, 99]).unwrap();
+    let mut left = pool_card_ids().unwrap();
+    left.sort_unstable();
+    assert_eq!(left, [11, 31]);
+    assert!(pool_has_deck(1).unwrap() && !pool_has_deck(2).unwrap());
+
+    pool_forget_decks(vec![]).unwrap();
+    assert_eq!(pool_card_ids().unwrap(), Vec::<i64>::new());
+
+    cleanup_db(&path);
+}
+
+/// The queue for `order` of three reviews that every order puts differently.
+fn queue_in_review_order(order: i32) -> Vec<i64> {
+    let review = |id: i64, note_id: i64, days_late: i64, interval: f64, ease: f64| {
+        let mut card = pool_review_card(id, POOL_DAY - days_late);
+        card.note_id = note_id;
+        let state = card.state.as_mut().unwrap();
+        state.interval_days = interval;
+        state.ease_factor = ease;
+        card
+    };
+    let cards =
+        vec![review(1, 30, 1, 5.0, 2.5), review(2, 10, 3, 50.0, 1.3), review(3, 20, 2, 20.0, 3.0)];
+    let config = DeckScheduleConfig { review_order: order, ..sm2_deck_config() };
+    pool_store_batch(pool_config_batch(1, config, cards)).unwrap();
+    queue_ids(1, POOL_NOW_MS)
+}
+
+#[test]
+fn reviews_come_in_the_order_the_deck_asks_for() {
+    let _guard = db_test_guard();
+    let path = pool_db("pool_review_order");
+
+    assert_eq!(queue_in_review_order(1), [2, 3, 1], "due date, then deck");
+    assert_eq!(queue_in_review_order(2), [2, 3, 1], "deck, then due date");
+    assert_eq!(queue_in_review_order(3), [1, 3, 2], "shortest interval first");
+    assert_eq!(queue_in_review_order(4), [2, 3, 1], "longest interval first");
+    assert_eq!(queue_in_review_order(5), [2, 1, 3], "hardest first");
+    assert_eq!(queue_in_review_order(6), [3, 1, 2], "easiest first");
+    assert_eq!(queue_in_review_order(9), [2, 3, 1], "oldest note first");
+    assert_eq!(queue_in_review_order(10), [1, 3, 2], "newest note first");
+    assert_eq!(queue_in_review_order(12), [1, 3, 2], "most overdue for its interval first");
+
+    cleanup_db(&path);
+}
+
+#[test]
+fn a_session_left_open_overnight_moves_on_to_the_new_day() {
+    let _guard = db_test_guard();
+    let path = pool_db("pool_overnight");
+    let (now_ms, today) = pool_real_today();
+    let config = pool_schedule_config(&[1.0, 10.0], 20, 200);
+    let cards = vec![pool_review_card(1, today - 1), pool_review_card(2, today)];
+    pool_store_batch(pool_config_batch(1, config, cards)).unwrap();
+
+    let session = ReviewSession::from_pool(1, now_ms - 86_400_000, 0).unwrap();
+    assert_eq!(session.get_total_cards(), 1, "yesterday only the first card was due");
+    session.answer_card(3, 1_000).unwrap();
+
+    assert_eq!(session.get_current_card().map(|c| c.id), Some(2));
+    assert_eq!(session.get_progress_string(), "1/2");
+
+    cleanup_db(&path);
+}
+
+#[test]
+fn undone_grades_do_not_fill_up_their_day() {
+    let _guard = db_test_guard();
+    let path = pool_db("pool_undo_balance");
+    let (now_ms, today) = pool_real_today();
+    let busy: Vec<i64> = (0..99).filter(|day| *day != 25).collect();
+    pool_store_batch(balanced_batch(1, 1, today, &busy)).unwrap();
+
+    // Were the grades still counted, day 25 would become the busiest of its range.
+    let session = ReviewSession::from_pool(1, now_ms, 0).unwrap();
+    for _ in 0..150 {
+        session.answer_card(3, 1_000).unwrap();
+        session.undo_last_answer().unwrap();
+    }
+    session.answer_card(3, 1_000).unwrap();
+
+    assert_eq!(pooled_card(1).unwrap().due_day, Some(today + 25));
+
+    cleanup_db(&path);
+}
