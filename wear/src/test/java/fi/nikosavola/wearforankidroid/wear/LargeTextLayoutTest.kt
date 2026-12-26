@@ -128,12 +128,16 @@ class LargeTextLayoutTest(
   }
 
   private fun assertNoOverlap() {
+    val height = rule.onRoot().fetchSemanticsNode().size.height
+    val edge = height * 0.08f
     val texts =
       rule
         .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
         .fetchSemanticsNodes()
         .map { it.config.getOrNull(SemanticsProperties.Text).toString() to it.boundsInRoot }
         .filter { (_, bounds) -> bounds.height > 0f }
+        // A row at the very edge has faded out and shrinks into the one after it.
+        .filter { (_, bounds) -> bounds.center.y in edge..height - edge }
     for (i in texts.indices) {
       for (j in i + 1 until texts.size) {
         val shared: Rect = texts[i].second.intersect(texts[j].second)

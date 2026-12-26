@@ -119,17 +119,19 @@ internal fun MainActivity.SettingsScreen() {
       ) {
         setReadAloud(it)
       }
-      item {
-        SettingChoiceRow(
-          label = "Speech rate",
-          options = listOf(0.7f to "Slow", 1.0f to "Normal", 1.4f to "Fast"),
-          selected = speechRate,
-          onSelect = { rate ->
-            speechRate = rate
-            WatchSettings.setSpeechRate(activity, rate)
-            tts?.setSpeechRate(rate)
-          },
-        )
+      if (ttsEnabled) {
+        item {
+          SettingChoiceRow(
+            label = "Speech rate",
+            options = listOf(0.7f to "Slow", 1.0f to "Normal", 1.4f to "Fast"),
+            selected = speechRate,
+            onSelect = { rate ->
+              speechRate = rate
+              WatchSettings.setSpeechRate(activity, rate)
+              tts?.setSpeechRate(rate)
+            },
+          )
+        }
       }
       settingSwitchItem(
         checked = keepScreenOn,
