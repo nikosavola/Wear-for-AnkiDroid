@@ -18,10 +18,12 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.wear.compose.foundation.CurvedTextStyle
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
@@ -94,6 +96,13 @@ fun rememberEdgeMorphSpec(): TransformationSpec {
  */
 fun Modifier.cachedLayer(): Modifier =
   graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+
+/**
+ * [style] for text along an arc, with whole glyphs from the glyph cache. The default bends each
+ * one, which looks the same in short labels and costs a path per glyph on the main thread.
+ */
+fun curvedLabelStyle(style: TextStyle): CurvedTextStyle =
+  CurvedTextStyle(style).merge(CurvedTextStyle(warpOffset = CurvedTextStyle.WarpOffset.None))
 
 /** Fades to [background] towards the round edge, solid from [solidInset] outwards. */
 fun DrawScope.drawRoundFade(background: Color, solidInset: Dp, fade: Dp) {

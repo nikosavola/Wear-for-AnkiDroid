@@ -111,11 +111,10 @@ flowchart LR
 
 ### Prerequisites
 
-1. Java JDK 21: set as the Gradle compiler JVM (`JAVA_HOME`). macOS: `brew install openjdk@21`
-   then `JAVA_HOME=/opt/homebrew/opt/openjdk@21`. Linux: `/usr/lib/jvm/java-21-openjdk-amd64`.
-   Any JDK 17-26 also works. See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for the full setup.
+1. Java JDK 27: set as `JAVA_HOME` for Gradle. macOS: `brew install openjdk@27` then
+   `JAVA_HOME=/opt/homebrew/opt/openjdk@27`. See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for the full setup.
 2. Android SDK platform 37.2 and build tools 37.x.
-3. Android NDK 27.0.12077973, the version pinned by both app modules.
+3. Android NDK 30.0.16248370, the version pinned by both app modules.
 4. Rust Android targets:
    ```bash
    rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
@@ -125,13 +124,13 @@ flowchart LR
 ### Compile the Rust core and generate bindings
 
 ```bash
-JAVA_HOME=<jdk21> ./gradlew generateBindings
+JAVA_HOME=<jdk27> ./gradlew generateBindings
 ```
 
 ### Build both apps
 
 ```bash
-JAVA_HOME=<jdk21> ./gradlew :phone:assembleDebug :wear:assembleDebug
+JAVA_HOME=<jdk27> ./gradlew :phone:assembleDebug :wear:assembleDebug
 ```
 
 Install the two APKs on a paired phone and watch, then launch both once so they can find each other
@@ -148,7 +147,7 @@ cargo test --manifest-path core/Cargo.toml
 
 # JVM tests (JUnit, Robolectric, MockK, Compose under Robolectric) and the Konsist
 # architecture rules in architecture/
-JAVA_HOME=<jdk21> ./gradlew :phone:testDebugUnitTest :wear:testDebugUnitTest \
+JAVA_HOME=<jdk27> ./gradlew :phone:testDebugUnitTest :wear:testDebugUnitTest \
   :ankidroid-provider:testDebugUnitTest :architecture:testDebugUnitTest
 
 # Formatting, linting and analysis, same checks as CI

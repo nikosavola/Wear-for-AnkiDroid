@@ -25,7 +25,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.wear.compose.foundation.CurvedTextStyle
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
@@ -46,10 +45,7 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSession, card: WearosC
   val haptics = LocalHapticFeedback.current
 
   val labelStyle = MaterialTheme.typography.labelSmall
-  val curvedStyle =
-    remember(labelStyle) {
-      androidx.wear.compose.foundation.CurvedTextStyle(labelStyle.copy(fontSize = 12.sp))
-    }
+  val curvedStyle = remember(labelStyle) { curvedLabelStyle(labelStyle.copy(fontSize = 12.sp)) }
 
   // Anki answers embed the question followed by <hr id=answer>; the Rust core returns just the
   // part after it so the answer view doesn't duplicate the front (whole back if no marker).
