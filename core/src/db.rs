@@ -2,7 +2,7 @@
 
 use crate::models::{CoreError, WearosAnswer};
 use crate::util::{unix_millis, unix_secs};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, Transaction, params};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -202,10 +202,15 @@ pub fn get_db_connection() -> Result<Connection, CoreError> {
 #[uniffi::export]
 pub fn save_answer(answer: WearosAnswer) -> Result<(), CoreError> {
     let mut conn = get_db_connection()?;
-    let now = unix_secs();
-
-    // One transaction, so the buffered answer and its daily-counter row land or fail together.
     let tx = conn.transaction()?;
+    insert_answer(&tx, &answer)?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Buffers the answer and counts it for today. Both belong in one transaction.
+pub fn insert_answer(tx: &Transaction, answer: &WearosAnswer) -> Result<(), CoreError> {
+    let now = unix_secs();
     tx.execute(
         "INSERT OR REPLACE INTO buffered_answers
              (id, note_id, card_ord, ease, time_taken_ms, created_at, deck_id)
@@ -222,8 +227,6 @@ pub fn save_answer(answer: WearosAnswer) -> Result<(), CoreError> {
     )?;
     // Log the activity for the daily counter. It is append-only and never undone or cleared.
     tx.execute("INSERT INTO review_log (answered_at) VALUES (?1)", params![now])?;
-    tx.commit()?;
-
     Ok(())
 }
 
@@ -294,14 +297,21 @@ pub fn buffered_answer_stats() -> Result<BufferStats, CoreError> {
     Ok(BufferStats { count: count as i32, oldest_age_secs })
 }
 
+/// The most time that counts for one answer, as Anki has it by default. A card left open while the
+/// watch was put away says nothing about the pace.
+pub const MAX_COUNTED_ANSWER_MS: i64 = 60_000;
+
 /// Mean answer time (ms) over the currently-buffered answers, or `None` when the buffer is empty.
 /// Lets the Tile replace its flat per-card estimate with the user's real observed pace.
 #[uniffi::export]
 pub fn average_answer_time_ms() -> Result<Option<i64>, CoreError> {
     let conn = get_db_connection()?;
     // AVG over no rows is SQL NULL, which maps to None through Option<f64>.
-    let avg: Option<f64> =
-        conn.query_row("SELECT AVG(time_taken_ms) FROM buffered_answers", [], |row| row.get(0))?;
+    let avg: Option<f64> = conn.query_row(
+        "SELECT AVG(MIN(time_taken_ms, ?1)) FROM buffered_answers",
+        params![MAX_COUNTED_ANSWER_MS],
+        |row| row.get(0),
+    )?;
     Ok(avg.map(|a| a.round() as i64))
 }
 

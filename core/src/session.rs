@@ -13,7 +13,10 @@
 
 use crate::balance::Balancer;
 use crate::day::{Clock, day_index};
-use crate::db::{get_db_connection, is_answer_buffered, remove_buffered_answers, save_answer};
+use crate::db::{
+    MAX_COUNTED_ANSWER_MS, get_db_connection, is_answer_buffered, remove_buffered_answers,
+    save_answer,
+};
 use crate::models::{CoreError, Subdeck, WearosAnswer, WearosCard, WearosDueBatch};
 use crate::pool::{
     GRADE_KIND_DAY_LEARNING, GRADE_KIND_LEARNING, GRADE_KIND_NEW, GRADE_KIND_REVIEW, LoggedGrade,
@@ -244,30 +247,19 @@ impl ReviewSession {
             deck_id: self.deck_id,
         };
 
-        // Buffer locally if a DB is configured. The answer reaches AnkiDroid on sync. A grade that
-        // cannot be persisted must fail loudly: put the card back at the front and surface the error
-        // so the user re-grades, instead of the review silently never syncing.
-        let has_db = get_db_connection().is_ok();
-        if has_db && let Err(e) = save_answer(answer.clone()) {
-            self.queue.lock().unwrap().push_front(source, front);
-            return Err(e);
-        }
-
-        // Pool mode also reschedules the card offline and logs the grade for the daily limits. That
-        // write has the same loud-failure contract as save_answer: a failure rolls the buffered answer
-        // back and re-fronts the card, so the pool and the session do not disagree.
-        let pool_grade = match &self.pool {
-            Some(pool) => match self.reschedule_in_pool(card, ease, pool) {
-                Ok(grade) => Some(grade),
-                Err(e) => {
-                    if has_db {
-                        let _ = remove_buffered_answers(vec![answer.id]);
-                    }
-                    self.queue.lock().unwrap().push_front(source, front);
-                    return Err(e);
-                }
-            },
-            None => None,
+        // A grade that can't be stored must fail loudly: the card goes back to the front, so the user
+        // grades it again instead of the review silently never syncing.
+        let stored = match &self.pool {
+            Some(pool) => self.reschedule_in_pool(card, ease, pool, &answer).map(Some),
+            None if get_db_connection().is_ok() => save_answer(answer.clone()).map(|()| None),
+            None => Ok(None),
+        };
+        let pool_grade = match stored {
+            Ok(pool_grade) => pool_grade,
+            Err(e) => {
+                self.queue.lock().unwrap().push_front(source, front);
+                return Err(e);
+            }
         };
 
         let requeued = pool_grade.as_ref().map_or_else(
@@ -344,12 +336,6 @@ impl ReviewSession {
             None => card,
         }
     }
-
-    /// The loud-failure rollback for a failed undo: the event goes back on history.
-    fn fail_undo(&self, event: GradeEvent, e: CoreError) -> CoreError {
-        self.history.lock().unwrap().push(event);
-        e
-    }
     /// Put a card graded outside the pool at the back, or let it graduate. Returns whether it is
     /// still in the session.
     ///
@@ -416,6 +402,7 @@ impl ReviewSession {
         card: &WearosCard,
         ease: i32,
         pool: &PoolContext,
+        answer: &WearosAnswer,
     ) -> Result<PoolGrade, CoreError> {
         let now_ms = unix_millis() as i64;
         let clock = Clock::new(now_ms, pool.utc_offset_secs, pool.rollover_hour);
@@ -434,7 +421,11 @@ impl ReviewSession {
             kind: grade_kind_before(graded.queue_before),
             buries: self.config_of(&card).map_or(0, buried_siblings),
         };
-        let undo = pool_apply_grade(&card, self.deck_id, &grade)?;
+        let undo = pool_apply_grade(&card, self.deck_id, &grade, answer).inspect_err(|_| {
+            if let Some(balancer) = self.balancer.lock().unwrap().as_mut() {
+                balancer.undone(card.id);
+            }
+        })?;
         Ok(PoolGrade { card, scheduled: is_scheduled, clock, undo })
     }
 
@@ -541,22 +532,18 @@ impl ReviewSession {
             return Ok(None);
         };
 
-        // Drop the buffered answer first. If it cannot be removed it may still sync to AnkiDroid and
-        // reschedule the card, so fail loudly and leave the session as it was, with the event back on
-        // history and the queue untouched. An undo that did not take must not look like it did. This
-        // mirrors answer_card's loud-failure contract.
-        if get_db_connection().is_ok()
-            && let Err(e) = remove_buffered_answers(vec![event.answer.id.clone()])
-        {
-            return Err(self.fail_undo(event, e));
-        }
-
-        // Pool mode also put the grade back into the pool row and grade log; restore both, or fail
-        // loudly with the event back on history so nothing but the buffer diverges.
-        if let Some(undo) = &event.pool_undo
-            && let Err(e) = pool_undo_grade(undo)
-        {
-            return Err(self.fail_undo(event, e));
+        // An answer that is still buffered may sync and reschedule the card, so an undo that didn't
+        // take must not look like it did: the event goes back on history.
+        let undone = match &event.pool_undo {
+            Some(undo) => pool_undo_grade(undo),
+            None if get_db_connection().is_ok() => {
+                remove_buffered_answers(vec![event.answer.id.clone()])
+            }
+            None => Ok(()),
+        };
+        if let Err(e) = undone {
+            self.history.lock().unwrap().push(event);
+            return Err(e);
         }
         if let Some(balancer) = self.balancer.lock().unwrap().as_mut() {
             balancer.undone(event.front_before.card.id);
@@ -607,7 +594,7 @@ impl ReviewSession {
                 3 => s.good += 1,
                 _ => s.easy += 1, // ease 4 (and any out-of-range) counts as Easy
             }
-            s.total_time_ms += e.answer.time_taken_ms;
+            s.total_time_ms += e.answer.time_taken_ms.min(MAX_COUNTED_ANSWER_MS);
         }
         drop(history); // release the lock before returning (clippy::significant_drop_tightening)
         s

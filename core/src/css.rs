@@ -11,11 +11,36 @@ use std::fmt::Write;
 /// The font size the bitmap renderer's page body uses; relative sizes resolve against it.
 pub const BASE_PX: f32 = 18.0;
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum FontSize {
+    Px(f32),
+    /// A multiple of the size around it.
+    Relative(f32),
+}
+
+impl FontSize {
+    /// The scale against [`BASE_PX`] inside text that already has the scale `parent`.
+    pub fn scale_in(self, parent: f32) -> f32 {
+        match self {
+            Self::Px(px) => px / BASE_PX,
+            Self::Relative(factor) => parent * factor,
+        }
+    }
+}
+
+impl std::fmt::Display for FontSize {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Px(px) => write!(f, "{px}px"),
+            Self::Relative(factor) => write!(f, "{factor}em"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Style {
     color: Option<String>,
-    /// Absolute px, resolved against the 18px the bitmap renderer's body uses.
-    font_size: Option<f32>,
+    font_size: Option<FontSize>,
     bold: Option<bool>,
     italic: Option<bool>,
     underline: Option<bool>,
@@ -163,7 +188,7 @@ fn parse_declarations(body: &str) -> Style {
         let value = value.trim().trim_end_matches("!important").trim().to_ascii_lowercase();
         match prop.trim().to_ascii_lowercase().as_str() {
             "color" => style.color = normalize_color(&value),
-            "font-size" => style.font_size = font_size_px(&value),
+            "font-size" => style.font_size = parse_font_size(&value),
             "font-weight" => {
                 style.bold = Some(
                     value == "bold"
@@ -182,28 +207,29 @@ fn parse_declarations(body: &str) -> Style {
     style
 }
 
-/// A font size in px, or `None` for values the watch can't honour.
+/// A CSS font size, or `None` for values the watch can't honour.
 ///
-/// `em` and `%` resolve against the 18px base the bitmap renderer's body uses, matching how the
-/// class rule sizes text there. A note CSS that sets its own `.card` font-size shifts the WebView's
-/// real base, so those decks' sizes can be a few percent off; the ladder keywords follow Chrome.
-pub fn font_size_px(value: &str) -> Option<f32> {
+/// Outside any sized element, `em` and `%` count from the 18px the bitmap renderer's body uses. A
+/// note CSS that sets its own `.card` font-size shifts the WebView's real base, so those decks'
+/// sizes can be a few percent off. The ladder keywords follow Chrome.
+pub fn parse_font_size(value: &str) -> Option<FontSize> {
     let lower = value.to_ascii_lowercase();
+    let lower = lower.trim().trim_end_matches("!important").trim_end();
     let number = |s: &str| s.trim().parse::<f32>().ok().filter(|v| v.is_finite() && *v > 0.0);
     if let Some(rest) = lower.strip_suffix("px") {
-        return number(rest);
+        return number(rest).map(FontSize::Px);
     }
     if let Some(rest) = lower.strip_suffix("pt") {
-        return number(rest).map(|v| v * 4.0 / 3.0);
+        return number(rest).map(|v| FontSize::Px(v * 4.0 / 3.0));
     }
     if let Some(rest) = lower.strip_suffix("em") {
-        return number(rest).map(|v| v * BASE_PX);
+        return number(rest).map(FontSize::Relative);
     }
     if let Some(rest) = lower.strip_suffix('%') {
-        return number(rest).map(|v| v * BASE_PX / 100.0);
+        return number(rest).map(|v| FontSize::Relative(v / 100.0));
     }
     // Chrome's CSS keyword ladder.
-    let px = match lower.trim() {
+    let px = match lower {
         "xx-small" => 10.0,
         "x-small" => 13.0,
         "small" => 16.0,
@@ -213,7 +239,7 @@ pub fn font_size_px(value: &str) -> Option<f32> {
         "xx-large" => 48.0,
         _ => return None,
     };
-    Some(px)
+    Some(FontSize::Px(px))
 }
 
 /// A colour as `#rrggbb`, which every HTML importer understands, or `None` if it isn't one.
@@ -336,9 +362,9 @@ fn class_attr(inner: &str) -> Option<&str> {
 
 /// [`tag`] with `color` and `font-size` added to its inline style, each skipped when the element
 /// already sets its own. `font-size` lands in `style=` so the watch's display pass can scale it.
-fn with_inline_style(tag: &str, color: Option<&str>, font_size: Option<f32>) -> String {
+fn with_inline_style(tag: &str, color: Option<&str>, font_size: Option<FontSize>) -> String {
     let mut color = color.map(|c| format!("color:{c}"));
-    let mut font_size = font_size.map(|px| format!("font-size:{px}px"));
+    let mut font_size = font_size.map(|size| format!("font-size:{size}"));
     if color.is_none() && font_size.is_none() {
         return tag.to_string();
     }
@@ -613,15 +639,15 @@ mod tests {
     }
 
     #[test]
-    fn font_size_rules_are_inlined_as_px() {
+    fn font_size_rules_are_inlined() {
         let css = ".kanji { font-size: 40px } .big { font-size: 2em } .pct { font-size: 150% }";
         let html = r#"<span class="kanji">漢</span><span class="big">大</span><span class="pct">字</span>"#;
         assert_eq!(
             inline_card_css(html.into(), css.into(), 0),
             concat!(
                 r#"<span class="kanji" style="font-size:40px">漢</span>"#,
-                r#"<span class="big" style="font-size:36px">大</span>"#,
-                r#"<span class="pct" style="font-size:27px">字</span>"#,
+                r#"<span class="big" style="font-size:2em">大</span>"#,
+                r#"<span class="pct" style="font-size:1.5em">字</span>"#,
             )
         );
     }

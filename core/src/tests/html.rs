@@ -49,6 +49,15 @@ fn test_html_for_display_scales_font_sizes() {
         "<div style=\"font-size:2em\"><span style=\"font-size:150%\">\
             <annotation fs=\"3\">x</annotation></span><annotation fs=\"2\">y</annotation></div>"
     );
+    // A size in px replaces the one around it. 36/18 = 2 and 18/18 is the plain text size.
+    let absolute = "<div style=\"font-size:36px\">a<b style=\"font-size: 18px !important ;\">b</b>\
+                    <i style=\"font-size:50%\">c</i><u style=\"font-size:27px\">d</u></div>";
+    assert_eq!(
+        html_for_display(absolute.to_string()),
+        "<div style=\"font-size:36px\"><annotation fs=\"2\">a</annotation>\
+            <b style=\"font-size: 18px !important ;\">b</b><i style=\"font-size:50%\">c</i>\
+            <u style=\"font-size:27px\"><annotation fs=\"1.5\">d</annotation></u></div>"
+    );
     // The legacy font-size attribute ladder (Chrome's, over the same base).
     let legacy = "<font size=\"7\">大</font>".to_string();
     assert_eq!(
@@ -70,6 +79,10 @@ fn test_math_renders_as_readable_text() {
     // Unknown commands fall back to their bare name; display keeps the rest of the markup.
     let back = "Q<hr id=answer>\\(\\unknown{7}\\)".to_string();
     assert_eq!(html_for_display(back), "Q<hr id=answer>unknown7");
+    let nested = "\\(\\frac{\\sqrt{2}}{2} + \\frac{\\frac{a}{b}}{c}\\)".to_string();
+    assert_eq!(clean_html(nested), "√(2)/2 + (a/b)/c");
+    let powers = "\\(x^\\alpha + y^{2n} + z_{\\frac{1}{2}}\\)".to_string();
+    assert_eq!(clean_html(powers), "x^α + y^2n + z_1/2");
     // Unterminated math is left verbatim rather than eating the rest of the card.
     assert_eq!(clean_html("a \\(b".to_string()), "a \\(b");
 }
@@ -228,6 +241,13 @@ fn test_clean_html_breaks_block_elements() {
     );
     // List items and headers break too.
     assert_eq!(clean_html("<h2>Title</h2><li>a</li><li>b</li>".to_string()), "Title\na\nb");
+}
+
+#[test]
+fn every_spelling_of_a_line_break_breaks_the_line() {
+    for br in ["<br>", "<br/>", "<br />", "<BR>", "<BR/>", "<br class=\"x\">", "</p>", "</P>"] {
+        assert_eq!(clean_html(format!("one{br}two")), "one\ntwo", "{br}");
+    }
 }
 
 #[test]

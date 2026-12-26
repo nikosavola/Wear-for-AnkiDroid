@@ -41,7 +41,8 @@ fn test_average_answer_time_ms() {
     // Empty buffer averages to None (queue-less days shouldn't skew the estimate).
     assert_eq!(average_answer_time_ms().unwrap(), None);
 
-    for (i, ms) in [4000_i64, 6000, 8000].iter().enumerate() {
+    // The last card was left open for an hour, which counts as a minute.
+    for (i, ms) in [4000_i64, 6000, 8000, 3_600_000].iter().enumerate() {
         save_answer(WearosAnswer {
             id: format!("avg_{i}"),
             note_id: 100 + i as i64,
@@ -52,7 +53,7 @@ fn test_average_answer_time_ms() {
         })
         .unwrap();
     }
-    assert_eq!(average_answer_time_ms().unwrap(), Some(6000));
+    assert_eq!(average_answer_time_ms().unwrap(), Some(19_500));
 
     let _ = std::fs::remove_file(&db_path);
 }
