@@ -5,6 +5,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
@@ -145,6 +147,15 @@ class PhoneScreenSweepTest(
       sweep.walk("access-${access.name.lowercase()}", MAX_SWIPES_TOP_ONLY)
     }
     assertNoProblems()
+  }
+
+  @Test
+  fun `a refused card access is asked for in sight`() {
+    // The rows above it fill the smallest window at the largest text.
+    if (fontScale > 1f) return
+    val vm = show()
+    rule.runOnUiThread { vm.cardAccess = CardAccess.DENIED }
+    rule.onNodeWithText("Allow access to your AnkiDroid cards").assertIsDisplayed()
   }
 
   @Test

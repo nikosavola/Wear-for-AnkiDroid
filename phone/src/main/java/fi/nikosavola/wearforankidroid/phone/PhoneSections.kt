@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,20 +16,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,7 +51,10 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -227,13 +230,14 @@ internal fun CardAccessCard(
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
       Text(body, style = MaterialTheme.typography.bodyMedium)
-      FilledTonalButton(
+      Button(
         onClick =
           if (access == CardAccess.BLOCKED) {
             actions.onOpenAppSettings
           } else {
             actions.onRequestCardAccess
           },
+        shapes = ButtonDefaults.shapes(),
       ) {
         Text(
           when (access) {
@@ -301,10 +305,23 @@ internal fun DecksTitle(vm: PhoneViewModel) {
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    // Here and not beside the search, because they are about every deck and not the ones found.
+    FlowRow(
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      BulkButton("Select all") { vm.setAllDecksSelected(true) }
+      BulkButton("Select none") { vm.setAllDecksSelected(false) }
+    }
   }
 }
 
-/** Search plus bulk selection; pinned as the list's sticky header so it stays reachable. */
+@Composable
+private fun BulkButton(label: String, onClick: () -> Unit) {
+  OutlinedButton(onClick, shapes = ButtonDefaults.shapes()) { Text(label) }
+}
+
+/** The search field, pinned as the list's sticky header so it stays reachable. */
 @Composable
 internal fun SearchBar(vm: PhoneViewModel, showProgress: Boolean, modifier: Modifier = Modifier) {
   val focusManager = LocalFocusManager.current
@@ -323,14 +340,6 @@ internal fun SearchBar(vm: PhoneViewModel, showProgress: Boolean, modifier: Modi
       shape = MaterialTheme.shapes.extraLarge,
       modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { escapeClears(it, vm, focusManager) },
     )
-    // Connected group: the two bulk-selection actions read as one control.
-    ButtonGroup(
-      overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) },
-      horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-    ) {
-      clickableItem(onClick = { vm.setAllDecksSelected(true) }, label = "Select all")
-      clickableItem(onClick = { vm.setAllDecksSelected(false) }, label = "Select none")
-    }
     if (showProgress) SyncProgress(vm)
   }
 }
@@ -348,9 +357,12 @@ private fun escapeClears(
 @Composable
 @Suppress("MultipleEmitters") // Emits straight into the caller's Column, which owns the spacing.
 internal fun SyncProgress(vm: PhoneViewModel) {
-  vm.syncStatusMessage?.let {
+  val message = vm.syncStatusMessage
+  if (message != null && vm.syncFailed) {
+    SyncFailure(message)
+  } else if (message != null) {
     Text(
-      text = it,
+      text = message,
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -363,6 +375,24 @@ internal fun SyncProgress(vm: PhoneViewModel) {
         progress = { vm.progressFraction },
         modifier = Modifier.fillMaxWidth(),
       )
+    }
+  }
+}
+
+@Composable
+private fun SyncFailure(message: String) {
+  Surface(
+    shape = MaterialTheme.shapes.medium,
+    color = MaterialTheme.colorScheme.errorContainer,
+    modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+  ) {
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+      Icon(painterResource(R.drawable.ic_error), contentDescription = null, Modifier.size(20.dp))
+      Text(message, style = MaterialTheme.typography.bodyMedium)
     }
   }
 }
@@ -380,7 +410,7 @@ internal fun SettingsSummaryCard(vm: PhoneViewModel) {
       val lines =
         listOf(
           "Auto-sync: " + if (s.autoSync) "every ${s.intervalHours}h" else "off",
-          "Pre-push: ${s.prePushCap} decks per sync",
+          "Sends up to ${s.prePushCap} decks at a time",
           "Read-only mode: " + if (s.readOnly) "on" else "off",
         )
       lines.forEach {

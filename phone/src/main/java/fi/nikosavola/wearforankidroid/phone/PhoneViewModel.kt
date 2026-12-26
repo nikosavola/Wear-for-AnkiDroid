@@ -142,6 +142,8 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
 
   var syncStatusMessage by mutableStateOf<String?>(null)
 
+  var syncFailed by mutableStateOf(false)
+
   var progressVisible by mutableStateOf(false)
 
   var progressIndeterminate by mutableStateOf(false)
@@ -394,6 +396,7 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
   fun onSyncStarting() {
     syncEnabled = false
     syncStatusMessage = "Starting sync…"
+    syncFailed = false
     progressVisible = true
     progressIndeterminate = true
   }
@@ -403,6 +406,7 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
    */
   fun onSyncProgress(text: String, percent: Int, done: Boolean, error: Boolean) {
     syncStatusMessage = text
+    syncFailed = error
     progressVisible = true
     progressIndeterminate = false
     progressFraction = percent / 100f

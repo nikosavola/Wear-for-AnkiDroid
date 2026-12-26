@@ -276,9 +276,14 @@ private fun SettingsDialog(vm: PhoneViewModel) {
             },
         )
         Text(
-          text = "Decks to pre-push on sync: ${draft.prePushCap}",
+          text = "Send up to ${draft.prePushCap} decks at a time",
           style = MaterialTheme.typography.bodyMedium,
           modifier = Modifier.padding(top = 8.dp),
+        )
+        Text(
+          text = "The watch downloads the others when you open them.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         val capState =
           rememberSliderState(
@@ -295,7 +300,7 @@ private fun SettingsDialog(vm: PhoneViewModel) {
           },
           modifier =
             Modifier.semantics {
-              contentDescription = "Decks to pre-push on sync"
+              contentDescription = "Decks to send at a time"
               stateDescription = "${draft.prePushCap} decks"
             },
         )
