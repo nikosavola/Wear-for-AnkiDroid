@@ -150,6 +150,7 @@ dependencies {
   testImplementation(libs.androidx.test.core)
   testImplementation(libs.androidx.test.ext.junit)
   testImplementation(libs.androidx.work.testing)
+  testImplementation(libs.wear.tiles.testing)
   // Plain desktop JNA jar so uniffi's Native.load works under the host test JVM.
   testImplementation(libs.jna.jvm)
   // Compose UI testing (runs under Robolectric).

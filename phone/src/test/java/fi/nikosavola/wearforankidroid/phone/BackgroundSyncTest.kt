@@ -1,0 +1,135 @@
+package fi.nikosavola.wearforankidroid.phone
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.ListenableWorker.Result
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.testing.WorkManagerTestInitHelper
+import fi.nikosavola.wearforankidroid.uitest.FakeWearable
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+/** The syncs that run without the app on screen: the recurring one and the one the user starts. */
+@RunWith(RobolectricTestRunner::class)
+class BackgroundSyncTest {
+  @get:Rule val link = FakeWearable()
+
+  private val context = ApplicationProvider.getApplicationContext<Context>()
+
+  @Before fun setUp() = WorkManagerTestInitHelper.initializeTestWorkManager(context)
+
+  private fun ankiDroid() =
+    Robolectric.setupContentProvider(FakeAnkiDroid::class.java, "com.ichi2.anki.flashcards").apply {
+      decks = listOf(FakeDeck(1, "Japani", "{}"))
+      cards = listOf(FakeCard(11, deckId = 1))
+      queue = listOf(FakeQueued(11))
+    }
+
+  private fun scheduled(): WorkInfo? =
+    WorkManager.getInstance(context)
+      .getWorkInfosForUniqueWork(AutoSync.WORK_NAME)
+      .get()
+      .singleOrNull { it.state != WorkInfo.State.CANCELLED }
+
+  private fun hours(work: WorkInfo?) =
+    TimeUnit.MILLISECONDS.toHours(requireNotNull(work?.periodicityInfo).repeatIntervalMillis)
+
+  @Test
+  fun `decks sync by themselves unless turned off`() {
+    AutoSync.applyFromSettings(context)
+    assertEquals(AutoSync.DEFAULT_INTERVAL_HOURS.toLong(), hours(scheduled()))
+
+    AutoSync.apply(context, enabled = false, intervalHours = 6)
+    assertEquals(null, scheduled())
+
+    AutoSync.applyFromSettings(context)
+    assertEquals("stays off at the next launch", null, scheduled())
+  }
+
+  @Test
+  fun `a new interval replaces the old one, and opening the app keeps the schedule`() {
+    AutoSync.apply(context, enabled = true, intervalHours = 2)
+    val first = scheduled()
+    assertEquals(2, hours(first))
+    assertTrue(requireNotNull(first).constraints.requiresBatteryNotLow())
+
+    AutoSync.applyFromSettings(context)
+    assertEquals(first.id, scheduled()?.id)
+
+    AutoSync.apply(context, enabled = true, intervalHours = 100)
+    assertEquals(AutoSync.MAX_INTERVAL_HOURS.toLong(), hours(scheduled()))
+  }
+
+  @Test
+  fun `the recurring sync tries again later when the link is down`() = runBlocking {
+    ankiDroid()
+    val worker = TestListenableWorkerBuilder<AutoSyncWorker>(context).build()
+
+    link.acceptsItems = false
+    assertEquals(Result.retry(), worker.doWork())
+
+    link.acceptsItems = true
+    assertEquals(Result.success(), worker.doWork())
+    assertTrue("/due_batch/1" in link.paths)
+  }
+
+  @Test
+  fun `a sync the user starts ends with a result they can dismiss`() {
+    ankiDroid()
+
+    val result = runService()
+
+    assertEquals("Done: 1 decks, 1 cards.", result.extras.getString(Notification.EXTRA_TEXT))
+    assertFalse(result.flags and Notification.FLAG_ONGOING_EVENT != 0)
+    val told = shadowOf(context as android.app.Application).broadcastIntents.last()
+    assertTrue(told.getBooleanExtra(SyncService.EXTRA_DONE, false))
+    assertFalse(told.getBooleanExtra(SyncService.EXTRA_ERROR, true))
+  }
+
+  @Test
+  fun `a sync that fails says so`() {
+    ankiDroid()
+    link.acceptsItems = false
+
+    val result = runService()
+
+    assertEquals("Sync failed", result.extras.getString(Notification.EXTRA_TEXT))
+    val told = shadowOf(context as android.app.Application).broadcastIntents.last()
+    assertTrue(told.getBooleanExtra(SyncService.EXTRA_ERROR, false))
+  }
+
+  @Test
+  fun `without AnkiDroid the sync says there was nothing to do`() {
+    val text = runService().extras.getString(Notification.EXTRA_TEXT)
+
+    assertEquals("Nothing to sync. AnkiDroid is not reachable.", text)
+  }
+
+  /** Runs the service to its end and returns the notification it leaves. */
+  private fun runService(): Notification {
+    val service =
+      Robolectric.buildService(SyncService::class.java).create().startCommand(0, 1).get()
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+    while (!shadowOf(service).isStoppedBySelf && System.nanoTime() < deadline) {
+      shadowOf(android.os.Looper.getMainLooper()).idle()
+      Thread.sleep(10)
+    }
+    assertTrue("the service stops", shadowOf(service).isStoppedBySelf)
+    val manager = context.getSystemService(NotificationManager::class.java)
+    return shadowOf(manager).allNotifications.single()
+  }
+}
