@@ -1,0 +1,138 @@
+package fi.nikosavola.wearforankidroid.wear.server
+
+import anki.notes.Note
+import fi.nikosavola.wearforankidroid.collection.AnkiCollection
+import java.io.File
+import net.ankiweb.rsdroid.Backend
+import net.ankiweb.rsdroid.testing.RustBackendLoader
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Reviews a collection made by Anki's engine, through the interface the review screen uses. */
+@RunWith(RobolectricTestRunner::class)
+class CollectionSessionTest {
+  @get:Rule val folder = TemporaryFolder()
+
+  private lateinit var collection: AnkiCollection
+
+  @Before
+  fun openCollection() {
+    RustBackendLoader.ensureSetup()
+    Backend().use { engine ->
+      engine.openCollection(File(folder.root, "collection.anki2").path)
+      engine.addCard("Basic", "one", "first")
+      engine.addCard("Basic", "<img src=cat.jpg>", "a cat")
+      engine.addCard("Basic (type in the answer)", "three", "typed")
+      engine.closeCollection(false)
+    }
+    collection = AnkiCollection.open(folder.root, RustBackendLoader::ensureSetup)
+  }
+
+  @After fun closeCollection() = collection.close()
+
+  private fun Backend.addCard(type: String, vararg fields: String) {
+    val typeId = getNotetypeIdByName(type)
+    addNote(Note.newBuilder().setNotetypeId(typeId).addAllFields(fields.toList()).build(), DECK)
+  }
+
+  private fun session() = CollectionSession(collection, DECK, "Default")
+
+  @Test
+  fun `cards come with their sides and button labels`() {
+    val session = session()
+
+    val card = requireNotNull(session.getCurrentCard())
+    assertTrue(card.front, "one" in card.front)
+    assertTrue(card.back, "first" in card.back)
+    assertEquals(listOf("<1m", "<6m", "<10m"), card.nextReviewTimes.take(3))
+    assertEquals("0/3", session.getProgressString())
+    assertEquals(2, session.upcomingCards(2u).size)
+  }
+
+  @Test
+  fun `a picture leaves a note where it would be`() {
+    val card = session().upcomingCards(2u).first()
+    assertTrue(card.front, "[picture]" in card.front)
+  }
+
+  @Test
+  fun `a typed answer is on the back only`() {
+    val card = session().upcomingCards(2u).last()
+    assertFalse(card.front, "type:" in card.front)
+    assertTrue(card.back, "<code id=typeans>typed</code>" in card.back)
+  }
+
+  @Test
+  fun `easy finishes a card and undo brings it back unrevealed`() {
+    val session = session()
+    val first = session.getCurrentCard()?.id
+    assertFalse(session.canUndo())
+    session.revealAnswer()
+
+    session.answerCard(4, 3_000)
+
+    assertFalse(session.isRevealed())
+    assertEquals("1/3", session.getProgressString())
+    assertTrue(session.canUndo())
+    assertEquals(first, session.undoLastAnswer()?.id)
+    assertEquals("0/3", session.getProgressString())
+    assertEquals(0, session.getSummary().total)
+    assertFalse(session.canUndo())
+  }
+
+  @Test
+  fun `a card only counts as done once it leaves the queue`() {
+    val session = session()
+    session.answerCard(1, 1_000)
+    assertEquals("0/3", session.getProgressString())
+    session.answerCard(4, 1_000)
+    assertEquals("1/3", session.getProgressString())
+    assertEquals(1 / 3f, session.getProgressFraction())
+  }
+
+  @Test
+  fun `the queue ends once every card has graduated`() {
+    val session = session()
+    repeat(3) { session.answerCard(4, 1_000) }
+
+    assertNull(session.getCurrentCard())
+    assertEquals(1f, session.getProgressFraction())
+    val summary = session.getSummary()
+    assertEquals(3, summary.easy)
+    assertEquals(3_000L, summary.totalTimeMs)
+  }
+
+  @Test
+  fun `a reload keeps the answer open on the same card`() {
+    val session = session()
+    session.revealAnswer()
+    assertTrue(session.reload())
+    assertTrue(session.isRevealed())
+  }
+
+  @Test
+  fun `a queue that changed meanwhile fails one grade and then goes on`() {
+    val stale = session()
+    session().answerCard(4, 1_000)
+
+    assertThrows(IllegalStateException::class.java) { stale.answerCard(3, 1_000) }
+
+    assertEquals(session().getCurrentCard()?.id, stale.getCurrentCard()?.id)
+    stale.answerCard(4, 1_000)
+    assertEquals(1, stale.getSummary().total)
+  }
+
+  private companion object {
+    const val DECK = 1L
+  }
+}

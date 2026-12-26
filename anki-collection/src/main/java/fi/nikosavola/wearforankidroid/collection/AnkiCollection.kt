@@ -14,6 +14,7 @@ import java.io.File
 import net.ankiweb.rsdroid.Backend
 import net.ankiweb.rsdroid.BackendException
 import net.ankiweb.rsdroid.BackendFactory
+import net.ankiweb.rsdroid.exceptions.BackendInvalidInputException
 import net.ankiweb.rsdroid.exceptions.BackendNetworkException
 import net.ankiweb.rsdroid.exceptions.BackendSyncException
 
@@ -27,7 +28,16 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
   fun decks(nowSeconds: Long): List<DeckCounts> = buildList {
     fun add(node: DeckTreeNode, parent: String) {
       val name = if (parent.isEmpty()) node.name else "$parent::${node.name}"
-      add(DeckCounts(node.deckId, name, node.newCount, node.learnCount, node.reviewCount))
+      add(
+        DeckCounts(
+          node.deckId,
+          name,
+          node.newCount,
+          node.learnCount,
+          node.reviewCount,
+          node.totalIncludingChildren,
+        ),
+      )
       node.childrenList.forEach { add(it, name) }
     }
     backend.deckTree(nowSeconds).childrenList.forEach { add(it, "") }
@@ -54,10 +64,13 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
     )
   }
 
-  /** Grades the card at the front of the queue. */
-  fun answer(card: StudyCard, grade: Grade, answeredAtMillis: Long, tookMillis: Long) {
+  /**
+   * Grades the card at the front of the queue. False when [card] isn't there any more, as after a
+   * sync that changed the queue.
+   */
+  fun answer(card: StudyCard, grade: Grade, answeredAtMillis: Long, tookMillis: Long): Boolean {
     val states = card.queued.states
-    backend.answerCard(
+    val answer =
       CardAnswer.newBuilder()
         .setCardId(card.id)
         .setCurrentState(states.current)
@@ -65,13 +78,32 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
         .setRating(grade.rating())
         .setAnsweredAtMillis(answeredAtMillis)
         .setMillisecondsTaken(tookMillis.coerceIn(0, Int.MAX_VALUE.toLong()).toInt())
-        .build(),
-    )
+        .build()
+    return try {
+      backend.answerCard(answer)
+      true
+    } catch (_: BackendInvalidInputException) {
+      false
+    }
   }
+
+  /** The fields of [card]'s note by name, in the note type's order. */
+  fun fields(card: StudyCard): List<Pair<String, String>> {
+    val note = backend.getNote(card.queued.card.noteId)
+    return backend.getNotetype(note.notetypeId).fieldsList.map { it.name }.zip(note.fieldsList)
+  }
+
+  /** Lets [deckId] show [count] more new cards today than its limit allows. */
+  fun allowMoreNewCards(deckId: Long, count: Int) {
+    backend.extendLimits(deckId, count, 0)
+  }
+
+  /** Whether there is a change to take back. A sync ends that. */
+  fun canUndo(): Boolean = backend.getUndoStatus().undo.isNotEmpty()
 
   /** Takes back the last change. False when there is none, as after a sync. */
   fun undo(): Boolean {
-    if (backend.getUndoStatus().undo.isEmpty()) return false
+    if (!canUndo()) return false
     backend.undo()
     return true
   }
@@ -147,8 +179,15 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
   companion object {
     private const val MILLIS_PER_SECOND = 1000
 
-    /** Opens the collection in [directory], or an empty one. Only one may be open at a time. */
-    fun open(directory: File): AnkiCollection {
+    /**
+     * Opens the collection in [directory], or an empty one. Only one may be open at a time.
+     * [loadEngine] is for tests on a computer, which has no Android library to load.
+     */
+    fun open(
+      directory: File,
+      loadEngine: () -> Unit = { System.loadLibrary("rsdroid") },
+    ): AnkiCollection {
+      loadEngine()
       directory.mkdirs()
       val backend = BackendFactory.getBackend()
       try {
