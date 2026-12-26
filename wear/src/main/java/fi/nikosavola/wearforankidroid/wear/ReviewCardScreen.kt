@@ -2,8 +2,10 @@ package fi.nikosavola.wearforankidroid.wear
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
@@ -223,7 +225,12 @@ internal fun TypeAnswerField(
         1f to MaterialTheme.colorScheme.primary,
       ),
     decorationBox = { inner ->
-      Box(contentAlignment = Alignment.Center) {
+      Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+          Modifier.border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.large)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+      ) {
         if (value.isEmpty() && !focused) {
           Text(
             text = "Type answer",
