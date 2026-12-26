@@ -59,10 +59,7 @@ internal class ScreenSweep(
       val atEnd = positions == previous
       check(screen, atTop = opensAtTop && step == 0, atEnd = atEnd)
       if (atEnd) return
-      // For a dialog or a menu, Robolectric captures the app behind it.
-      if (!rule.topWindow().fetchSemanticsNode().isOverlay()) {
-        save(rule.drawTopWindow(), "$screen-%02d".format(step))
-      }
+      save(rule.drawTopWindow(), "$screen-%02d".format(step))
       previous = positions
       for (x in swipeAt) {
         rule.topWindow().performTouchInput {
