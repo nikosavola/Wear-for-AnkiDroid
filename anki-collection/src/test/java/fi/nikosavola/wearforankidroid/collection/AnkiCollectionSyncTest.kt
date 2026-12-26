@@ -1,5 +1,6 @@
 package fi.nikosavola.wearforankidroid.collection
 
+import fi.nikosavola.wearforankidroid.synctest.SyncServerRule
 import java.io.File
 import net.ankiweb.rsdroid.testing.RustBackendLoader
 import org.junit.After

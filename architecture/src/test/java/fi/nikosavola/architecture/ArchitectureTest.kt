@@ -58,8 +58,8 @@ class ArchitectureTest {
   fun `test classes end in Test`() {
     Konsist.scopeFromTest()
       .classes()
-      // DemoDeckSeeder seeds screenshot decks on a device through the instrumentation runner.
-      .filterNot { it.name == "DemoDeckSeeder" }
+      // These prepare a device for a script, through the instrumentation runner.
+      .filterNot { it.name in listOf("DemoDeckSeeder", "SyncServerSignIn") }
       .filter { clazz -> clazz.functions().any { fn -> fn.hasAnnotationWithName("Test") } }
       .assertTrue(testName = "test class names") { it.name.endsWith("Test") }
   }
