@@ -13,7 +13,10 @@
 
 use crate::balance::Balancer;
 use crate::day::{Clock, day_index};
-use crate::db::{get_db_connection, is_answer_buffered, remove_buffered_answers, save_answer};
+use crate::db::{
+    MAX_COUNTED_ANSWER_MS, get_db_connection, is_answer_buffered, remove_buffered_answers,
+    save_answer,
+};
 use crate::models::{CoreError, Subdeck, WearosAnswer, WearosCard, WearosDueBatch};
 use crate::pool::{
     GRADE_KIND_DAY_LEARNING, GRADE_KIND_LEARNING, GRADE_KIND_NEW, GRADE_KIND_REVIEW, LoggedGrade,
@@ -591,7 +594,7 @@ impl ReviewSession {
                 3 => s.good += 1,
                 _ => s.easy += 1, // ease 4 (and any out-of-range) counts as Easy
             }
-            s.total_time_ms += e.answer.time_taken_ms;
+            s.total_time_ms += e.answer.time_taken_ms.min(MAX_COUNTED_ANSWER_MS);
         }
         drop(history); // release the lock before returning (clippy::significant_drop_tightening)
         s
