@@ -138,6 +138,12 @@ fun ListTitle(text: String, modifier: Modifier = Modifier) {
   )
 }
 
+/** The label of a button. Material centers one that wraps, next to labels that don't. */
+@Composable
+fun ButtonLabel(text: String, modifier: Modifier = Modifier) {
+  Text(text, modifier, textAlign = TextAlign.Start)
+}
+
 // Share of the screen width kept clear on each side of a round display, where the visible chord
 // narrows away from the centre.
 private const val ROUND_TEXT_INSET_FRACTION = 0.14f

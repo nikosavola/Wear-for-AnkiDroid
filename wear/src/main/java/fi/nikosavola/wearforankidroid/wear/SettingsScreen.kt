@@ -147,7 +147,7 @@ internal fun MainActivity.SettingsScreen() {
           colors = ButtonDefaults.filledTonalButtonColors(),
           transformation = SurfaceTransformation(transformSpec),
           modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
-          label = { Text("About") },
+          label = { ButtonLabel("About") },
           secondaryLabel = { Text("Privacy and licences") },
         )
       }
@@ -212,7 +212,7 @@ private fun TransformingLazyColumnScope.aboutItems(
       colors = ButtonDefaults.filledTonalButtonColors(),
       transformation = SurfaceTransformation(transformSpec),
       modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
-      label = { Text("Privacy policy") },
+      label = { ButtonLabel("Privacy policy") },
       secondaryLabel = {
         // Zero-width spaces, as in the source address above.
         val address = PRIVACY_POLICY_ADDRESS.replace("/", "/\u200B")
@@ -305,7 +305,7 @@ internal fun TransformingLazyColumnScope.settingSwitchItem(
     SwitchButton(
       checked = checked,
       onCheckedChange = onCheckedChange,
-      label = { Text(label) },
+      label = { ButtonLabel(label) },
       secondaryLabel = { Text(secondaryLabel) },
       transformation = SurfaceTransformation(transformSpec),
       modifier = Modifier.fillMaxWidth(0.95f).transformedHeight(this, transformSpec),

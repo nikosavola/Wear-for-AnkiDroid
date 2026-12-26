@@ -56,7 +56,7 @@ fun DeckRowMenu(
             },
           transformation = SurfaceTransformation(transformSpec),
           modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
-          label = { Text(label) },
+          label = { ButtonLabel(label) },
         )
       }
     }

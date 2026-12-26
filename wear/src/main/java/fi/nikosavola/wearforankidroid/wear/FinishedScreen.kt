@@ -139,7 +139,7 @@ private fun TransformingLazyColumnScope.actionItem(
         icon?.let {
           { Icon(painterResource(it), contentDescription = null, modifier = Modifier.size(20.dp)) }
         },
-      label = { Text(stringResource(label)) },
+      label = { ButtonLabel(stringResource(label)) },
     )
   }
 }
