@@ -491,6 +491,16 @@ fn test_session_summary() {
 }
 
 #[test]
+fn a_card_left_open_counts_a_minute_in_the_recap_but_is_sent_as_it_was() {
+    let _guard = db_test_guard();
+    *crate::db::DB_CONN.lock().unwrap() = None;
+    let session = single_card_session(learning_card(7));
+    let answer = session.answer_card(4, 3_600_000).unwrap().unwrap();
+    assert_eq!(answer.time_taken_ms, 3_600_000);
+    assert_eq!(session.get_summary().total_time_ms, 60_000);
+}
+
+#[test]
 fn test_answer_card_fails_loudly_when_buffering_fails() {
     use std::os::unix::fs::PermissionsExt;
     // If the grade can't be persisted to the buffer, answer_card must surface the error and

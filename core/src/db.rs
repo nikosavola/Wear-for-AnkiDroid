@@ -297,14 +297,21 @@ pub fn buffered_answer_stats() -> Result<BufferStats, CoreError> {
     Ok(BufferStats { count: count as i32, oldest_age_secs })
 }
 
+/// The most time that counts for one answer, as Anki has it by default. A card left open while the
+/// watch was put away says nothing about the pace.
+pub const MAX_COUNTED_ANSWER_MS: i64 = 60_000;
+
 /// Mean answer time (ms) over the currently-buffered answers, or `None` when the buffer is empty.
 /// Lets the Tile replace its flat per-card estimate with the user's real observed pace.
 #[uniffi::export]
 pub fn average_answer_time_ms() -> Result<Option<i64>, CoreError> {
     let conn = get_db_connection()?;
     // AVG over no rows is SQL NULL, which maps to None through Option<f64>.
-    let avg: Option<f64> =
-        conn.query_row("SELECT AVG(time_taken_ms) FROM buffered_answers", [], |row| row.get(0))?;
+    let avg: Option<f64> = conn.query_row(
+        "SELECT AVG(MIN(time_taken_ms, ?1)) FROM buffered_answers",
+        params![MAX_COUNTED_ANSWER_MS],
+        |row| row.get(0),
+    )?;
     Ok(avg.map(|a| a.round() as i64))
 }
 
