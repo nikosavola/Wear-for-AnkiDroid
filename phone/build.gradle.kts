@@ -134,6 +134,7 @@ dependencies {
   testImplementation(libs.mockk)
   testImplementation(libs.androidx.test.core)
   testImplementation(libs.androidx.test.ext.junit)
+  testImplementation(libs.androidx.work.testing)
   // Plain desktop JNA jar so uniffi's Native.load works under the host test JVM.
   testImplementation(libs.jna.jvm)
   testImplementation(libs.compose.ui.test.junit4)
