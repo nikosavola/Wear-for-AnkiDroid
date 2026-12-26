@@ -111,6 +111,9 @@ class MainActivity : ComponentActivity() {
   internal var phoneCompanionPresent by mutableStateOf<Boolean?>(null)
 
   internal var tts: TextToSpeech? = null
+  private var voiceReady = false
+  // The card that came up while the voice was still starting, as when the tile opens a deck.
+  private var unspoken: String? = null
   internal val scope
     get() = lifecycleScope
 
@@ -159,6 +162,9 @@ class MainActivity : ComponentActivity() {
           tts?.language = Locale.getDefault()
           // speechRate is loaded synchronously below, before this async callback can fire.
           tts?.setSpeechRate(speechRate)
+          voiceReady = true
+          unspoken?.let(::speak)
+          unspoken = null
           Log.d(TAG, "TTS Engine initialized successfully.")
         } else {
           Log.e(TAG, "TTS Initialization failed.")
@@ -500,15 +506,21 @@ class MainActivity : ComponentActivity() {
   }
 
   internal fun speak(text: String) {
-    if (ttsEnabled) {
+    if (!ttsEnabled) return
+    if (voiceReady) {
       tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "card_tts")
+    } else {
+      unspoken = text
     }
   }
 
   internal fun setReadAloud(on: Boolean) {
     ttsEnabled = on
     WatchSettings.setTtsEnabled(this, on)
-    if (!on) tts?.stop()
+    if (!on) {
+      unspoken = null
+      tts?.stop()
+    }
   }
 
   @Composable
