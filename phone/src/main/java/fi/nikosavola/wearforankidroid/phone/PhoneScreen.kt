@@ -155,8 +155,9 @@ private fun CompactLayout(vm: PhoneViewModel, actions: PhoneActions) {
             bottom = inner.calculateBottomPadding() + FabClearance,
           ),
       ) {
-        cardAccessItem(vm, actions)
         item(key = "status") { StatusChip(vm, Modifier.padding(bottom = 10.dp)) }
+        // Not first: the list keeps its first row in place, so one added above it is out of sight.
+        cardAccessItem(vm, actions)
         item(key = "hero") { DueHeroCard(vm, Modifier.padding(bottom = 12.dp)) }
         item(key = "title") { DecksTitle(vm) }
         stickyHeader(key = "search") {
