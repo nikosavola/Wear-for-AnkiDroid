@@ -380,6 +380,21 @@ class DuePoolProviderTest {
   }
 
   @Test
+  fun `cards that come without an id stay apart`() {
+    ankiDroid.exposeCardsEndpoint = false
+    ankiDroid.exposeCardIds = false
+    ankiDroid.cards =
+      listOf(TODAY, TODAY.copy(id = 12L, noteId = 1002L), TODAY.copy(id = 13L, ord = 1))
+    ankiDroid.queue = ankiDroid.cards.map { FakeQueued(it.id) }
+
+    val ids = pool().cards.map { it.id }
+
+    assertEquals("ids $ids", 3, ids.toSet().size)
+    assertEquals("the same at the next sync", ids, pool().cards.map { it.id })
+    assertTrue("never a real card's id", ids.all { it < 0 })
+  }
+
+  @Test
   fun `a deck that couldn't be read gives nothing to send`() {
     ankiDroid.answersSchedule = false
     assertNull("no answer about today's queue", bridge().fetchDuePool(DeckId(DECK_ID), 20))

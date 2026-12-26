@@ -64,6 +64,9 @@ class FakeAnkiDroid : ContentProvider() {
   /** Off models an AnkiDroid too old to have `/cards`, whose query is null. */
   var exposeCardsEndpoint = true
 
+  /** Off models an AnkiDroid whose cards come without their id. */
+  var exposeCardIds = true
+
   /** Off models an AnkiDroid that can't list its decks yet (collection not set up). */
   var exposeDecks = true
 
@@ -133,7 +136,8 @@ class FakeAnkiDroid : ContentProvider() {
 
   private fun cardCursor(uri: Uri, columns: Array<out String>): Cursor {
     val (noteId, ord) = uri.pathSegments[1].toLong() to uri.pathSegments[3].toInt()
-    return rows(cards.filter { it.noteId == noteId && it.ord == ord }, columns)
+    val known = columns.filter { exposeCardIds || it != "_id" }.toTypedArray()
+    return rows(cards.filter { it.noteId == noteId && it.ord == ord }, known)
   }
 
   private fun searchCursor(search: String, columns: Array<out String>): Cursor? {
