@@ -4,6 +4,7 @@ import android.app.Application
 import android.util.Log
 import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
 import androidx.wear.compose.foundation.WearComposeFoundationFlags
+import fi.nikosavola.wearforankidroid.wear.server.ServerDecks
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +28,8 @@ class WearApp : Application() {
   // Process-lifetime scope for the one-time migration. Application has no onTerminate in
   // production, so there is nothing to cancel it against.
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+  internal val serverDecks by lazy { ServerDecks(this) }
 
   @OptIn(ExperimentalWearFoundationApi::class)
   override fun onCreate() {

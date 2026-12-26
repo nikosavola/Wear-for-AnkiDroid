@@ -7,6 +7,7 @@ use std::fmt::Write as _;
 use difflib::sequencematcher::SequenceMatcher;
 use unicode_normalization::UnicodeNormalization;
 
+use crate::css::inline_card_css;
 use crate::html::decode_entities;
 
 const OPEN: &str = "[[type:";
@@ -271,9 +272,74 @@ fn escape_minimal(s: &str) -> String {
     out
 }
 
+/// A card's question and answer, ready for the watch's text renderer.
+#[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
+pub struct CardSides {
+    pub front: String,
+    pub back: String,
+}
+
+/// One field of a note, with the note type's name for it.
+#[derive(uniffi::Record, Clone, Debug)]
+pub struct NoteField {
+    pub name: String,
+    pub value: String,
+}
+
+/// The sides as AnkiDroid's reviewer shows them when nothing was typed.
+///
+/// The `[[type:..]]` placeholder is gone from the question and holds the expected answer on the
+/// back. The note type's class rules are written inline, because the watch has no stylesheets.
+#[uniffi::export]
+pub fn reviewer_sides(
+    question: String,
+    answer: String,
+    css: Option<String>,
+    ord: u32,
+    fields: Vec<NoteField>,
+) -> CardSides {
+    let (mut front, mut back) = (question, answer);
+    if let Some(wanted) = type_answer_field(front.clone()) {
+        let expected = fields.into_iter().find(|field| field.name == wanted.field).map(|field| {
+            if wanted.cloze { content_for_cloze(field.value, ord + 1) } else { field.value }
+        });
+        front = fill_type_answer(front, None);
+        back = fill_type_answer(back, expected);
+    }
+    if let Some(css) = css {
+        front = inline_card_css(front, css.clone(), ord);
+        back = inline_card_css(back, css, ord);
+    }
+    CardSides { front, back }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sides(question: &str, answer: &str, value: &str) -> CardSides {
+        let field = NoteField { name: "Back".into(), value: value.into() };
+        reviewer_sides(question.into(), answer.into(), None, 0, vec![field])
+    }
+
+    #[test]
+    fn reviewer_sides_put_the_expected_answer_on_the_back_only() {
+        let got = sides("Q[[type:Back]]", "Q<hr id=answer>[[type:Back]]", "kissa");
+        assert_eq!(got.front, "Q");
+        assert_eq!(got.back, "Q<hr id=answer><code id=typeans>kissa</code>");
+    }
+
+    #[test]
+    fn reviewer_sides_take_a_cloze_answer_from_the_cards_own_cloze() {
+        let got = sides("[[type:cloze:Back]]", "[[type:cloze:Back]]", "{{c1::a}} {{c2::b}}");
+        assert_eq!(got.back, "<code id=typeans>a</code>");
+    }
+
+    #[test]
+    fn reviewer_sides_without_the_field_drop_the_placeholder() {
+        let got = sides("Q[[type:Gone]]", "[[type:Gone]]A", "x");
+        assert_eq!((got.front.as_str(), got.back.as_str()), ("Q", "A"));
+    }
 
     #[test]
     fn finds_the_field_and_its_modifiers() {

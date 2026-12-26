@@ -64,6 +64,7 @@ class WearSyncService : WearableListenerService() {
   private fun onItemChanged(item: DataItem) {
     val path = item.uri.path ?: return
     Log.d(TAG, "Data changed on path: $path")
+    if (serverDecks.isActive) return
     when {
       path.startsWith(PATH_DUE_BATCH) -> onDueBatch(item)
       path == PATH_DECKS -> onDecks(item)

@@ -36,7 +36,7 @@ import uniffi.wearos_core.*
 private const val ABOVE_GRADES_DEG = -16f
 
 @Composable
-internal fun MainActivity.ReviewCardScreen(session: ReviewSession, card: WearosCard) {
+internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card: WearosCard) {
   val cardStartTime = remember(card.id, card.ord) { System.currentTimeMillis() }
   var isRevealed by remember(card.id, card.ord) { mutableStateOf(session.isRevealed()) }
   var isAnswering by remember(card.id, card.ord) { mutableStateOf(false) }

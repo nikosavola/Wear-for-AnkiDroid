@@ -58,13 +58,13 @@ class DueCardsWidget : GlanceWearWidget() {
   override suspend fun provideWidgetData(
     context: Context,
     params: WearWidgetParams,
-  ): WearWidgetData = dueCardsDocument(params, loadSnapshot(), timeFormatter(context))
+  ): WearWidgetData = dueCardsDocument(params, loadSnapshot(context), timeFormatter(context))
 
   // Called on the main thread; the summary hits SQLite through the FFI.
-  private suspend fun loadSnapshot(): DueWidgetSnapshot =
+  private suspend fun loadSnapshot(context: Context): DueWidgetSnapshot =
     withContext(Dispatchers.IO) {
       try {
-        dueWidgetSnapshot(poolSummariesNow())
+        dueWidgetSnapshot(context.deckSummariesNow())
       } catch (e: Exception) {
         Log.w(TAG, "Widget summary failed: ${e.message}")
         DueWidgetSnapshot.NoDecks

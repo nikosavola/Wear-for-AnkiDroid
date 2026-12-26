@@ -35,7 +35,7 @@ class AnkiComplicationService : SuspendingComplicationDataSourceService() {
   private fun loadState(): DueState {
     val due =
       try {
-        poolSummariesNow().topmost().sumOf { it.dueNow }
+        deckSummariesNow().topmost().sumOf { it.dueNow }
       } catch (e: Exception) {
         0
       }

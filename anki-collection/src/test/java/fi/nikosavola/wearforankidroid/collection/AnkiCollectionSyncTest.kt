@@ -1,5 +1,6 @@
 package fi.nikosavola.wearforankidroid.collection
 
+import fi.nikosavola.wearforankidroid.synctest.SyncServerRule
 import java.io.File
 import net.ankiweb.rsdroid.testing.RustBackendLoader
 import org.junit.After
@@ -22,8 +23,7 @@ class AnkiCollectionSyncTest {
   @get:Rule val rules: RuleChain = RuleChain.outerRule(folder).around(server)
 
   private val watch by lazy {
-    RustBackendLoader.ensureSetup()
-    AnkiCollection.open(File(folder.root, "watch"))
+    AnkiCollection.open(File(folder.root, "watch"), RustBackendLoader::ensureSetup)
   }
 
   @After

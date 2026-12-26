@@ -125,12 +125,17 @@ class Watch:
         self.require_emulator()
         self.shell(f"pm clear {PKG}")
         self.shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+        self.instrument("DemoDeckSeeder", seed="true")
+
+    def instrument(self, name: str, **args: str) -> None:
+        """Run a helper from wear/src/androidTest."""
+        extras = " ".join(f"-e {key} {value}" for key, value in args.items())
         result = self.shell(
-            f"am instrument -w -e seed true -e class {PKG}.wear.DemoDeckSeeder "
+            f"am instrument -w {extras} -e class {PKG}.wear.{name} "
             f"{PKG}.test/androidx.test.runner.AndroidJUnitRunner"
         )
         if "OK (" not in result:
-            sys.exit(f"seeding failed, is the wear androidTest APK installed?\n{result}")
+            sys.exit(f"{name} failed, is the wear androidTest APK installed?\n{result}")
 
 
 class TalkBack:

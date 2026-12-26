@@ -69,11 +69,13 @@ android {
     targetCompatibility = JavaVersion.VERSION_21
   }
   buildFeatures { compose = true }
+  // The engine package brings AnkiDroid's web pages. Its licence lists stay.
+  androidResources { ignoreAssetsPatterns += listOf("!sveltekit", "!js", "!css") }
   // ../bindings is generated UniFFI Kotlin. AGP 9 built-in Kotlin compiles only the kotlin source
   // set, so java.srcDirs would be ignored.
   sourceSets {
     getByName("main") { kotlin.directories.add("../bindings") }
-    getByName("test") { kotlin.directories.add("../ui-testing") }
+    getByName("test") { kotlin.directories.addAll(listOf("../ui-testing", "../sync-testing")) }
   }
 
   testOptions {
@@ -86,12 +88,28 @@ android {
         it.systemProperty("jna.library.path", rootProject.file("core/target/debug").absolutePath)
         // Build the host .so before running tests that call into the core.
         it.dependsOn(":compileRustHost")
+        // The app loads Anki's engine by name, as on the watch.
+        it.systemProperty("java.library.path", hostEngine.get().destinationDir.absolutePath)
+        it.dependsOn(hostEngine)
       }
     }
   }
 }
 
 kotlin { jvmToolchain(21) }
+
+// Anki's engine for this computer, from the jar that carries it for every system.
+val hostEngineJar = configurations.detachedConfiguration(libs.anki.backend.testing.get())
+
+hostEngineJar.isTransitive = false
+
+val hostEngine =
+  tasks.register<Sync>("extractHostEngine") {
+    from(hostEngineJar.elements.map { zipTree(it.single()) }) {
+      include(System.mapLibraryName("rsdroid"))
+    }
+    into(layout.buildDirectory.dir("host-engine"))
+  }
 
 // The ../bindings UniFFI Kotlin must exist before Kotlin compiles. Match by task name, because the
 // KGP KotlinCompile type is not on the classpath under AGP 9 built-in Kotlin.
@@ -109,6 +127,7 @@ tasks
 ksp { arg("appfunctions:aggregateAppFunctions", "true") }
 
 dependencies {
+  implementation(project(":anki-collection"))
   implementation(libs.kotlin.stdlib)
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -144,6 +163,8 @@ dependencies {
   implementation(libs.androidx.appfunctions)
   ksp(libs.androidx.appfunctions.compiler)
 
+  testImplementation(libs.anki.backend)
+  testImplementation(libs.anki.backend.testing)
   testImplementation(libs.junit)
   testImplementation(libs.robolectric)
   testImplementation(libs.mockk)

@@ -1,0 +1,114 @@
+package fi.nikosavola.wearforankidroid.wear
+
+import android.content.Context
+import android.util.Log
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import fi.nikosavola.wearforankidroid.collection.SignInOutcome
+import fi.nikosavola.wearforankidroid.collection.SyncOutcome
+import fi.nikosavola.wearforankidroid.wear.server.CollectionSession
+import fi.nikosavola.wearforankidroid.wear.server.ServerDecks
+import fi.nikosavola.wearforankidroid.wear.server.ServerSyncWorker
+import fi.nikosavola.wearforankidroid.wear.server.SyncServerActions
+import fi.nikosavola.wearforankidroid.wear.server.SyncServerScreen
+import fi.nikosavola.wearforankidroid.wear.server.message
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import uniffi.wearos_core.PoolDeckSummary
+import uniffi.wearos_core.getBufferedAnswers
+
+/** The decks for using the watch without a phone. One per process. */
+internal val Context.serverDecks: ServerDecks
+  get() = (applicationContext as WearApp).serverDecks
+
+/** Every deck on the watch with its cards due now, from the phone or the sync server. */
+internal fun Context.deckSummariesNow(): List<PoolDeckSummary> =
+  if (serverDecks.isActive) serverDecks.counts() else poolSummariesNow()
+
+@Composable
+internal fun MainActivity.SyncServer() {
+  val server = serverDecks
+  val account by server.account.collectAsStateWithLifecycle()
+  val syncState by server.state.collectAsStateWithLifecycle()
+  // A quick sync can be over before the state above is seen to change.
+  val syncs by server.syncs.collectAsStateWithLifecycle()
+  SyncServerScreen(
+    account = account,
+    syncState = syncState,
+    lastSyncMillis = remember(syncs, account) { server.lastSyncMillis },
+    signingIn = signingIn,
+    actions =
+      SyncServerActions(
+        signIn = { url, username, password ->
+          signingIn = true
+          vm.viewModelScope.launch {
+            val problem = signIn { server.signIn(url, username, password) }
+            signingIn = false
+            if (problem == null) {
+              clearSession()
+              ServerSyncWorker.startRegular(applicationContext)
+              syncWithServer()
+            } else {
+              phoneFailure = getString(problem)
+            }
+          }
+        },
+        sync = { syncWithServer() },
+        useServerCopy = { syncWithServer(replaceLocal = true) },
+        signOut = {
+          vm.viewModelScope.launch {
+            clearSession()
+            ServerSyncWorker.stop(applicationContext)
+            server.signOut()
+            vm.refreshDecks()
+            WearSurfaceUpdater.refresh(applicationContext)
+          }
+        },
+      ),
+  )
+}
+
+/** Returns the string that tells the user what failed, if it did. */
+private suspend fun signIn(request: suspend () -> SignInOutcome): Int? {
+  // They could never be delivered while the phone is ignored.
+  val unsent =
+    withContext(Dispatchers.IO) { getBufferedAnswers().any { it.deckId != DEMO_DECK_ID } }
+  if (unsent) return R.string.sync_reviews_first
+  return when (val outcome = request()) {
+    is SignInOutcome.SignedIn -> null
+    SignInOutcome.WrongPassword -> R.string.wrong_password
+    is SignInOutcome.Failed -> outcome.message()
+  }
+}
+
+@StringRes
+private fun SignInOutcome.Failed.message(): Int {
+  Log.w("ServerRequests", "Sign-in failed: $detail")
+  val offline = reason == SyncOutcome.Reason.NETWORK
+  return if (offline) R.string.server_unreachable else R.string.sign_in_failed
+}
+
+internal fun MainActivity.syncWithServer(replaceLocal: Boolean = false) {
+  if (replaceLocal) clearSession()
+  vm.viewModelScope.launch {
+    val outcome = serverDecks.sync(replaceLocal)
+    WearSurfaceUpdater.refresh(applicationContext)
+    if (outcome != null && outcome !is SyncOutcome.Synced) toast(getString(outcome.message()))
+  }
+}
+
+/** Follows the syncs, also those in the background, with the counts and the review on screen. */
+internal suspend fun MainActivity.followServerSyncs() {
+  serverDecks.syncs.drop(1).collect {
+    val session = reviewSession as? CollectionSession
+    val sameCard = session == null || serverDecks.reload(session)
+    if (!sameCard) cardCompletedTrigger++
+    vm.refreshDecks()
+  }
+}

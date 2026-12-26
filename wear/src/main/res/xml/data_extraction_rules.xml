@@ -7,10 +7,12 @@
         <exclude domain="file" path="wearos_buffer.db" />
         <exclude domain="file" path="wearos_buffer.db-wal" />
         <exclude domain="file" path="wearos_buffer.db-shm" />
+        <exclude domain="sharedpref" path="sync_server.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="wearos_buffer.db" />
         <exclude domain="file" path="wearos_buffer.db-wal" />
         <exclude domain="file" path="wearos_buffer.db-shm" />
+        <exclude domain="sharedpref" path="sync_server.xml" />
     </device-transfer>
 </data-extraction-rules>

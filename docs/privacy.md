@@ -1,6 +1,6 @@
 # Wear for AnkiDroid privacy policy
 
-Effective 20 November 2026.
+Effective 26 December 2026.
 
 Wear for AnkiDroid is two apps, a phone companion and a watch app. This policy describes what they
 do with your information.
@@ -19,14 +19,24 @@ scheduling.
 Card text can contain personal notes. It is sent between your phone and your watch only, through
 Google Play services, and the developer does not receive it.
 
+## Using a sync server instead of the phone
+
+You can sign in to an Anki sync server that you or someone you know runs. This is off until you do
+it, and the watch then works without the phone app. The watch sends your username and password to
+the address you typed, and keeps the key the server gives back, but not the password. It downloads
+your whole Anki collection without its media, and sends your reviews to that server. With an
+address that starts with `http://` others on the network can read what is sent, and the app says so.
+
+Whoever runs the server can read your collection. The developer has no access to it.
+
 ## What the apps do not do
 
 - They do not send your data to the developer.
-- They have no accounts, no sign-in and no servers of their own.
+- They have no accounts and no servers of their own. A sync server is only used if you sign in to
+  one.
 - They do not use analytics, advertising, crash reporting or any other telemetry.
 - They do not read or write Health Connect or any other health record store.
-- They do not work without AnkiDroid. If AnkiDroid is missing, or its API is disabled, the apps do
-  nothing.
+- Without AnkiDroid or a sync server they do nothing.
 
 ## Google Play services
 
@@ -40,6 +50,8 @@ developer is involved.
   AnkiDroid. This can be several days if the phone stays away.
 - On the watch, the card pool stays until a newer sync replaces it, or until you clear the app's
   data or uninstall the app.
+- On the watch, a collection from a sync server and the key for it stay until you sign out, clear
+  the app's data or uninstall the app. They are left out of backups.
 - On the phone, the deck selection and sync preferences stay until you change them, clear the app's
   data, or uninstall the app.
 - The developer keeps no data.
@@ -63,6 +75,9 @@ Everything the apps store is on your devices, and you can remove it yourself:
   can revoke the permission in AnkiDroid's settings.
 - Notifications. On the phone, shows sync progress. On the watch, shows the ongoing review.
   Optional. Refusing it hides those notifications only.
+- Internet and network state, on the watch. Used only for a sync server you sign in to.
+- Local network, on the watch. Asked for when you sign in to a sync server on Android 17 or newer,
+  because a server at home can't be reached without it. Optional for servers elsewhere.
 - Foreground service (data sync). Lets the phone finish a sync while you use other apps.
   Required for background sync.
 

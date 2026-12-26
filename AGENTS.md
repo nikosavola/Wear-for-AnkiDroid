@@ -224,11 +224,18 @@ the `Wearos*` types and owns the pool, the new-limit inference and the `read_onl
 ---
 
 ## 12. Collection on the watch (`:anki-collection`)
-For using the watch without a phone, `AnkiCollection` keeps a whole Anki collection and syncs it with a self-hosted sync server. The engine is Anki's own, in the package AnkiDroid publishes (`anki-android-backend`), so scheduling, card templates, undo and the sync protocol are not reimplemented. No app uses the module yet.
+For using the watch without a phone, `AnkiCollection` keeps a whole Anki collection and syncs it with a self-hosted sync server. The engine is Anki's own, in the package AnkiDroid publishes (`anki-android-backend`), so scheduling, card templates, undo and the sync protocol are not reimplemented.
 - Pinned to the version AnkiDroid ships, which is also the version of the vendored scheduler (§5). Newer packages have no native code in the AAR.
 - Never upload a whole collection (`setUpload(true)`), because that replaces what is on the server. A server without cards is reported, and a conflict waits for the user to accept the server's copy.
 - Always set the endpoint. The engine uses AnkiWeb when it is missing. `SyncServerUrl` refuses AnkiWeb addresses.
-- `AnkiCollectionSyncTest` runs against Anki's own server and a second client (`scripts/anki-sync-client.py`). It needs a Python with `anki==26.5` in `ANKI_PYTHON`, and is skipped without one except on CI.
+- `just test-sync` runs the sync tests. Each starts Anki's own server on a free port (`sync-testing/SyncServerRule`, shared by both modules) and checks the result as a second client (`scripts/anki-sync-client.py`). `AnkiCollectionSyncTest` covers the collection, and `SyncServerJourneyTest` the watch app by touch: signing in, reviewing, a server that is away, a conflict and signing out. The recipe installs `anki==26.5` for them. With plain Gradle, set `ANKI_PYTHON` to a Python that has it. They are skipped without it, except on CI.
+- `just check-sync-server <serial>` does the main path on a Wear emulator, with the engine for Android, the network and the tile. It starts its own server and clears the app's data.
+- On the watch, `ServerDecks` holds the account and the collection. While an account is signed in it is the only source of cards: `WearSyncService` ignores the phone, and no grades go to it. Otherwise one review could reach the server twice.
+- `CollectionSession` puts the engine behind the interface of the core's `ReviewSession`, so the review screens are shared. Grades go straight into the collection.
+- Deck counts are written to a file after every review and sync, because the tile, complication and widget must not open the collection.
+- Media isn't synced. Pictures show as "[picture]", and MathJax as its source.
+- From Android 17 a server on the home network needs the `ACCESS_LOCAL_NETWORK` runtime permission.
+- To try it by hand, `just sync-server` runs a server with sample cards and prints how to sign in. Add `--lan` for a real watch on the same network.
 
 ---
 

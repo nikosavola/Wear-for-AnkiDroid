@@ -63,7 +63,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
-import uniffi.wearos_core.ReviewSession
+import uniffi.wearos_core.ReviewSessionInterface
 import uniffi.wearos_core.WearosCard
 
 // Share of the screen width.
@@ -137,7 +137,7 @@ private fun clockHalfSweep(): Float {
   "MultipleEmitters",
 ) // Layered into the caller's Box, so the emitters share its bounds.
 internal fun ReviewProgress(
-  session: ReviewSession,
+  session: ReviewSessionInterface,
   progressTrigger: Int,
   style: CurvedTextStyle,
   scrollState: ScrollState,
@@ -227,7 +227,7 @@ internal fun labelGrowth(): Dp =
  */
 @Composable
 internal fun BoxScope.ReviewFront(
-  session: ReviewSession,
+  session: ReviewSessionInterface,
   card: WearosCard,
   displayFront: String,
   spokenFront: String,
@@ -367,7 +367,7 @@ private fun BringAnswerIntoView(
  */
 @Composable
 internal fun BoxScope.ReviewAnswer(
-  session: ReviewSession,
+  session: ReviewSessionInterface,
   card: WearosCard,
   displayFront: String,
   displayBack: String,
@@ -525,7 +525,11 @@ private fun decodeWidthPx(): Int =
 
 /** Decode the next cards' images in the background so moving on doesn't wait on a decode. */
 @Composable
-internal fun PrefetchUpcomingImages(session: ReviewSession, cardId: Long, prefetchTrigger: Int) {
+internal fun PrefetchUpcomingImages(
+  session: ReviewSessionInterface,
+  cardId: Long,
+  prefetchTrigger: Int,
+) {
   val context = LocalContext.current
   val widthPx = decodeWidthPx()
   LaunchedEffect(session, cardId, prefetchTrigger) {
@@ -540,7 +544,7 @@ internal fun PrefetchUpcomingImages(session: ReviewSession, cardId: Long, prefet
  * passes; the current card is parsed inline on a cache miss (first card of a session).
  */
 @Composable
-internal fun PrefetchUpcomingText(session: ReviewSession, cardId: Long, cardOrd: Int) {
+internal fun PrefetchUpcomingText(session: ReviewSessionInterface, cardId: Long, cardOrd: Int) {
   LaunchedEffect(session, cardId, cardOrd) {
     withContext(Dispatchers.Default) { ParsedCards.prefetch(session.upcomingCards(2u)) }
   }

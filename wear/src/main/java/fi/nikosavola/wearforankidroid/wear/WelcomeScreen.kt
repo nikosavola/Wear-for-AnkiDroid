@@ -5,11 +5,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
 import androidx.wear.compose.foundation.lazy.items
@@ -134,6 +137,7 @@ private fun TransformingLazyColumnScope.emptyDeckPrompt(
   onInstall: () -> Unit,
   onSync: () -> Unit,
   onTryDemo: () -> Unit,
+  onUseServer: () -> Unit,
 ) {
   val installed = companionPresent != false
   item {
@@ -166,6 +170,31 @@ private fun TransformingLazyColumnScope.emptyDeckPrompt(
       transformation = SurfaceTransformation(transformSpec),
       modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
       label = { Text(stringResource(R.string.try_demo_deck)) },
+    )
+  }
+  item {
+    Button(
+      onClick = onUseServer,
+      colors = ButtonDefaults.filledTonalButtonColors(),
+      transformation = SurfaceTransformation(transformSpec),
+      modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
+      label = { Text(stringResource(R.string.sync_server)) },
+      secondaryLabel = { Text(stringResource(R.string.sync_server_hint)) },
+    )
+  }
+}
+
+/** No decks from the sync server: its screen says why. */
+private fun TransformingLazyColumnScope.serverEmptyPrompt(
+  transformSpec: TransformationSpec,
+  onOpenServer: () -> Unit,
+) {
+  item {
+    Button(
+      onClick = onOpenServer,
+      transformation = SurfaceTransformation(transformSpec),
+      modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
+      label = { Text(stringResource(R.string.sync_server)) },
     )
   }
 }
@@ -219,8 +248,16 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
       entries.isEmpty() -> "No decks yet"
       else -> "Decks"
     }
+  val server = serverDecks.account.collectAsStateWithLifecycle().value != null
+  val haptics = LocalHapticFeedback.current
   val sync = {
-    syncWithPhone()
+    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    if (server) {
+      toast(getString(R.string.syncing))
+      syncWithServer()
+    } else {
+      syncWithPhone()
+    }
     vm.loadDecks()
   }
 
@@ -231,7 +268,7 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
       EdgeButton(onClick = sync, buttonSize = EdgeButtonSize.Medium) {
         Icon(
           painter = painterResource(id = R.drawable.ic_refresh),
-          contentDescription = "Sync with phone",
+          contentDescription = if (server) "Sync" else "Sync with phone",
         )
       }
     },
@@ -248,13 +285,16 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
     ) {
       item { ListTitle(title) }
 
-      if (entries.isEmpty()) {
+      if (entries.isEmpty() && server) {
+        serverEmptyPrompt(transformSpec) { pushScreen(WatchScreen.SyncServer) }
+      } else if (entries.isEmpty()) {
         emptyDeckPrompt(
           companionPresent = phoneCompanionPresent,
           transformSpec = transformSpec,
           onInstall = ::installPhoneCompanion,
           onSync = sync,
           onTryDemo = ::loadDemoDeck,
+          onUseServer = { pushScreen(WatchScreen.SyncServer) },
         )
       } else {
         if (outstandingAnswersCount > 0 && outstandingOldestSecs >= STALE_REVIEW_SECS) {
@@ -269,7 +309,7 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
           transformSpec = transformSpec,
           selectDeck = ::selectDeck,
           openFolder = { pushScreen(WatchScreen.Decks(it)) },
-          openMenu = { rowMenu = it },
+          openMenu = { target -> if (!server || target is RowMenuTarget.Deck) rowMenu = target },
         )
       }
 
