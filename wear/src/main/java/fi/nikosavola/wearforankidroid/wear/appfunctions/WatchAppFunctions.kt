@@ -11,7 +11,7 @@ import androidx.appfunctions.AppFunctionService
 import androidx.appfunctions.AppFunctionServiceEntryPoint
 import fi.nikosavola.wearforankidroid.wear.MainActivity
 import fi.nikosavola.wearforankidroid.wear.WearPaths
-import fi.nikosavola.wearforankidroid.wear.poolSummariesNow
+import fi.nikosavola.wearforankidroid.wear.deckSummariesNow
 import fi.nikosavola.wearforankidroid.wear.sendToConnectedPhones
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -52,7 +52,7 @@ abstract class BaseWatchAppFunctionService : AppFunctionService() {
   @AppFunctionDeclaration(isDescribedByKDoc = true)
   suspend fun listCachedDecks(): List<WatchDeck> =
     withContext(Dispatchers.IO) {
-      poolSummariesNow().map {
+      deckSummariesNow().map {
         WatchDeck(
           deckId = it.deckId,
           name = it.name,

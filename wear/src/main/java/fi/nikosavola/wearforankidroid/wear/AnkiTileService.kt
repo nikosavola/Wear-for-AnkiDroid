@@ -135,7 +135,7 @@ class AnkiTileService : Material3TileService() {
   private fun loadTileData(): TileData {
     val summaries =
       try {
-        poolSummariesNow()
+        deckSummariesNow()
       } catch (e: Exception) {
         emptyList()
       }
@@ -145,7 +145,8 @@ class AnkiTileService : Material3TileService() {
       dueCount = count,
       eta = etaText(count),
       topDeck = top?.let { it.deckId to deckLeafName(it.name) },
-      neverSynced = summaries.isEmpty() && loadKnownDecks(filesDir).isEmpty(),
+      neverSynced =
+        summaries.isEmpty() && !serverDecks.isActive && loadKnownDecks(filesDir).isEmpty(),
     )
   }
 

@@ -41,7 +41,7 @@ import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.TransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import uniffi.wearos_core.PoolDeckSummary
-import uniffi.wearos_core.ReviewSession
+import uniffi.wearos_core.ReviewSessionInterface
 import uniffi.wearos_core.SessionSummary
 
 /**
@@ -199,7 +199,7 @@ private const val APPEAR_MS = 400
 
 /** Computes this session's summary and wires the Activity's actions into the screen above. */
 @Composable
-internal fun MainActivity.FinishedScreen(session: ReviewSession) {
+internal fun MainActivity.FinishedScreen(session: ReviewSessionInterface) {
   val deckId = activeDeckId
   var pickingNewCount by remember { mutableStateOf(false) }
   val summary = remember(session, cardCompletedTrigger) { session.getSummary() }

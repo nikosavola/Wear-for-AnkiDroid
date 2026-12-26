@@ -69,6 +69,8 @@ android {
     targetCompatibility = JavaVersion.VERSION_21
   }
   buildFeatures { compose = true }
+  // The engine package brings AnkiDroid's web pages. Its licence lists stay.
+  androidResources { ignoreAssetsPatterns += listOf("!sveltekit", "!js", "!css") }
   // ../bindings is generated UniFFI Kotlin. AGP 9 built-in Kotlin compiles only the kotlin source
   // set, so java.srcDirs would be ignored.
   sourceSets {

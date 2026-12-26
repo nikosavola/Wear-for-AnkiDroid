@@ -7,6 +7,11 @@
     <!-- The ongoing activity shown during a review session. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Only for a sync server the user signs in to. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
     <application
         android:name=".WearApp"
         android:allowBackup="true"
@@ -22,10 +27,10 @@
         <!-- Lets perfetto and gfxinfo trace release builds. -->
         <profileable android:shell="true" />
 
-        <!-- Requires the phone app for sync; not usable standalone. -->
+        <!-- A sync server replaces the phone app. -->
         <meta-data
             android:name="com.google.android.wearable.standalone"
-            android:value="false" />
+            android:value="true" />
 
         <activity
             android:name=".MainActivity"

@@ -6,4 +6,5 @@
     <exclude domain="file" path="wearos_buffer.db" />
     <exclude domain="file" path="wearos_buffer.db-wal" />
     <exclude domain="file" path="wearos_buffer.db-shm" />
+    <exclude domain="sharedpref" path="sync_server.xml" />
 </full-backup-content>

@@ -21,10 +21,16 @@ import androidx.compose.ui.test.swipe
 import androidx.test.core.app.ApplicationProvider
 import androidx.wear.compose.material3.AppScaffold
 import androidx.work.testing.WorkManagerTestInitHelper
+import fi.nikosavola.wearforankidroid.collection.SyncAccount
+import fi.nikosavola.wearforankidroid.collection.SyncOutcome
+import fi.nikosavola.wearforankidroid.collection.SyncServerUrl
 import fi.nikosavola.wearforankidroid.uitest.ScreenSweep
 import fi.nikosavola.wearforankidroid.uitest.spokenLabel
 import fi.nikosavola.wearforankidroid.uitest.topWindow
 import fi.nikosavola.wearforankidroid.uitest.tree
+import fi.nikosavola.wearforankidroid.wear.server.ServerSyncState
+import fi.nikosavola.wearforankidroid.wear.server.SyncServerActions
+import fi.nikosavola.wearforankidroid.wear.server.SyncServerScreen
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -145,6 +151,24 @@ class ScreenSweepTest(private val screenDp: Int, private val fontScale: Float) {
   }
 
   @Test
+  fun `signing in to a sync server`() {
+    rule.runOnUiThread { rule.activity.pushScreen(WatchScreen.SyncServer) }
+    sweep.walk("server-sign-in")
+    assertNoProblems()
+  }
+
+  @Test
+  fun `a signed-in sync server`() {
+    showServer(ServerSyncState.Idle)
+    sweep.walk("server")
+    rule.onNodeWithText("Sign out").performTouchInput { click() }
+    sweep.walk("server-sign-out")
+    showServer(ServerSyncState.Problem(SyncOutcome.NeedsServerCopy))
+    sweep.walk("server-conflict")
+    assertNoProblems()
+  }
+
+  @Test
   fun `reviews that have waited for days`() {
     seedDecks()
     rule.runOnUiThread {
@@ -231,6 +255,26 @@ class ScreenSweepTest(private val screenDp: Int, private val fontScale: Float) {
     }
     sweep.walk("finished")
     assertNoProblems()
+  }
+
+  private fun showServer(state: ServerSyncState) {
+    val url = SyncServerUrl.parse("anki.example.org") as SyncServerUrl.Parsed.Valid
+    rule.runOnUiThread {
+      rule.activity.setContent {
+        AnkiWearTheme {
+          AppScaffold {
+            SyncServerScreen(
+              account = SyncAccount(url.url, "someone@example.org", "key"),
+              syncState = state,
+              lastSyncMillis = System.currentTimeMillis() - 300_000,
+              signingIn = false,
+              actions = SyncServerActions({ _, _, _ -> }, {}, {}, {}),
+            )
+          }
+        }
+      }
+    }
+    rule.waitForIdle()
   }
 
   /** TalkBack speaks a pane's title when the pane appears. */

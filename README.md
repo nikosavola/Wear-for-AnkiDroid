@@ -34,8 +34,9 @@ Screenshots are real captures from a Wear OS emulator, regenerated with `just sc
 - An Android phone with AnkiDroid 2.24 or newer installed and a collection set up.
 - An Android phone with API 26 or newer, running the companion app.
 - A Wear OS 3 watch (API 30 or newer) paired with that phone, running the watch app.
-- The watch app is not standalone. It needs the phone companion for the first deck sync and for
-  write-back.
+- Without a phone, the watch app needs an account on a
+  [self-hosted Anki sync server](https://docs.ankiweb.net/manual/sync-server). AnkiWeb only allows
+  the official apps.
 
 The phone companion asks for AnkiDroid's `com.ichi2.anki.permission.READ_WRITE_DATABASE` runtime
 permission. That is AnkiDroid's public ContentProvider permission, and nothing is read or written
@@ -168,8 +169,10 @@ For emulator setup, including the macOS AVD commands and the Linux redroid path,
 
 Card text and images travel only between your own phone and watch, over the Wear OS Data Layer
 Bluetooth link. Grades are buffered in a local SQLite database on the watch and written back through
-AnkiDroid's ContentProvider. The apps collect no analytics, contact no server other than the phone
-and watch, and send nothing to the developer.
+AnkiDroid's ContentProvider. The apps collect no analytics and send nothing to the developer.
+
+The watch contacts a server only if you sign in to an Anki sync server. It then keeps your
+collection, without media, and syncs it with that server.
 
 AnkiDroid itself may sync your collection to AnkiWeb. That is AnkiDroid's behavior, not this
 project's, and is configured there.
