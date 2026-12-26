@@ -3,3 +3,6 @@
 
 # protobuf-lite reads its message fields by name.
 -keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite { <fields>; }
+
+# The engine logs through slf4j, which works without a logger.
+-dontwarn org.slf4j.impl.StaticLoggerBinder
