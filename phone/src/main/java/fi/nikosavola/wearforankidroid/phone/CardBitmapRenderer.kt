@@ -27,7 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
-class CardBitmapRenderer(private val context: Context) {
+open class CardBitmapRenderer(private val context: Context) {
   companion object {
     private const val TAG = "CardBitmapRenderer"
     private const val AUTHORITY = "com.ichi2.anki.flashcards"
@@ -74,7 +74,10 @@ class CardBitmapRenderer(private val context: Context) {
       )
   }
 
-  suspend fun render(
+  /**
+   * The side as a PNG, or null when it couldn't be drawn. Open for tests, which have no WebView.
+   */
+  internal open suspend fun render(
     html: String,
     ord: Int = 0,
     css: String? = null,
