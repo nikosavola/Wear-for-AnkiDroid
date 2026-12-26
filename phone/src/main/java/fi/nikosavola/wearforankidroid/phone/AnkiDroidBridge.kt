@@ -12,18 +12,17 @@ import uniffi.wearos_core.CardScheduleState
 import uniffi.wearos_core.DeckScheduleConfig
 import uniffi.wearos_core.DueCounts
 import uniffi.wearos_core.DueSibling
+import uniffi.wearos_core.NoteField
 import uniffi.wearos_core.WearosAnswer
 import uniffi.wearos_core.WearosCard
 import uniffi.wearos_core.WearosDueBatch
-import uniffi.wearos_core.contentForCloze
 import uniffi.wearos_core.dayIndex
 import uniffi.wearos_core.defaultRolloverHour
 import uniffi.wearos_core.elapsedDaysBetween
-import uniffi.wearos_core.fillTypeAnswer
-import uniffi.wearos_core.inlineCardCss
 import uniffi.wearos_core.labelsShowLoadBalancer
 import uniffi.wearos_core.parseDeckScheduleConfig
 import uniffi.wearos_core.parseReviewTimes
+import uniffi.wearos_core.reviewerSides
 import uniffi.wearos_core.typeAnswerField
 
 /**
@@ -156,8 +155,8 @@ class AnkiDroidBridge(
    * written inline for the watch's CSS-less text renderer.
    */
   internal fun sidesOf(card: ProviderCard): Pair<String, String> {
-    var question = card.question ?: return NO_FRONT_TEXT to (card.answer ?: NO_BACK_TEXT)
-    var answer = card.answer ?: NO_BACK_TEXT
+    val question = card.question ?: return NO_FRONT_TEXT to (card.answer ?: NO_BACK_TEXT)
+    val answer = card.answer ?: NO_BACK_TEXT
     val typeField = typeAnswerField(question)
     if (typeField == null && !question.contains("class") && !answer.contains("class")) {
       return question to answer
@@ -170,21 +169,12 @@ class AnkiDroidBridge(
         Log.w(TAG, "Couldn't read note ${card.noteId}: ${e.message}")
         null to null
       }
-    if (typeField != null) {
-      val expected =
-        noteType
-          ?.fieldNames
-          ?.indexOf(typeField.field)
-          ?.let { fields?.values?.getOrNull(it) }
-          ?.let { if (typeField.cloze) contentForCloze(it, (card.ord + 1).toUInt()) else it }
-      question = fillTypeAnswer(question, null)
-      answer = fillTypeAnswer(answer, expected)
-    }
-    noteType?.css?.let { css ->
-      question = inlineCardCss(question, css, card.ord.toUInt())
-      answer = inlineCardCss(answer, css, card.ord.toUInt())
-    }
-    return question to answer
+    val named =
+      noteType?.fieldNames.orEmpty().zip(fields?.values.orEmpty()) { name, value ->
+        NoteField(name, value)
+      }
+    val sides = reviewerSides(question, answer, noteType?.css, card.ord.toUInt(), named)
+    return sides.front to sides.back
   }
 
   /** The stylesheet of [noteId]'s note type, for the phone-side card render; null if unknown. */
