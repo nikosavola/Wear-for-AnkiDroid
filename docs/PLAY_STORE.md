@@ -53,7 +53,8 @@ ratio and wants 24-bit images with no alpha channel.
   AnkiDroid, grant the database permission, and tap Sync.
 - Target audience: 13 and older. Flashcards are suitable for all ages, but selecting children
   would put the app under the Families policy for no benefit.
-- Data safety: no data collected and no data shared. The app declares no `INTERNET` permission.
+- Data safety: no data collected and no data shared. The watch app declares `INTERNET`, for a sync
+  server the user chooses and signs in to. The developer receives nothing.
   Cards and grades move only between the user's phone and watch through the Wear OS Data Layer,
   which is device to device and never reaches a server. There are no accounts, analytics or ads.
 - Content rating: Utility, Productivity, Communication or Other. Answer No to violence, sexuality,
@@ -73,11 +74,11 @@ ratio and wants 24-bit images with no alpha channel.
 
 ## Review notes
 
-- The watch app is not standalone. It needs the phone companion on the paired phone and AnkiDroid
-  2.24 or newer with a collection.
+- The watch app needs either the phone companion on the paired phone and AnkiDroid 2.24 or newer with
+  a collection, or an account on a self-hosted Anki sync server.
 - Both apps read AnkiDroid through its public `ContentProvider` with the
-  `com.ichi2.anki.permission.READ_WRITE_DATABASE` permission. The manifest declares no network
-  permission.
+  `com.ichi2.anki.permission.READ_WRITE_DATABASE` permission. The phone app declares no
+  network permission.
 - Every screen is dark. The watch app has a tile, a complication and, on Wear OS 7, a home-screen
   widget, so reviewers can check those surfaces without a phone.
 - The description and the in-app About dialog both state that the app is unofficial and not

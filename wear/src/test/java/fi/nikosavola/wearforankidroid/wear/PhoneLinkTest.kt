@@ -8,7 +8,10 @@ import androidx.work.ListenableWorker.Result
 import androidx.work.testing.TestListenableWorkerBuilder
 import com.google.android.gms.wearable.Asset
 import com.google.android.gms.wearable.DataMapItem
+import fi.nikosavola.wearforankidroid.collection.SyncAccount
+import fi.nikosavola.wearforankidroid.collection.SyncServerUrl
 import fi.nikosavola.wearforankidroid.uitest.FakeWearable
+import fi.nikosavola.wearforankidroid.wear.server.ServerAccountStore
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -109,6 +112,18 @@ internal class PhoneLinkTest {
     val told = broadcasts().single { it.action == WearSyncService.ACTION_BATCH_UPDATED }
     assertEquals(1L, told.getLongExtra(WearSyncService.EXTRA_DECK_ID, 0))
     assertEquals(context.packageName, told.`package`)
+  }
+
+  @Test
+  fun `a phone is ignored while the watch has a sync server of its own`() {
+    val server = SyncServerUrl.parse("nas:8080") as SyncServerUrl.Parsed.Valid
+    ServerAccountStore(context).save(SyncAccount(server.url, "user", "key"))
+
+    sendBatch(1, 11)
+    sendDecks(1L to "Biology")
+
+    assertEquals(emptyList<Long>(), poolCardIds())
+    assertEquals(emptyList<Any>(), loadKnownDecks(context.filesDir))
   }
 
   @Test

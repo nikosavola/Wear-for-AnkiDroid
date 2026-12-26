@@ -32,6 +32,9 @@ is a trademark of the AnkiDroid Open Source Team.
   double pinch shows the answer, and a second one grades it Good.
 - Pictures, MathJax and styled cards. The phone draws those, because watches have no browser
   engine.
+- No phone needed with your own
+  [Anki sync server](https://docs.ankiweb.net/manual/sync-server): sign in on the watch, and it keeps
+  the whole collection and syncs it with the server.
 - A tile, a watch face complication and, from Wear OS 7 on, a widget with the cards due.
 - Large text and TalkBack.
 
@@ -49,6 +52,9 @@ Then:
    on the watch and the first sync.
 2. Open the app on the watch and tap a deck.
 
+Without a phone, open the watch app's settings and sign in to your sync server instead. AnkiWeb only
+allows the official apps.
+
 After that, decks sync by themselves every few hours, and your grades go back soon after you stop
 reviewing. To try the app without changing anything in AnkiDroid, turn on read-only mode in the
 phone app's settings.
@@ -56,7 +62,8 @@ phone app's settings.
 ## Privacy
 
 Your cards and grades only travel between your own phone and watch. The apps have no analytics and
-send nothing to the developer or any server. AnkiDroid's own sync with AnkiWeb is separate and set
+send nothing to the developer. The watch contacts a server only if you sign in to an Anki sync server
+on it. AnkiDroid's own sync with AnkiWeb is separate and set
 up there. See the [privacy policy](https://nikosavola.github.io/Wear-for-AnkiDroid/privacy.html).
 
 ## Structure
@@ -81,6 +88,7 @@ flowchart LR
 | `ankidroid-provider/` | Kotlin library for AnkiDroid's ContentProvider, also [for other apps](#library-for-other-apps). |
 | `anki-collection/` | A whole Anki collection on the watch, with Anki's own engine. |
 | `ui-testing/` | Screen checks and task tests for both apps. |
+| `sync-testing/` | Anki's own sync server for the unit tests of `wear/` and `anki-collection/`. |
 | `architecture/` | Tests that keep the two apps and their layers in step. |
 
 [AGENTS.md](AGENTS.md) describes the design in depth, for people as well as agents.

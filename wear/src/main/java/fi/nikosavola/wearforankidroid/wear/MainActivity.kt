@@ -27,6 +27,7 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.wear.compose.foundation.padding
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.navigation3.rememberSwipeDismissableSceneStrategy
+import fi.nikosavola.wearforankidroid.wear.server.ServerSyncWorker
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,8 @@ internal sealed interface WatchScreen {
 
   data object About : WatchScreen
 
+  data object SyncServer : WatchScreen
+
   /** The card in front of the user; falls back to the finished recap if the queue empties. */
   data object Review : WatchScreen
 }
@@ -65,7 +68,7 @@ class MainActivity : ComponentActivity() {
   // recreation; this Activity stays the review/sync controller (TTS, Data Layer, receiver).
   internal val vm: WatchViewModel by viewModels()
 
-  internal val reviewSession: ReviewSession?
+  internal val reviewSession: ReviewSessionInterface?
     get() = vm.reviewSession
 
   internal var cardCompletedTrigger: Int
@@ -105,8 +108,11 @@ class MainActivity : ComponentActivity() {
   internal val activeDeckId: Long?
     get() = vm.activeDeckId
 
-  // Phone-communication failure to surface as a transient M3 dialog; null means no failure showing.
+  internal var signingIn by mutableStateOf(false)
+
+  // Failures to surface as a transient M3 dialog; null means none is showing.
   internal var phoneFailure by mutableStateOf<String?>(null)
+  internal var serverFailure by mutableStateOf<String?>(null)
   // Whether a connected phone has the companion app; null while no phone is connected or unknown.
   internal var phoneCompanionPresent by mutableStateOf<Boolean?>(null)
 
@@ -184,6 +190,7 @@ class MainActivity : ComponentActivity() {
     updateOutstandingCount()
     refreshPhoneCompanion()
     scope.launch { sendTextScale(this@MainActivity) }
+    scope.launch { followServerSyncs() }
 
     // Catch-up flush for grades from an earlier session that never got an explicit sync (backed out
     // of a review, or the send failed out of range). They would otherwise sit buffered until the
@@ -247,6 +254,7 @@ class MainActivity : ComponentActivity() {
 
   override fun onStop() {
     super.onStop()
+    if (serverDecks.isActive) ServerSyncWorker.now(this)
     // Leaving mid-session hands the buffered grades over without waiting for the next launch.
     AnswerUploadWorker.scheduleNow(this)
     // Grades change the due counts the tile, complication and widget show, so refresh them once on
@@ -306,10 +314,9 @@ class MainActivity : ComponentActivity() {
     vm.viewModelScope.launch {
       try {
         val nowMs = systemWatchClock.nowMs()
-        val offset = utcOffsetSecs(nowMs)
         // Building today's queue from the pool is blocking SQLite work; keep it off the main
         // thread.
-        val session = withContext(Dispatchers.IO) { ReviewSession.fromPool(deckId, nowMs, offset) }
+        val session = withContext(Dispatchers.IO) { openSession(app, deckId, nowMs) }
         vm.replaceSession(session, deckId)
         // Already on top when a learn-new-cards request reloads the deck.
         if (backStack.lastOrNull() != WatchScreen.Review) backStack.add(WatchScreen.Review)
@@ -335,13 +342,22 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  /** Study [count] new cards of [deckId] beyond today's limit. */
+  internal fun learnNewCards(deckId: Long, count: Int) {
+    if (!serverDecks.isActive) return requestNewCardsFromPhone(deckId, count)
+    vm.viewModelScope.launch {
+      serverDecks.allowMoreNewCards(deckId, count)
+      loadDeckSession(deckId, toastIfEmptyNew = true)
+    }
+  }
+
   /** Pick a deck: open it offline if it is pooled, otherwise download it from the phone. */
   internal fun selectDeck(deckId: Long) {
     download = null
     if (vm.resumeReview(deckId)) return
     scope.launch {
       try {
-        val pooled = withContext(Dispatchers.IO) { poolHasDeck(deckId) }
+        val pooled = serverDecks.isActive || withContext(Dispatchers.IO) { poolHasDeck(deckId) }
         if (pooled) {
           loadDeckSession(deckId)
         } else {
@@ -454,7 +470,7 @@ class MainActivity : ComponentActivity() {
   }
 
   internal fun answerCardSafely(
-    session: ReviewSession,
+    session: ReviewSessionInterface,
     ease: Int,
     duration: Long,
     onDone: () -> Unit = {},
@@ -464,13 +480,20 @@ class MainActivity : ComponentActivity() {
     vm.viewModelScope.launch {
       try {
         Log.d(TAG, "Answering card with ease: $ease, duration: $duration")
-        kotlinx.coroutines.withContext(Dispatchers.IO) { session.answerCard(ease, duration) }
+        withContext(Dispatchers.IO) {
+          session.answerCard(ease, duration)
+          if (serverDecks.isActive) serverDecks.refreshCounts()
+        }
         updateOutstandingCount()
         // The grade moved the card in the pool, so the picker's due counts are stale.
         vm.loadDecks()
         // Hand the grade over soon without putting on every single answer (each put triggers a full
         // write-back pass on the phone).
-        AnswerUploadWorker.scheduleDebounced(app)
+        if (serverDecks.isActive) {
+          ServerSyncWorker.afterGrade(app)
+        } else {
+          AnswerUploadWorker.scheduleDebounced(app)
+        }
         cardCompletedTrigger++ // Increment to force recomposition of the review screen!
       } catch (e: CancellationException) {
         throw e
@@ -478,6 +501,7 @@ class MainActivity : ComponentActivity() {
         // The core restores the card on a failed buffer write (loud-failure contract) so the user
         // can re-grade. Tell them, or the screen sits on the same card and looks dead.
         Log.e(TAG, "Failed to answer card securely via Rust FFI: ${e.message}", e)
+        if (serverDecks.isActive) cardCompletedTrigger++
         Toast.makeText(app, "Couldn't save review, try again", Toast.LENGTH_SHORT).show()
       } finally {
         onDone()
@@ -488,12 +512,15 @@ class MainActivity : ComponentActivity() {
   /**
    * Undo the last grade: Rust steps the queue back and drops the buffered answer; refresh the UI.
    */
-  internal fun undoLastAnswer(session: ReviewSession) {
+  internal fun undoLastAnswer(session: ReviewSessionInterface) {
     vm.viewModelScope.launch {
       try {
-        withContext(Dispatchers.IO) { session.undoLastAnswer() }
+        withContext(Dispatchers.IO) {
+          session.undoLastAnswer()
+          if (serverDecks.isActive) serverDecks.refreshCounts()
+        }
         updateOutstandingCount()
-        launch { withdrawUndoneAnswer(applicationContext) }
+        if (!serverDecks.isActive) launch { withdrawUndoneAnswer(applicationContext) }
         // Undo reverted the card in the pool, so the picker's due counts are stale.
         vm.loadDecks()
         cardCompletedTrigger++ // recompose the review screen onto the restored card
@@ -550,12 +577,19 @@ class MainActivity : ComponentActivity() {
                 entry<WatchScreen.Decks> { WelcomeScreen(it.folderPath) }
                 entry<WatchScreen.Settings> { SettingsScreen() }
                 entry<WatchScreen.About> { AboutScreen() }
+                entry<WatchScreen.SyncServer> { SyncServer() }
                 entry<WatchScreen.Review> { ReviewScreen() }
               },
           )
           // Drawn after the navigation host so a phone-communication failure overlays whichever
           // screen is on top.
-          PhoneFailureDialog(phoneFailure) { phoneFailure = null }
+          FailureDialog(
+            message = phoneFailure ?: serverFailure,
+            isPhone = phoneFailure != null,
+          ) {
+            phoneFailure = null
+            serverFailure = null
+          }
         }
         LaunchedEffect(reviewSession, cardCompletedTrigger, backStack.lastOrNull()) {
           refreshOngoing()

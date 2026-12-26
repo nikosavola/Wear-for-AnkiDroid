@@ -34,6 +34,7 @@ import androidx.wear.compose.material3.lazy.ResponsiveTransformationSpec
 import androidx.wear.compose.material3.lazy.TransformationSpec
 import androidx.wear.compose.material3.lazy.TransformationVariableSpec
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import kotlin.math.sqrt
 
 // Shared Wear UI helpers used by every scrollable screen. Top-level (no Activity state) so screens
 // extracted out of MainActivity can reuse them.
@@ -146,6 +147,22 @@ fun ListTitle(text: String, modifier: Modifier = Modifier) {
       ),
   )
 }
+
+/**
+ * Bottom space for a list that ends in a full-width button, so its corners clear the round edge.
+ */
+@Composable
+fun lastButtonClearance(widthFraction: Float): Dp {
+  val screen = LocalConfiguration.current
+  if (!screen.isScreenRound) return 0.dp
+  // Where the button's rounded corners touch the screen's edge from inside.
+  val radius = screen.screenWidthDp / 2f
+  val inner = radius - BUTTON_CORNER_DP
+  val across = radius * widthFraction - BUTTON_CORNER_DP
+  return (inner - sqrt((inner * inner - across * across).coerceAtLeast(0f))).dp
+}
+
+private const val BUTTON_CORNER_DP = 26f
 
 /** The label of a button. Material centers one that wraps, next to labels that don't. */
 @Composable
