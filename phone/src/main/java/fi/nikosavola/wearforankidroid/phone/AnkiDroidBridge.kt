@@ -46,6 +46,8 @@ class AnkiDroidBridge(
     private const val TAG = "AnkiDroidBridge"
     private const val NO_FRONT_TEXT = "No Front Text"
     private const val NO_BACK_TEXT = "No Back Text"
+    // Anki allows fewer, and note ids are times in milliseconds, so the product fits.
+    private const val MAX_CARDS_PER_NOTE = 100_000L
 
     fun stripBase64Images(html: String): String {
       val regex = Regex("data:image/[^;]+;base64,[a-zA-Z0-9+/=\\s\\r\\n]+")
@@ -126,12 +128,18 @@ class AnkiDroidBridge(
         ?: CollectionFacts(provider, now).also { facts = it }
     }
 
+  /**
+   * An id for a card that came without one. The watch keeps its cards by id, so each needs its own,
+   * the same at every sync and below zero, where no real one is.
+   */
+  private fun standInId(noteId: Long, ord: Int): Long = -(noteId * MAX_CARDS_PER_NOTE + ord)
+
   /** A card as the pool ships it, without interval labels (the watch works those out). */
   private fun cardOf(card: ProviderCard, decks: PoolDecks): WearosCard {
     val (front, back) = sidesOf(card)
     val state = stateOf(card, decks.configOf(card))
     return WearosCard(
-      id = card.id ?: 0L,
+      id = card.id ?: standInId(card.noteId, card.ord),
       noteId = card.noteId,
       ord = card.ord,
       front = front,
@@ -348,7 +356,7 @@ class AnkiDroidBridge(
       val card =
         provider.card(scheduled.noteId, scheduled.ord)?.let { cardOf(it, decks) }
           ?: WearosCard(
-            id = 0L,
+            id = standInId(scheduled.noteId, scheduled.ord),
             noteId = scheduled.noteId,
             ord = scheduled.ord,
             front = NO_FRONT_TEXT,
