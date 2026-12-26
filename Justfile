@@ -7,6 +7,8 @@ max_workers := env('JUST_MAX_WORKERS', '2')
 sdk := env('ANDROID_HOME', env('ANDROID_SDK_ROOT', if os() == 'macos' { env('HOME') + '/Library/Android/sdk' } else { env('HOME') + '/Android/Sdk' }))
 gradle := 'ANDROID_HOME="' + sdk + '" ./gradlew --max-workers=' + max_workers
 adb := sdk + '/platform-tools/adb'
+# A Python with Anki's own library and sync server, which the sync tests run against.
+anki_python := env('ANKI_PYTHON', justfile_directory() / 'build/anki/bin/python')
 # The phone and wear apps share one applicationId on purpose, because the Wearable Data Layer only
 # reaches an app with the same package name on the other device. They never share a device, so the
 # ids never collide.
@@ -90,8 +92,17 @@ vendor-check:
 
 # Run the host-JVM (Robolectric, MockK) unit tests and the Konsist architecture rules
 [group('test')]
-test:
-    {{ gradle }} :phone:testDebugUnitTest :wear:testDebugUnitTest :ankidroid-provider:testDebugUnitTest :architecture:testDebugUnitTest
+test: _anki
+    ANKI_PYTHON="{{ anki_python }}" {{ gradle }} :phone:testDebugUnitTest :wear:testDebugUnitTest :ankidroid-provider:testDebugUnitTest :anki-collection:testDebugUnitTest :architecture:testDebugUnitTest
+
+# Install Anki for the tests, once
+_anki:
+    @[ -x "{{ anki_python }}" ] || (uv venv --quiet --python 3.13 build/anki && uv pip install --quiet --python build/anki anki==26.5)
+
+# Run only the tests that sync with a real Anki server, which they start themselves
+[group('test')]
+test-sync: _anki
+    ANKI_PYTHON="{{ anki_python }}" {{ gradle }} :anki-collection:testDebugUnitTest :wear:testDebugUnitTest --tests '*.server.*'
 
 # Check every watch and phone screen and what each watch task costs in taps, and save frames to look at
 [group('test')]
@@ -110,6 +121,19 @@ check-watch serial='emulator-5554':
     {{ adb }} -s {{ serial }} install -r wear/build/outputs/apk/androidTest/debug/wear-debug-androidTest.apk
     scripts/check-watch.py {{ serial }}
 
+# Use the watch app without a phone on a Wear emulator, against a sync server on this computer
+[group('test')]
+check-sync-server serial='emulator-5554':
+    {{ gradle }} :wear:assembleDebug :wear:assembleDebugAndroidTest
+    {{ adb }} -s {{ serial }} install -r wear/build/outputs/apk/debug/wear-debug.apk
+    {{ adb }} -s {{ serial }} install -r wear/build/outputs/apk/androidTest/debug/wear-debug-androidTest.apk
+    uv run scripts/check-sync-server.py {{ serial }}
+
+# Run a sync server with sample cards to sign in to by hand. Pass --lan to reach it from a real watch
+[group('test')]
+sync-server *args:
+    uv run scripts/anki_server.py {{ args }}
+
 # Run the instrumented phone tests against a device with AnkiDroid installed. They skip without it
 [group('test')]
 test-instrumented serial='emulator-5556':
@@ -117,10 +141,10 @@ test-instrumented serial='emulator-5556':
 
 # Full local gate: lint, build, host tests and the Rust suite, matching CI
 [group('test')]
-verify:
-    {{ gradle }} lintAll :phone:assembleDebug :wear:assembleDebug \
+verify: _anki
+    ANKI_PYTHON="{{ anki_python }}" {{ gradle }} lintAll :phone:assembleDebug :wear:assembleDebug \
         :phone:testDebugUnitTest :wear:testDebugUnitTest :ankidroid-provider:testDebugUnitTest \
-        :architecture:testDebugUnitTest --no-daemon
+        :anki-collection:testDebugUnitTest :architecture:testDebugUnitTest --no-daemon
     cargo test --manifest-path core/Cargo.toml
 
 # Recapture the README and Play watch screenshots from a Wear OS emulator with demo decks seeded on it

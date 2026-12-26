@@ -103,6 +103,7 @@ flowchart LR
 ├── bindings/            # Auto-generated Kotlin UniFFI binders (gitignored)
 ├── phone/               # Android companion phone app: ContentProvider client and sync service
 ├── ui-testing/          # Screen checks and task journeys shared by the phone and wear unit tests
+├── sync-testing/        # Anki's own sync server for the unit tests of wear and anki-collection
 └── wear/                # Android Wear OS watch app: Compose UI, tile, complication and widget
 ```
 

@@ -15,6 +15,9 @@ android {
 
 kotlin { jvmToolchain(21) }
 
+// The rules read the sources of the other modules, which Gradle doesn't see as inputs.
+tasks.withType<Test>().configureEach { outputs.upToDateWhen { false } }
+
 dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.konsist)

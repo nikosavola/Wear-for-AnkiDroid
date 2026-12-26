@@ -1,0 +1,233 @@
+package fi.nikosavola.wearforankidroid.wear.server
+
+import android.Manifest
+import android.content.Context
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.ListenableWorker.Result
+import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.testing.WorkManagerTestInitHelper
+import fi.nikosavola.wearforankidroid.synctest.SyncServerRule
+import fi.nikosavola.wearforankidroid.uitest.Journey
+import fi.nikosavola.wearforankidroid.wear.MainActivity
+import fi.nikosavola.wearforankidroid.wear.WatchScreen
+import fi.nikosavola.wearforankidroid.wear.deckSummariesNow
+import fi.nikosavola.wearforankidroid.wear.serverDecks
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The watch app without a phone, by touch, against Anki's own sync server. The checks read what
+ * another client gets from that server.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w227dp-h227dp-small-notlong-round-watch-xhdpi")
+internal class SyncServerJourneyTest {
+  @get:Rule(order = 0) val folder = TemporaryFolder()
+
+  @get:Rule(order = 1) val server = SyncServerRule { folder.root }
+
+  @get:Rule(order = 2)
+  val workManager: ExternalResource =
+    object : ExternalResource() {
+      override fun before() =
+        WorkManagerTestInitHelper.initializeTestWorkManager(
+          ApplicationProvider.getApplicationContext<Context>(),
+        )
+    }
+
+  @get:Rule(order = 3) val rule = createAndroidComposeRule<MainActivity>()
+
+  private val journey by lazy { Journey(rule, File("build/journeys/sync-server")) }
+
+  private val activity
+    get() = rule.activity
+
+  private val decks
+    get() = activity.serverDecks
+
+  @Before
+  fun allowNotifications() {
+    shadowOf(activity).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+  }
+
+  // Closes the collection, which outlives the activity.
+  @After
+  fun signOut() {
+    runBlocking { decks.signOut() }
+  }
+
+  private fun type(field: Int, text: String) {
+    rule.onAllNodes(hasSetTextAction())[field].performScrollTo().performTextReplacement(text)
+  }
+
+  private fun signInAs(password: String) {
+    type(0, server.url.value)
+    type(1, "user")
+    type(2, password)
+    journey.tap(Regex("^Sign in$"))
+  }
+
+  private fun signIn() {
+    server.client("seed")
+    rule.runOnUiThread { activity.pushScreen(WatchScreen.SyncServer) }
+    signInAs("pass")
+    journey.await(Regex("Synced"))
+    journey.back()
+    journey.await(Regex("Science"))
+  }
+
+  private fun openLanguages() {
+    journey.tap(Regex("Languages"))
+    journey.tap(Regex("Japanese"))
+    awaitQuestion()
+  }
+
+  private fun awaitQuestion() =
+    rule.waitUntil(WAIT_MILLIS) {
+      activity.backStack.lastOrNull() == WatchScreen.Review &&
+        activity.reviewSession?.isRevealed() == false
+    }
+
+  private fun currentCard(): Long? = activity.reviewSession?.getCurrentCard()?.id
+
+  private fun grade(label: String) {
+    val before = activity.cardCompletedTrigger
+    journey.tapCenter()
+    journey.tap(Regex("\\b$label\\b"))
+    rule.waitUntil(WAIT_MILLIS) { activity.cardCompletedTrigger > before }
+  }
+
+  private fun syncInBackground(): Result = runBlocking {
+    TestListenableWorkerBuilder<ServerSyncWorker>(activity).build().doWork()
+  }
+
+  private fun dueIn(deck: String): Int? =
+    activity.deckSummariesNow().firstOrNull { it.name == deck }?.dueNow
+
+  /** The buttons pressed, oldest first, as another client sees them. */
+  private fun gradesOnServer(): List<Int> =
+    server.dump().getJSONArray("reviews").let { rows ->
+      List(rows.length()) { rows.getJSONArray(it).getInt(EASE) }
+    }
+
+  private fun JSONArray.ids(): List<Long> = List(length()) { getJSONArray(it).getLong(0) }
+
+  @Test
+  fun `sign in, review, undo and sync`() {
+    server.client("seed")
+    journey.tap(Regex("Sync server"))
+    signInAs("wrong")
+    journey.await(Regex("Wrong"))
+    rule.runOnUiThread { activity.phoneFailure = null }
+    assertFalse(decks.isActive)
+
+    signInAs("pass")
+    journey.await(Regex("Synced"))
+    journey.back()
+    openLanguages()
+    grade("Easy")
+    val second = currentCard()
+    grade("Again")
+    journey.tap(Regex("^Undo"))
+    rule.waitUntil(WAIT_MILLIS) { currentCard() == second }
+    grade("Good")
+
+    assertEquals(emptyList<Int>(), gradesOnServer())
+    assertEquals(Result.success(), syncInBackground())
+    assertEquals(listOf(4, 3), gradesOnServer())
+    journey.finish("sign in and review")
+  }
+
+  @Test
+  fun `cards added elsewhere arrive during a review, which goes on`() {
+    signIn()
+    openLanguages()
+    journey.tapCenter()
+    val card = currentCard()
+    server.client("add")
+
+    assertEquals(Result.success(), syncInBackground())
+
+    rule.waitUntil(WAIT_MILLIS) { dueIn("Languages::Japanese") == SEEDED + 1 }
+    rule.waitForIdle()
+    assertEquals(card, currentCard())
+    assertTrue(activity.reviewSession?.isRevealed() == true)
+    assertEquals(SEEDED + 2, server.dump().getJSONArray("cards").ids().distinct().size)
+  }
+
+  @Test
+  fun `reviews wait while the server is away`() {
+    signIn()
+    openLanguages()
+    server.stop()
+    grade("Good")
+
+    assertEquals(Result.retry(), syncInBackground())
+    grade("Easy")
+
+    server.start()
+    assertEquals(Result.success(), syncInBackground())
+    assertEquals(listOf(3, 4), gradesOnServer())
+  }
+
+  @Test
+  fun `the server's copy is only taken when the user asks for it`() {
+    signIn()
+    openLanguages()
+    grade("Easy")
+    server.client("reset")
+    syncInBackground()
+    assertEquals(SEEDED - 1, dueIn("Languages::Japanese"))
+
+    rule.runOnUiThread { activity.pushScreen(WatchScreen.SyncServer) }
+    journey.await(Regex("Can't merge"))
+    journey.tap(Regex("Use server's copy"))
+
+    rule.waitUntil(WAIT_MILLIS) { dueIn("Languages::Japanese") == SEEDED }
+    journey.await(Regex("Synced"))
+    assertEquals(emptyList<Int>(), gradesOnServer())
+  }
+
+  @Test
+  fun `signing out removes the decks and the password key`() {
+    signIn()
+    rule.runOnUiThread { activity.pushScreen(WatchScreen.SyncServer) }
+    journey.tap(Regex("^Sign out$"))
+    journey.tap(Regex("^Sign out anyway$"))
+    rule.waitUntil(WAIT_MILLIS) { !decks.isActive }
+    rule.waitForIdle()
+
+    assertEquals(emptyList<Any>(), activity.deckSummariesNow())
+    assertFalse(File(activity.noBackupFilesDir, "collection").exists())
+    assertEquals(null, ServerAccountStore(activity).load())
+    assertEquals(SEEDED + 1, server.dump().getJSONArray("cards").length())
+  }
+
+  private companion object {
+    const val WAIT_MILLIS = 10_000L
+    const val EASE = 2
+
+    // Cards that scripts/anki-sync-client.py puts in Languages::Japanese. One more is in Science.
+    const val SEEDED = 5
+  }
+}

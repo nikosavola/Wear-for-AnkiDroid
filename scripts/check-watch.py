@@ -12,50 +12,12 @@ import sys
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from pathlib import Path
 
-from watch import PKG, SETTLE_S, Watch
+from device_check import Check
+from watch import SETTLE_S, Watch
 
-OUT = Path(__file__).resolve().parent.parent / "wear/build/device-check"
-WAIT_S = 10
 # The largest size Wear OS offers.
 LARGE_FONT = 1.24
-
-
-class Check:
-    def __init__(self, watch: Watch) -> None:
-        self.watch = watch
-        self.failures: list[str] = []
-        OUT.mkdir(parents=True, exist_ok=True)
-        for old in OUT.glob("*.png"):
-            old.unlink()
-
-    def expect(self, step: str, *labels: str) -> None:
-        """Wait until something on screen starts with each label, then keep a frame."""
-        missing = list(labels)
-        deadline = time.monotonic() + WAIT_S
-        while missing and time.monotonic() < deadline:
-            seen = [text for text, _, _ in self.watch.elements()]
-            missing = [label for label in labels if not any(s.startswith(label) for s in seen)]
-        number = len(list(OUT.glob("*.png")))
-        frame = OUT / f"{number:02d}-{step.replace(' ', '-')}.png"
-        frame.write_bytes(self.watch.adb("exec-out", "screencap", "-p"))
-        self.report(step, f"no {missing}" if missing else None)
-
-    def expect_ongoing(self, step: str, showing: bool) -> None:
-        active = PKG in self.watch.shell("cmd notification list")
-        self.report(step, None if active == showing else f"notification showing: {active}")
-
-    def report(self, step: str, problem: str | None) -> None:
-        print(f"FAIL {step}: {problem}" if problem else f"ok   {step}")
-        if problem:
-            self.failures.append(step)
-
-    def tap_middle(self) -> None:
-        middle = self.watch.size() // 2
-        # Above the centre, where neither the grades nor the hint are.
-        self.watch.shell(f"input tap {middle} {middle * 9 // 10}")
-        time.sleep(SETTLE_S)
 
 
 @contextmanager
@@ -72,7 +34,7 @@ def main() -> None:
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     watch = Watch(sys.argv[1])
-    check = Check(watch)
+    check = Check(watch, "device-check")
 
     watch.seed()
     watch.launch()
@@ -114,9 +76,7 @@ def main() -> None:
         check.tap_middle()
         check.expect("large text answer", "Again")
 
-    print(f"frames: {OUT}")
-    if check.failures:
-        sys.exit(f"{len(check.failures)} failed: {', '.join(check.failures)}")
+    check.finish()
 
 
 if __name__ == "__main__":

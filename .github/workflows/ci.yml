@@ -95,7 +95,7 @@ jobs:
       - name: Run Rust Core Tests
         run: cargo test --manifest-path core/Cargo.toml
       - name: Install Anki
-        # Its library and sync server, for the tests of :anki-collection.
+        # Its library and sync server, for the sync tests of :anki-collection and :wear.
         run: |
           python3 -m venv "$RUNNER_TEMP/anki"
           "$RUNNER_TEMP/anki/bin/pip" install --quiet anki==26.5

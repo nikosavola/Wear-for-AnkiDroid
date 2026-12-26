@@ -14,6 +14,8 @@ android {
     targetCompatibility = JavaVersion.VERSION_21
   }
 
+  sourceSets { getByName("test") { kotlin.directories.add("../sync-testing") } }
+
   testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
