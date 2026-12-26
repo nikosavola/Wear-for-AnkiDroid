@@ -83,6 +83,9 @@ fn test_math_renders_as_readable_text() {
     assert_eq!(clean_html(nested), "√(2)/2 + (a/b)/c");
     let powers = "\\(x^\\alpha + y^{2n} + z_{\\frac{1}{2}}\\)".to_string();
     assert_eq!(clean_html(powers), "x^α + y^2n + z_1/2");
+    let spaced =
+        "\\(\\left( a\\,b \\right) \\% \\begin{array}{l} x \\\\ y \\end{array}\\)".to_string();
+    assert_eq!(clean_html(spaced), "( a b ) % l x   y");
     // Unterminated math is left verbatim rather than eating the rest of the card.
     assert_eq!(clean_html("a \\(b".to_string()), "a \\(b");
 }
