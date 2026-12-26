@@ -165,7 +165,7 @@ private fun TransformingLazyColumnScope.emptyDeckPrompt(
       colors = ButtonDefaults.filledTonalButtonColors(),
       transformation = SurfaceTransformation(transformSpec),
       modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
-      label = { Text(stringResource(R.string.try_demo_deck)) },
+      label = { ButtonLabel(stringResource(R.string.try_demo_deck)) },
     )
   }
 }
@@ -189,7 +189,7 @@ private fun TransformingLazyColumnScope.staleReviewsItem(
           color = MaterialTheme.colorScheme.error,
         )
       },
-      label = { Text(pluralStringResource(R.plurals.sync_reviews, count, count)) },
+      label = { ButtonLabel(pluralStringResource(R.plurals.sync_reviews, count, count)) },
     )
   }
 }
@@ -279,7 +279,7 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
           colors = ButtonDefaults.filledTonalButtonColors(),
           icon = { Icon(painterResource(R.drawable.ic_settings), contentDescription = null) },
           modifier = Modifier.fillMaxWidth(0.9f),
-          label = { Text("Settings") },
+          label = { ButtonLabel("Settings") },
         )
       }
     }
