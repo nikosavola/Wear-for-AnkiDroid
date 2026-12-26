@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.os.Looper
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.google.android.gms.wearable.Asset
@@ -137,6 +138,9 @@ internal class PhoneSyncJourneyTest {
 
   @Test
   fun `the sync button asks for the decks and shows the new list`() {
+    // Material leaves the icon out of a button that is squeezed below this.
+    val button = rule.onNodeWithContentDescription("Sync with phone").fetchSemanticsNode()
+    assertTrue(button.boundsInRoot.height >= 36 * rule.density.density)
     journey.tap(Regex("Sync with phone"))
     awaitMessage(WearPaths.REQUEST_DECKS)
     rule.waitUntil(5_000) {

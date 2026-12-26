@@ -1,12 +1,9 @@
 package fi.nikosavola.wearforankidroid.wear
 
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -21,8 +18,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.wear.compose.material3.Card
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
@@ -47,31 +44,12 @@ fun FolderCard(
   onLongClick: (() -> Unit)? = null,
   transformation: SurfaceTransformation? = null,
 ) {
-  Card(
-    onClick = onClick,
-    onLongClick = onLongClick,
-    onLongClickLabel = onLongClick?.let { "More options" },
-    transformation = transformation,
-    modifier = modifier,
-  ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Icon(
-        painter = painterResource(id = R.drawable.ic_folder),
-        contentDescription = null,
-        modifier = Modifier.size(22.dp),
-        tint = MaterialTheme.colorScheme.primary,
-      )
-      Spacer(modifier = Modifier.width(10.dp))
-      Column {
-        Text(
-          text = name,
-          style = MaterialTheme.typography.bodyMedium,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
-        )
-        CardsReadyText(dueNow, whenUnknown = "Folder")
-      }
-    }
+  DeckRowButton(name, dueNow, "Folder", onClick, onLongClick, transformation, modifier) {
+    Icon(
+      painter = painterResource(id = R.drawable.ic_folder),
+      contentDescription = null,
+      tint = MaterialTheme.colorScheme.primary,
+    )
   }
 }
 
@@ -88,23 +66,31 @@ fun DeckCard(
   onLongClick: (() -> Unit)? = null,
   transformation: SurfaceTransformation? = null,
 ) {
-  Card(
+  DeckRowButton(label, dueNow, "Tap to download", onClick, onLongClick, transformation, modifier)
+}
+
+@Composable
+private fun DeckRowButton(
+  name: String,
+  dueNow: Int?,
+  whenUnknown: String,
+  onClick: () -> Unit,
+  onLongClick: (() -> Unit)?,
+  transformation: SurfaceTransformation?,
+  modifier: Modifier = Modifier,
+  icon: (@Composable BoxScope.() -> Unit)? = null,
+) {
+  Button(
     onClick = onClick,
     onLongClick = onLongClick,
     onLongClickLabel = onLongClick?.let { "More options" },
+    colors = ButtonDefaults.filledTonalButtonColors(),
     transformation = transformation,
     modifier = modifier,
-  ) {
-    Column {
-      Text(
-        text = label,
-        style = MaterialTheme.typography.bodyMedium,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-      )
-      CardsReadyText(dueNow, whenUnknown = "Tap to download")
-    }
-  }
+    icon = icon,
+    secondaryLabel = { CardsReadyText(dueNow, whenUnknown) },
+    label = { Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+  )
 }
 
 @Composable
