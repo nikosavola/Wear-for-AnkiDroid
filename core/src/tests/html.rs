@@ -49,6 +49,15 @@ fn test_html_for_display_scales_font_sizes() {
         "<div style=\"font-size:2em\"><span style=\"font-size:150%\">\
             <annotation fs=\"3\">x</annotation></span><annotation fs=\"2\">y</annotation></div>"
     );
+    // A size in px replaces the one around it. 36/18 = 2 and 18/18 is the plain text size.
+    let absolute = "<div style=\"font-size:36px\">a<b style=\"font-size: 18px !important ;\">b</b>\
+                    <i style=\"font-size:50%\">c</i><u style=\"font-size:27px\">d</u></div>";
+    assert_eq!(
+        html_for_display(absolute.to_string()),
+        "<div style=\"font-size:36px\"><annotation fs=\"2\">a</annotation>\
+            <b style=\"font-size: 18px !important ;\">b</b><i style=\"font-size:50%\">c</i>\
+            <u style=\"font-size:27px\"><annotation fs=\"1.5\">d</annotation></u></div>"
+    );
     // The legacy font-size attribute ladder (Chrome's, over the same base).
     let legacy = "<font size=\"7\">大</font>".to_string();
     assert_eq!(
