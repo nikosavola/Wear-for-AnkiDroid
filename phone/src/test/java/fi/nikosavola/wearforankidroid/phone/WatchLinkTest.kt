@@ -4,9 +4,6 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.gms.wearable.DataMapItem
 import fi.nikosavola.wearforankidroid.uitest.FakeWearable
-import io.mockk.coEvery
-import io.mockk.coVerify
-import io.mockk.spyk
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -268,14 +265,23 @@ class WatchLinkTest {
 
   private fun card(front: String) = WearosCard(11, 7, 0, front, "back", 4, listOf("1m"))
 
-  private fun drawing(png: ByteArray = byteArrayOf(1, 2)) =
-    spyk(CardBitmapRenderer(context)).also {
-      coEvery { it.render(any(), any(), any(), any(), any()) } returns png
-    }
+  /** Draws every side as [png], and remembers the text size it was asked for. */
+  private inner class FakeRenderer(var png: ByteArray? = byteArrayOf(1, 2)) :
+    CardBitmapRenderer(context) {
+    val textZooms = mutableListOf<Int>()
+
+    override suspend fun render(
+      html: String,
+      ord: Int,
+      css: String?,
+      width: Int,
+      textZoom: Int,
+    ): ByteArray? = png.also { textZooms += textZoom }
+  }
 
   @Test
   fun `a side that needs a picture gets one, and the plain side doesn't`() = runBlocking {
-    drawing().syncBitmapsForBatch(batchOf(card(BORDERED)))
+    FakeRenderer().syncBitmapsForBatch(batchOf(card(BORDERED)))
 
     assertEquals(setOf("/card_image/11/front"), link.paths)
     assertArrayEquals(byteArrayOf(1, 2), link.asset("/card_image/11/front", "image_asset"))
@@ -283,23 +289,22 @@ class WatchLinkTest {
 
   @Test
   fun `a picture is drawn again only when something about it changed`() = runBlocking {
-    val renderer = drawing()
+    val renderer = FakeRenderer()
     val cards = batchOf(card(BORDERED))
 
     repeat(2) { renderer.syncBitmapsForBatch(cards) }
-    assertEquals(1, link.puts.size)
+    assertEquals(listOf(100), renderer.textZooms)
 
     renderer.syncBitmapsForBatch(cards) { ".card { color: red }" }
     link.hold("/text_scale") { dataMap.putInt("percent", 150) }
     renderer.syncBitmapsForBatch(cards) { ".card { color: red }" }
 
-    coVerify(exactly = 3) { renderer.render(any(), any(), any(), any(), any()) }
-    coVerify(exactly = 1) { renderer.render(any(), any(), any(), any(), textZoom = 150) }
+    assertEquals(listOf(100, 100, 150), renderer.textZooms)
   }
 
   @Test
   fun `a card edited down to plain text loses its picture`() = runBlocking {
-    val renderer = drawing()
+    val renderer = FakeRenderer()
     renderer.syncBitmapsForBatch(batchOf(card(BORDERED)))
 
     renderer.syncBitmapsForBatch(batchOf(card("plain")))
@@ -309,12 +314,11 @@ class WatchLinkTest {
 
   @Test
   fun `a picture that couldn't be drawn is tried again at the next sync`() = runBlocking {
-    val renderer = drawing()
-    coEvery { renderer.render(any(), any(), any(), any(), any()) } returns null
+    val renderer = FakeRenderer(png = null)
     renderer.syncBitmapsForBatch(batchOf(card(BORDERED)))
     assertEquals(emptySet<String>(), link.paths)
 
-    coEvery { renderer.render(any(), any(), any(), any(), any()) } returns byteArrayOf(3)
+    renderer.png = byteArrayOf(3)
     renderer.syncBitmapsForBatch(batchOf(card(BORDERED)))
 
     assertEquals(setOf("/card_image/11/front"), link.paths)
