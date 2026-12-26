@@ -247,7 +247,7 @@ fn normalize_color(value: &str) -> Option<String> {
     if let Some(hex) = value.strip_prefix('#') {
         let full: String = match hex.len() {
             3 | 4 => hex.chars().take(3).flat_map(|c| [c, c]).collect(),
-            6 | 8 => hex[..6].to_string(),
+            6 | 8 => hex.get(..6)?.to_string(),
             _ => return None,
         };
         return full.chars().all(|c| c.is_ascii_hexdigit()).then(|| format!("#{full}"));
@@ -653,6 +653,44 @@ mod tests {
     }
 
     #[test]
+    fn font_sizes_are_read_in_every_unit() {
+        for (value, size) in [
+            ("20px", Some(FontSize::Px(20.0))),
+            ("15PT !important", Some(FontSize::Px(20.0))),
+            ("1.5em", Some(FontSize::Relative(1.5))),
+            ("150%", Some(FontSize::Relative(1.5))),
+            ("xx-small", Some(FontSize::Px(10.0))),
+            ("medium", Some(FontSize::Px(18.0))),
+            ("xx-large", Some(FontSize::Px(48.0))),
+            ("0px", None),
+            ("-2em", None),
+            ("calc(1px + 2px)", None),
+            ("inherit", None),
+        ] {
+            assert_eq!(parse_font_size(value), size, "{value}");
+        }
+    }
+
+    #[test]
+    fn a_stylesheet_or_card_cut_short_does_no_harm() {
+        let html = r#"<b class="x">t</b>"#;
+        let red = r#"<b class="x" style="color:#ff0000">t</b>"#;
+        for (css, expected) in [
+            (".x { color: red", html),
+            (".x { color: red } .y {", red),
+            (".x { color: red } @media print { .x {", red),
+            ("/* open .x { color: red }", html),
+            (".x { color }", html),
+        ] {
+            assert_eq!(inline_card_css(html.into(), css.into(), 0), expected, "{css}");
+        }
+        for cut in ["t</b", "<b class=\"x", "<b class=x", "a <"] {
+            let out = inline_card_css(cut.into(), ".x { color: red }".into(), 0);
+            assert!(out.starts_with(&cut[..1]), "{cut} became {out}");
+        }
+    }
+
+    #[test]
     fn wrappers_close_with_their_element_through_nesting() {
         let css = ".w { font-weight: 700; text-decoration: underline line-through }";
         let html = r#"<div class="w">a<div>b<br>c</div>d</div>e"#;
@@ -677,6 +715,13 @@ mod tests {
         assert_eq!(normalize_color("rgba(1 2 3 / 50%)").as_deref(), Some("#010203"));
         assert_eq!(normalize_color("#ABC").as_deref(), Some("#AABBCC"));
         assert_eq!(normalize_color("var(--fg)"), None);
+        assert_eq!(normalize_color("#11223344").as_deref(), Some("#112233"));
+        assert_eq!(normalize_color("rgb(300, -5, 7.9)").as_deref(), Some("#ff0007"));
+        for broken in
+            ["#", "#12", "#12345", "#ggg", "#aaaaa\u{e9}a", "rgb(1, 2)", "rgb(a, b, c)", ""]
+        {
+            assert_eq!(normalize_color(broken), None, "{broken}");
+        }
         assert_eq!(
             normalize_color("CornflowerBlue".to_ascii_lowercase().as_str()).as_deref(),
             Some("#6495ed")
