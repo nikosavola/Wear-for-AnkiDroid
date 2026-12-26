@@ -97,9 +97,10 @@ pub fn init_database(db_path: String) -> Result<(), CoreError> {
     migrate_column(&conn, "buffered_answers", "deck_id", "INTEGER NOT NULL DEFAULT 0")?;
     migrate_column(&conn, "buffered_answers", "send_attempts", "INTEGER NOT NULL DEFAULT 0")?;
 
-    // Append-only activity log for the "N reviewed today" counter. It is separate from
+    // Append-only activity log for the "N reviewed today" counter and the pace. It is separate from
     // buffered_answers so it survives the clear that happens once the phone applies them.
     conn.execute("CREATE TABLE IF NOT EXISTS review_log (answered_at INTEGER NOT NULL)", [])?;
+    migrate_column(&conn, "review_log", "time_taken_ms", "INTEGER NOT NULL DEFAULT 0")?;
 
     // The log only answers "how many since local midnight". Pruning beyond a generous window on each
     // init stops it growing one row per review forever on a watch with little storage.
@@ -226,7 +227,10 @@ pub fn insert_answer(tx: &Transaction, answer: &WearosAnswer) -> Result<(), Core
         ],
     )?;
     // Log the activity for the daily counter. It is append-only and never undone or cleared.
-    tx.execute("INSERT INTO review_log (answered_at) VALUES (?1)", params![now])?;
+    tx.execute(
+        "INSERT INTO review_log (answered_at, time_taken_ms) VALUES (?1, ?2)",
+        params![now, answer.time_taken_ms],
+    )?;
     Ok(())
 }
 
@@ -301,15 +305,20 @@ pub fn buffered_answer_stats() -> Result<BufferStats, CoreError> {
 /// watch was put away says nothing about the pace.
 pub const MAX_COUNTED_ANSWER_MS: i64 = 60_000;
 
-/// Mean answer time (ms) over the currently-buffered answers, or `None` when the buffer is empty.
-/// Lets the Tile replace its flat per-card estimate with the user's real observed pace.
+/// How many of the latest reviews tell the pace.
+const PACE_REVIEWS: i64 = 100;
+
+/// Mean answer time (ms) of the latest reviews, or `None` without any. Lets the Tile replace its flat
+/// per-card estimate with the user's real observed pace.
 #[uniffi::export]
 pub fn average_answer_time_ms() -> Result<Option<i64>, CoreError> {
     let conn = get_db_connection()?;
     // AVG over no rows is SQL NULL, which maps to None through Option<f64>.
     let avg: Option<f64> = conn.query_row(
-        "SELECT AVG(MIN(time_taken_ms, ?1)) FROM buffered_answers",
-        params![MAX_COUNTED_ANSWER_MS],
+        "SELECT AVG(MIN(time_taken_ms, ?1)) FROM (
+             SELECT time_taken_ms FROM review_log
+              WHERE time_taken_ms > 0 ORDER BY rowid DESC LIMIT ?2)",
+        params![MAX_COUNTED_ANSWER_MS, PACE_REVIEWS],
         |row| row.get(0),
     )?;
     Ok(avg.map(|a| a.round() as i64))

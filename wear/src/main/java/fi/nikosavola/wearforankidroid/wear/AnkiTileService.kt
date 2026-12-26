@@ -151,9 +151,8 @@ class AnkiTileService : Material3TileService() {
 
   /**
    * Estimated time to clear the queue. The Rust core formats it from the user's real average answer
-   * time (the mean of the locally-buffered reviews) when we have any, and falls back to a flat
-   * per-card estimate otherwise. WearApp.onCreate has already pointed the core at the shared
-   * buffer.
+   * time (the mean of the latest reviews) when we have any, and falls back to a flat per-card
+   * estimate otherwise. WearApp.onCreate has already pointed the core at the shared buffer.
    */
   private fun etaText(count: Int): String {
     val avgMs =

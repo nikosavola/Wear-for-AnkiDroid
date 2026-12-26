@@ -55,6 +55,46 @@ fn test_average_answer_time_ms() {
     }
     assert_eq!(average_answer_time_ms().unwrap(), Some(19_500));
 
+    // The phone took them all. The pace is still known.
+    let sent = get_buffered_answers().unwrap().into_iter().map(|a| a.id).collect();
+    remove_buffered_answers(sent).unwrap();
+    assert_eq!(average_answer_time_ms().unwrap(), Some(19_500));
+
+    let _ = std::fs::remove_file(&db_path);
+}
+
+#[test]
+fn the_pace_follows_the_latest_reviews() {
+    let _guard = db_test_guard();
+    let db_path = std::env::temp_dir().join("test_wearos_pace.db").to_string_lossy().to_string();
+    let _ = std::fs::remove_file(&db_path);
+    // A log from before it kept the time says nothing about the pace.
+    let old = rusqlite::Connection::open(&db_path).unwrap();
+    old.execute_batch(
+        "CREATE TABLE review_log (answered_at INTEGER NOT NULL);
+         INSERT INTO review_log VALUES (strftime('%s', 'now'));",
+    )
+    .unwrap();
+    drop(old);
+    init_database(db_path.clone()).unwrap();
+    assert_eq!(average_answer_time_ms().unwrap(), None);
+    assert_eq!(reviews_since(0).unwrap(), 1);
+
+    let review = |id: usize, time_taken_ms: i64| {
+        save_answer(WearosAnswer {
+            id: format!("pace_{id}"),
+            note_id: 1,
+            ord: 0,
+            ease: 3,
+            time_taken_ms,
+            deck_id: 0,
+        })
+        .unwrap();
+    };
+    (0..20).for_each(|id| review(id, 30_000));
+    (20..120).for_each(|id| review(id, 5_000));
+    assert_eq!(average_answer_time_ms().unwrap(), Some(5_000));
+
     let _ = std::fs::remove_file(&db_path);
 }
 
