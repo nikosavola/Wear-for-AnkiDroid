@@ -109,6 +109,7 @@ tasks
 ksp { arg("appfunctions:aggregateAppFunctions", "true") }
 
 dependencies {
+  implementation(project(":anki-collection"))
   implementation(libs.kotlin.stdlib)
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -144,6 +145,8 @@ dependencies {
   implementation(libs.androidx.appfunctions)
   ksp(libs.androidx.appfunctions.compiler)
 
+  testImplementation(libs.anki.backend)
+  testImplementation(libs.anki.backend.testing)
   testImplementation(libs.junit)
   testImplementation(libs.robolectric)
   testImplementation(libs.mockk)

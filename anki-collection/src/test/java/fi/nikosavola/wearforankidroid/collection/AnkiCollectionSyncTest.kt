@@ -22,8 +22,7 @@ class AnkiCollectionSyncTest {
   @get:Rule val rules: RuleChain = RuleChain.outerRule(folder).around(server)
 
   private val watch by lazy {
-    RustBackendLoader.ensureSetup()
-    AnkiCollection.open(File(folder.root, "watch"))
+    AnkiCollection.open(File(folder.root, "watch"), RustBackendLoader::ensureSetup)
   }
 
   @After

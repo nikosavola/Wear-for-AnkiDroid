@@ -16,6 +16,8 @@ data class DeckCounts(
   val newCards: Int,
   val learning: Int,
   val review: Int,
+  /** Every card, subdecks included. */
+  val totalCards: Int,
 ) {
   val due: Int
     get() = newCards + learning + review
@@ -33,6 +35,9 @@ internal constructor(
 ) {
   val id: Long
     get() = queued.card.id
+
+  val noteId: Long
+    get() = queued.card.noteId
 
   val templateIndex: Int
     get() = queued.card.templateIdx
