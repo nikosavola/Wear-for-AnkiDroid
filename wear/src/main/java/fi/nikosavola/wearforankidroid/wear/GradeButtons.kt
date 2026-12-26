@@ -52,6 +52,7 @@ import androidx.wear.compose.foundation.curvedRow
 import androidx.wear.compose.foundation.padding
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.LocalTextStyle
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.curvedText
@@ -206,6 +207,7 @@ fun GradeEdgeButtons(
         }
       }
     }
+  val labelStyle = curvedLabelStyle(LocalTextStyle.current)
   Box(modifier = modifier.fillMaxSize().then(pillTaps)) {
     // Visual layer: the caller's [chrome] (progress ring etc.) and the pills, cached as one GPU
     // layer so the arcs and rotated glyphs aren't re-rasterized while the card scrolls underneath.
@@ -249,9 +251,9 @@ fun GradeEdgeButtons(
                 )
                 .padding(radial = 4.dp),
           ) {
-            curvedText(text = g.text, color = pill, fontSize = 13.sp)
+            curvedText(text = g.text, color = pill, fontSize = 13.sp, style = labelStyle)
             labels.getOrNull(i)?.let { label ->
-              curvedText(text = label, color = pill, fontSize = 12.sp)
+              curvedText(text = label, color = pill, fontSize = 12.sp, style = labelStyle)
             }
           }
         }

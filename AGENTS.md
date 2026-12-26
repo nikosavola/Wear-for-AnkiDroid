@@ -29,13 +29,13 @@ We use UniFFI and JNA to generate safe Kotlin interfaces from the Rust core:
 ## 4. Build and compilation
 
 ### Prerequisites
-- The Android SDK and NDK are required: SDK platform 37.2, build-tools 37.x, and the pinned `ndk;27.0.12077973`. Install them with `sdkmanager`. The SDK lives at `~/Library/Android/sdk` on macOS and `~/Android/Sdk` on Linux.
-- JDK 21 is the default `JAVA_HOME` for Gradle. CI uses it, and it matches the apps' `VERSION_21` bytecode target. On macOS, `brew install openjdk@21` then `JAVA_HOME=/opt/homebrew/opt/openjdk@21`. On Linux, `/usr/lib/jvm/java-21-openjdk-amd64`. Any JDK 17-26 also works as the launcher JVM, because Gradle 9.4 supports Java up to 26 and the foojay toolchain resolver (1.0.0+) auto-provisions the toolchain. The apps still compile to Java 21 bytecode.
+- The Android SDK and NDK are required: SDK platform 37.2, build-tools 37.x, and the pinned `ndk;30.0.16248370`. Install them with `sdkmanager`. The SDK lives at `~/Library/Android/sdk` on macOS and `~/Android/Sdk` on Linux.
+- JDK 27 is the `JAVA_HOME` for Gradle, in CI too, and the apps compile to Java 27 bytecode. On macOS, `brew install openjdk@27` then `JAVA_HOME=/opt/homebrew/opt/openjdk@27`. The published `:ankidroid-provider` stays at Java 21, so that other projects can use it, and Gradle fetches that JDK by itself (foojay toolchain resolver).
 
 ### Compile the Rust libraries and generate bindings
 To cross-compile the Rust `.so` libraries for Android (`arm64-v8a`, `x86_64`) and generate the Kotlin bindings in one command, run:
 ```bash
-JAVA_HOME=<jdk21> ./gradlew generateBindings
+JAVA_HOME=<jdk27> ./gradlew generateBindings
 ```
 
 You rarely need it by hand. Compiling Kotlin, the unit tests and lint run `generateKotlinBindings`, which only needs the host build, and packaging an APK cross-compiles the `.so` libraries (`compileRustAndroid*`).
@@ -43,7 +43,7 @@ You rarely need it by hand. Compiling Kotlin, the unit tests and lint run `gener
 ### Check that everything compiles
 To check that all Android subprojects compile, run:
 ```bash
-JAVA_HOME=<jdk21> ./gradlew compileDebugKotlin
+JAVA_HOME=<jdk27> ./gradlew compileDebugKotlin
 ```
 
 ### Rust core unit tests
@@ -55,7 +55,7 @@ cargo test --manifest-path core/Cargo.toml
 ### Kotlin unit tests (phone and wear)
 These are host-JVM tests (JUnit, Robolectric, MockK and Compose under Robolectric). They need no emulator or device, and CI runs them on every push and PR alongside the Rust tests:
 ```bash
-JAVA_HOME=<jdk21> ./gradlew :phone:testDebugUnitTest :wear:testDebugUnitTest
+JAVA_HOME=<jdk27> ./gradlew :phone:testDebugUnitTest :wear:testDebugUnitTest
 ```
 The full Rust FFI is callable from these tests. JNA loads the host-built `libwearos_core.so` (`compileRustHost` and `jna.library.path`), so serializers and the review session run for real, not mocked. Key suites and what they guard:
 - `WriteBackIntegrationTest`: a real ContentResolver against a fake AnkiDroid scheduler provider. It covers the prime-then-answer contract, multi-deck drain and current-card gating. It is the heaviest slice of the sync that CI can run. The Data Layer hop itself needs Play services and two paired devices, so `FakeWearable` stands in for it below, and the real one is checked by hand.
@@ -136,7 +136,7 @@ Compose already draws through the GPU (HWUI on the RenderThread). What costs fra
 - Per-card text is parsed off the transition frame. The Rust HTML passes (answer split, display HTML, plain text) for upcoming cards run on a background dispatcher via `ReviewSession.upcomingCards` (`ParsedCards`), so the frame that shows a card only swaps already-built strings. A cache miss parses inline, which is the first card of a session.
 - Static chrome sits in one cached layer. The progress ring, curved labels and grade segments share a single `Modifier.cachedLayer()` (an offscreen `graphicsLayer`) per side, so scrolling the card composites a texture instead of re-rasterizing arcs and rotated glyphs. Keep it to one layer per screen, because each extra full-screen layer is another full-screen fill (check with `adb shell setprop debug.hwui.overdraw show`).
 - No native calls in draw lambdas. Read session state once per grade (`remember(session, cardCompletedTrigger)`).
-- Curved text without warping. `WearApp` turns off `WearComposeFoundationFlags.isWarpingCurvedTextEnabled`. Warped curved text (the API 34+ default) builds a `Path` per glyph on the main thread and fills it with stencil-and-cover on the GPU. Plain curved text draws from the glyph cache and looks the same at our label sizes.
+- Curved text without warping. `curvedLabelStyle` sets `WarpOffset.None`, so use it for every curved label. Warped curved text (the API 34+ default) builds a `Path` per glyph on the main thread and fills it with stencil-and-cover on the GPU. Plain curved text draws from the glyph cache and looks the same at our label sizes.
 - No symbol glyphs in `Text`. A character the default font lacks (an arrow, say) loads a fallback font on the frame that first shows it, so use a vector drawable instead.
 
 To profile, build `:wear:assembleBenchmark` (R8, not debuggable, debug-signed, `profileable`), seed

@@ -13,7 +13,7 @@ android {
   // Compose 1.13 needs the 37.1+ minor SDK.
   compileSdk { version = release(37) { minorApiLevel = 2 } }
   // Match the NDK that cargo-ndk uses (ndk.dir) so AGP can strip the bundled .so and doesn't warn.
-  ndkVersion = "27.0.12077973"
+  ndkVersion = "30.0.16248370"
 
   defaultConfig {
     applicationId = "fi.nikosavola.wearforankidroid"
@@ -58,8 +58,8 @@ android {
     }
   }
   compileOptions {
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
+    sourceCompatibility = JavaVersion.VERSION_27
+    targetCompatibility = JavaVersion.VERSION_27
   }
   buildFeatures {
     compose = true
@@ -85,7 +85,7 @@ android {
   }
 }
 
-kotlin { jvmToolchain(21) }
+kotlin { jvmToolchain(27) }
 
 // The ../bindings UniFFI Kotlin must exist before Kotlin compiles. Match by task name, because the
 // KGP KotlinCompile type is not on the classpath under AGP 9 built-in Kotlin.

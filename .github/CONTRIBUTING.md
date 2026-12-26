@@ -5,21 +5,17 @@ overview and `../AGENTS.md` for the deeper conventions.
 
 ## Build and test
 
-`JAVA_HOME` must point at a JDK. JDK 21 is the default, because CI uses it and it is the apps'
-bytecode target. On Linux use `/usr/lib/jvm/java-21-openjdk-amd64`, and on macOS
-`/opt/homebrew/opt/openjdk@21` (`brew install openjdk@21`). Any JDK 17-26 also works as
-the Gradle launcher JVM (Gradle 9.4 supports up to Java 26), and the foojay toolchain resolver
-auto-provisions whatever the build itself needs.
+`JAVA_HOME` must point at JDK 27, which CI uses too.
 
 ```bash
 # Cross-compile the Rust core for all ABIs and generate the UniFFI Kotlin bindings
-JAVA_HOME=<jdk21> ./gradlew generateBindings
+JAVA_HOME=<jdk27> ./gradlew generateBindings
 # Compile both apps
-JAVA_HOME=<jdk21> ./gradlew compileDebugKotlin
+JAVA_HOME=<jdk27> ./gradlew compileDebugKotlin
 # Rust core unit tests
 cargo test --manifest-path core/Cargo.toml
 # JVM (Robolectric/MockK) unit tests
-JAVA_HOME=<jdk21> ./gradlew testDebugUnitTest
+JAVA_HOME=<jdk27> ./gradlew testDebugUnitTest
 # Format and lint everything (ktfmt, ktlint, detekt, cargo fmt/clippy, yaml, actions)
 uv run prek run --all-files
 ```
@@ -46,13 +42,13 @@ emulator instead. On Apple Silicon it runs at near-native speed via Hypervisor.f
 ### One-time setup
 
 ```bash
-brew install openjdk@21
+brew install openjdk@27
 # SDK command line tools: unzip https://dl.google.com/android/repository/commandlinetools-mac-11076708_latest.zip
 # into ~/Library/Android/sdk/cmdline-tools/latest, then:
-export JAVA_HOME=/opt/homebrew/opt/openjdk@21
+export JAVA_HOME=/opt/homebrew/opt/openjdk@27
 ~/Library/Android/sdk/cmdline-tools/latest/bin/sdkmanager --install \
   "platform-tools" "platforms;android-37.2" "build-tools;37.0.0" \
-  "ndk;27.0.12077973" "emulator" \
+  "ndk;30.0.16248370" "emulator" \
   "system-images;android-36-ext19;google_apis;arm64-v8a" \
   "system-images;android-36;android-wear-signed;arm64-v8a"
 

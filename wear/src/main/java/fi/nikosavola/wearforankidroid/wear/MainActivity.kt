@@ -526,10 +526,12 @@ class MainActivity : ComponentActivity() {
           NavDisplay(
             backStack = backStack,
             onBack = { goBack() },
-            sceneStrategy =
-              rememberSwipeDismissableSceneStrategy(
-                isUserSwipeEnabled =
-                  backStack.lastOrNull() != WatchScreen.Review || !typeAnswerFocused,
+            sceneStrategies =
+              listOf(
+                rememberSwipeDismissableSceneStrategy(
+                  isUserSwipeEnabled =
+                    backStack.lastOrNull() != WatchScreen.Review || !typeAnswerFocused,
+                ),
               ),
             entryProvider =
               entryProvider<WatchScreen> {

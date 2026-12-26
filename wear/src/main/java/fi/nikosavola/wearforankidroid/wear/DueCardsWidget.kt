@@ -8,14 +8,14 @@ import android.content.Context
 import android.content.Intent
 import android.text.format.DateFormat
 import android.util.Log
-import androidx.compose.remote.creation.compose.action.Action
-import androidx.compose.remote.creation.compose.action.pendingIntentAction
+import androidx.compose.remote.creation.compose.action.RemoteAction
+import androidx.compose.remote.creation.compose.action.rememberPendingIntentAction
 import androidx.compose.remote.creation.compose.layout.RemoteAlignment
 import androidx.compose.remote.creation.compose.layout.RemoteArrangement
 import androidx.compose.remote.creation.compose.layout.RemoteBox
 import androidx.compose.remote.creation.compose.layout.RemoteColumn
 import androidx.compose.remote.creation.compose.layout.RemoteComposable
-import androidx.compose.remote.creation.compose.layout.RemoteOffset
+import androidx.compose.remote.creation.compose.layout.RemoteCornerRadius
 import androidx.compose.remote.creation.compose.layout.RemoteRow
 import androidx.compose.remote.creation.compose.modifier.RemoteModifier
 import androidx.compose.remote.creation.compose.modifier.clickable
@@ -25,9 +25,10 @@ import androidx.compose.remote.creation.compose.modifier.fillMaxWidth
 import androidx.compose.remote.creation.compose.modifier.padding
 import androidx.compose.remote.creation.compose.state.RemotePaint
 import androidx.compose.remote.creation.compose.state.rdp
+import androidx.compose.remote.creation.compose.state.rf
 import androidx.compose.remote.creation.compose.state.rs
+import androidx.compose.remote.creation.compose.text.RemoteTextOverflow
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.glance.wear.AssociateWithGlanceWearWidget
 import androidx.glance.wear.GlanceWearWidget
 import androidx.glance.wear.GlanceWearWidgetService
@@ -149,10 +150,13 @@ private fun openAppIntent(context: Context, deckId: Long?): PendingIntent {
 private const val REQUEST_OPEN_APP = 7100
 private const val REQUEST_OPEN_DECK_BASE = 7200
 
-@Composable private fun openAppAction(): Action = pendingIntentAction { openAppIntent(it, null) }
+@Composable
+private fun openAppAction(): RemoteAction = rememberPendingIntentAction { openAppIntent(it, null) }
 
 @Composable
-private fun openDeckAction(deckId: Long): Action = pendingIntentAction { openAppIntent(it, deckId) }
+private fun openDeckAction(deckId: Long): RemoteAction = rememberPendingIntentAction {
+  openAppIntent(it, deckId)
+}
 
 @RemoteComposable
 @Composable
@@ -165,7 +169,7 @@ private fun SmallDueContent(snapshot: DueWidgetSnapshot, later: String?) {
     verticalAlignment = RemoteAlignment.CenterVertically,
   ) {
     if (snapshot.dueNow > 0) {
-      RemoteColumn(modifier = RemoteModifier.weight(1f)) {
+      RemoteColumn(modifier = RemoteModifier.weight(1f.rf)) {
         RemoteText(
           snapshot.dueNow.toString().rs,
           style = type.numeralSmall,
@@ -196,7 +200,7 @@ private fun ReviewPill() {
     modifier =
       RemoteModifier.drawWithContent {
           val radius = size.height * 0.5f
-          drawRoundRect(paint = pill, cornerRadius = RemoteOffset(radius, radius))
+          drawRoundRect(paint = pill, cornerRadius = RemoteCornerRadius(radius, radius))
           drawContent()
         }
         .padding(horizontal = 12.rdp, vertical = 8.rdp),
@@ -231,7 +235,7 @@ private fun EmptyState(snapshot: DueWidgetSnapshot, later: String?) {
         style = RemoteMaterialTheme.typography.bodySmall,
         color = colors.onSurfaceVariant,
         maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+        overflow = RemoteTextOverflow.Ellipsis,
       )
     }
   }
@@ -267,7 +271,7 @@ private fun LargeDueContent(snapshot: DueWidgetSnapshot, later: String?, deckRow
         maxLines = 1,
         modifier = RemoteModifier.padding(end = 8.rdp),
       )
-      RemoteColumn(modifier = RemoteModifier.weight(1f)) {
+      RemoteColumn(modifier = RemoteModifier.weight(1f.rf)) {
         RemoteText(
           dueLabel(snapshot.dueNow).rs,
           style = type.labelMedium,
@@ -280,7 +284,7 @@ private fun LargeDueContent(snapshot: DueWidgetSnapshot, later: String?, deckRow
             style = type.bodyExtraSmall,
             color = colors.onSurfaceVariant,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            overflow = RemoteTextOverflow.Ellipsis,
           )
         }
       }
@@ -306,8 +310,8 @@ private fun DeckRow(deck: WidgetDeck) {
       style = type.bodySmall,
       color = colors.onSurface,
       maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-      modifier = RemoteModifier.weight(1f),
+      overflow = RemoteTextOverflow.Ellipsis,
+      modifier = RemoteModifier.weight(1f.rf),
     )
     RemoteText(
       deck.dueNow.toString().rs,
