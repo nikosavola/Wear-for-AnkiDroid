@@ -710,6 +710,71 @@ fn undo_in_a_pool_session_restores_the_stored_row_and_the_grade_log() {
     cleanup_db(&path);
 }
 
+fn waiting_answer(card_id: i64) -> WearosAnswer {
+    WearosAnswer {
+        id: card_id.to_string(),
+        note_id: card_id * 10,
+        ord: 0,
+        ease: 3,
+        time_taken_ms: 1_000,
+        deck_id: 1,
+    }
+}
+
+/// Makes the database refuse `what` on the grade log until the returned call.
+fn refusing(what: &str) -> impl FnOnce() {
+    let run = |sql: &str| crate::db::get_db_connection().unwrap().execute_batch(sql).unwrap();
+    run(&format!(
+        "CREATE TRIGGER refuse BEFORE {what} ON grade_log BEGIN SELECT RAISE(ABORT, 'full'); END"
+    ));
+    move || run("DROP TRIGGER refuse")
+}
+
+#[test]
+fn a_grade_that_fails_halfway_leaves_nothing_behind() {
+    let _guard = db_test_guard();
+    let path = pool_db("half_grade");
+    let (now_ms, today) = pool_real_today();
+    let config = pool_schedule_config(&[1.0, 10.0], 20, 200);
+    pool_store_batch(pool_config_batch(1, config, vec![pool_review_card(1, today)])).unwrap();
+    let session = ReviewSession::from_pool(1, now_ms, 0).unwrap();
+
+    let accept = refusing("INSERT");
+    assert!(session.answer_card(3, 1_000).is_err());
+    assert!(get_buffered_answers().unwrap().is_empty());
+    assert_eq!(reviews_since(0).unwrap(), 0);
+    assert!(!pooled_card(1).unwrap().graded);
+    assert_eq!(session.get_current_card().unwrap().id, 1);
+
+    accept();
+    session.answer_card(3, 1_000).unwrap();
+    assert_eq!(get_buffered_answers().unwrap().len(), 1);
+    assert!(pooled_card(1).unwrap().graded);
+    cleanup_db(&path);
+}
+
+#[test]
+fn an_undo_that_fails_halfway_can_be_repeated() {
+    let _guard = db_test_guard();
+    let path = pool_db("half_undo");
+    let (now_ms, today) = pool_real_today();
+    let config = pool_schedule_config(&[1.0, 10.0], 20, 200);
+    pool_store_batch(pool_config_batch(1, config, vec![pool_review_card(1, today)])).unwrap();
+    let session = ReviewSession::from_pool(1, now_ms, 0).unwrap();
+    session.answer_card(3, 1_000).unwrap();
+
+    let accept = refusing("DELETE");
+    assert!(session.undo_last_answer().is_err());
+    assert_eq!(get_buffered_answers().unwrap().len(), 1, "the grade still counts");
+    assert!(session.can_undo());
+
+    accept();
+    assert_eq!(session.undo_last_answer().unwrap().unwrap().id, 1);
+    assert!(get_buffered_answers().unwrap().is_empty());
+    assert!(!pooled_card(1).unwrap().graded);
+    cleanup_db(&path);
+}
+
 #[test]
 fn a_pool_grade_stamps_last_review_on_the_stored_card_state() {
     let _guard = db_test_guard();
@@ -863,7 +928,8 @@ fn a_grade_in_one_deck_takes_the_day_from_another_deck_with_the_same_preset() {
             pool_store_batch(WearosDueBatch { cards: moved, ..batch }).unwrap();
             for id in 1_000..1_050 {
                 let grade = LoggedGrade { day: today, kind: 2, buries: 0 };
-                pool_apply_grade(&pool_review_card(id, today + 24), 1, &grade).unwrap();
+                let answer = waiting_answer(id);
+                pool_apply_grade(&pool_review_card(id, today + 24), 1, &grade, &answer).unwrap();
             }
         }
         pool_store_batch(balanced_batch(2, seed, today, &busy)).unwrap();

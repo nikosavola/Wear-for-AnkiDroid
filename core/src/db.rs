@@ -2,7 +2,7 @@
 
 use crate::models::{CoreError, WearosAnswer};
 use crate::util::{unix_millis, unix_secs};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, Transaction, params};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -202,10 +202,15 @@ pub fn get_db_connection() -> Result<Connection, CoreError> {
 #[uniffi::export]
 pub fn save_answer(answer: WearosAnswer) -> Result<(), CoreError> {
     let mut conn = get_db_connection()?;
-    let now = unix_secs();
-
-    // One transaction, so the buffered answer and its daily-counter row land or fail together.
     let tx = conn.transaction()?;
+    insert_answer(&tx, &answer)?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Buffers the answer and counts it for today. Both belong in one transaction.
+pub fn insert_answer(tx: &Transaction, answer: &WearosAnswer) -> Result<(), CoreError> {
+    let now = unix_secs();
     tx.execute(
         "INSERT OR REPLACE INTO buffered_answers
              (id, note_id, card_ord, ease, time_taken_ms, created_at, deck_id)
@@ -222,8 +227,6 @@ pub fn save_answer(answer: WearosAnswer) -> Result<(), CoreError> {
     )?;
     // Log the activity for the daily counter. It is append-only and never undone or cleared.
     tx.execute("INSERT INTO review_log (answered_at) VALUES (?1)", params![now])?;
-    tx.commit()?;
-
     Ok(())
 }
 

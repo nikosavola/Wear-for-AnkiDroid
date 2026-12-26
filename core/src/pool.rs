@@ -8,8 +8,8 @@
 
 use crate::balance::{Balancer, Due, due_card};
 use crate::day::{Clock, day_index, elapsed_days_between};
-use crate::db::get_db_connection;
-use crate::models::{CoreError, WearosCard, WearosDueBatch};
+use crate::db::{get_db_connection, insert_answer};
+use crate::models::{CoreError, WearosAnswer, WearosCard, WearosDueBatch};
 use crate::proto::{
     DeckExtras, decode_card, decode_deck_config, decode_deck_extras, encode_card,
     encode_deck_config, encode_deck_extras,
@@ -547,6 +547,7 @@ pub struct PoolUndo {
     card_id: i64,
     rows: Vec<StoredRow>,
     grade_log_id: i64,
+    answer_id: String,
 }
 
 /// A card's stored row in one deck, as it was.
@@ -578,12 +579,13 @@ pub struct LoggedGrade {
     pub buries: i64,
 }
 
-/// Store a graded card with its new state and due time in every deck that holds it, and log the
-/// grade for the daily limits (crate-internal).
+/// Store a graded card with its new state and due time in every deck that holds it, log the grade
+/// for the daily limits and buffer the answer for the phone, all or nothing (crate-internal).
 pub fn pool_apply_grade(
     card: &WearosCard,
     deck_id: i64,
     grade: &LoggedGrade,
+    answer: &WearosAnswer,
 ) -> Result<PoolUndo, CoreError> {
     let mut conn = get_db_connection()?;
     // Takes the write lock before reading, or a batch being stored would fail the grade at once.
@@ -607,8 +609,9 @@ pub fn pool_apply_grade(
         )?;
     }
     let grade_log_id = log_grade(&tx, deck_id, card, grade)?;
+    insert_answer(&tx, answer)?;
     tx.commit()?;
-    Ok(PoolUndo { card_id: card.id, rows, grade_log_id })
+    Ok(PoolUndo { card_id: card.id, rows, grade_log_id, answer_id: answer.id.clone() })
 }
 
 /// Reverse [`pool_apply_grade`] (crate-internal).
@@ -625,6 +628,7 @@ pub fn pool_undo_grade(undo: &PoolUndo) -> Result<(), CoreError> {
         }
     }
     tx.execute("DELETE FROM grade_log WHERE id = ?1", params![undo.grade_log_id])?;
+    tx.execute("DELETE FROM buffered_answers WHERE id = ?1", params![undo.answer_id])?;
     tx.commit()?;
     Ok(())
 }
