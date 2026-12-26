@@ -38,6 +38,6 @@
     <string name="choose_decks_on_phone">Pick decks on your phone.</string>
     <string name="sync">Sync</string>
     <string name="no_phone_companion">The phone app is missing.</string>
-    <string name="no_phone_companion_action">Open on phone</string>
+    <string name="no_phone_companion_action">Install on phone</string>
     <string name="try_demo_deck">Try a demo deck</string>
 </resources>
