@@ -29,4 +29,5 @@ rootProject.name = "Wear-for-AnkiDroid"
 include(":phone")
 include(":wear")
 include(":ankidroid-provider")
+include(":anki-collection")
 include(":architecture")

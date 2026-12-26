@@ -17,6 +17,8 @@ compose-rules = "0.6.10"
 junit = "4.13.2"
 konsist = "1.0.0-beta.1"
 robolectric = "4.16.1"
+# Anki's engine as AnkiDroid ships it. Newer releases split the native code from this package.
+ankiBackend = "0.1.68-anki26.05"
 mockk = "1.13.13"
 androidx-test-core = "1.6.1"
 androidx-test-ext-junit = "1.2.1"
@@ -82,6 +84,8 @@ wear-compose-remote-material3 = { group = "androidx.wear.compose.remote", name =
 # Testing
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 konsist = { group = "com.lemonappdev", name = "konsist", version.ref = "konsist" }
+anki-backend = { group = "io.github.david-allison", name = "anki-android-backend", version.ref = "ankiBackend" }
+anki-backend-testing = { group = "io.github.david-allison", name = "anki-android-backend-testing", version.ref = "ankiBackend" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
 # Plain desktop JNA jar for host JVM tests. The app itself uses the @aar with Android .so files.
