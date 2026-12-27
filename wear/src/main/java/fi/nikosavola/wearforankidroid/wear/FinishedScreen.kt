@@ -1,7 +1,5 @@
 package fi.nikosavola.wearforankidroid.wear
 
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
@@ -9,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,7 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -30,10 +26,8 @@ import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.Button
-import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.EdgeButtonSize
-import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SurfaceTransformation
@@ -110,13 +104,26 @@ fun FinishedScreenContent(
           )
         }
       }
-      if (onUndo != null) {
-        actionItem(R.string.undo_last_grade, transformSpec, onUndo, icon = R.drawable.ic_undo)
+      if (onUndo != null || onLearnNewCards != null) {
+        item {
+          QuickActions(
+            listOfNotNull(
+              onUndo?.let { undo ->
+                QuickAction(
+                  stringResource(R.string.undo_last_grade),
+                  "Undo",
+                  R.drawable.ic_undo,
+                  run = undo,
+                )
+              },
+              onLearnNewCards?.let { newCardsAction(it) },
+            ),
+            SurfaceTransformation(transformSpec),
+            Modifier.fillMaxWidth(0.95f).transformedHeight(this, transformSpec),
+          )
+        }
       }
       if (summary.total > 0) recapItem(summary, reviewedToday, outstandingCount, transformSpec)
-      if (onLearnNewCards != null) {
-        actionItem(R.string.learn_new_cards, transformSpec, onLearnNewCards)
-      }
     }
     ListEdgeFade()
   }
@@ -131,27 +138,6 @@ private fun StatusLine(text: String) {
     textAlign = TextAlign.Center,
     modifier = Modifier.padding(horizontal = roundTextInset(), vertical = 2.dp),
   )
-}
-
-private fun TransformingLazyColumnScope.actionItem(
-  @StringRes label: Int,
-  transformSpec: TransformationSpec,
-  onClick: () -> Unit,
-  @DrawableRes icon: Int? = null,
-) {
-  item {
-    Button(
-      onClick = onClick,
-      colors = ButtonDefaults.filledTonalButtonColors(),
-      transformation = SurfaceTransformation(transformSpec),
-      modifier = Modifier.fillMaxWidth(0.95f).transformedHeight(this, transformSpec),
-      icon =
-        icon?.let {
-          { Icon(painterResource(it), contentDescription = null, modifier = Modifier.size(20.dp)) }
-        },
-      label = { ButtonLabel(stringResource(label)) },
-    )
-  }
 }
 
 /** Session recap: relearned cards count more than once. */
@@ -249,7 +235,7 @@ internal fun MainActivity.FinishedScreen(session: ReviewSessionInterface) {
       }
     },
     onUndo = { whenShown { undoLastAnswer(session) } }.takeIf { canUndo },
-    onLearnNewCards = { pickingNewCount = true },
+    onLearnNewCards = { whenShown { pickingNewCount = true } },
   )
   if (pickingNewCount && deckId != null) NewCardsMenu(deckId) { pickingNewCount = false }
 }

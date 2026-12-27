@@ -16,12 +16,13 @@ import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.transformedHeight
 
-/** What holding a deck or folder row opens. */
+/** What holding a deck or folder row opens: a row of big buttons, and wide ones below it. */
 @Composable
 internal fun DeckRowMenu(
   title: String,
-  actions: List<MenuAction>,
   onDismissRequest: () -> Unit,
+  quick: List<QuickAction> = emptyList(),
+  actions: List<MenuAction> = emptyList(),
 ) {
   val transformSpec = rememberEdgeMorphSpec()
   AlertDialog(
@@ -38,6 +39,20 @@ internal fun DeckRowMenu(
     transformationSpec = transformSpec,
     title = { Text(title, style = MaterialTheme.typography.titleMedium) },
   ) {
+    if (quick.isNotEmpty()) {
+      item("quick") {
+        QuickActions(
+          quick.map { action ->
+            QuickAction(action.spoken, action.label, action.icon, action.number) {
+              onDismissRequest()
+              action.run()
+            }
+          },
+          SurfaceTransformation(transformSpec),
+          Modifier.fillMaxWidth(0.95f).transformedHeight(this, transformSpec),
+        )
+      }
+    }
     actions.forEachIndexed { index, action ->
       item(index) {
         Button(
@@ -62,18 +77,26 @@ internal fun DeckRowMenu(
   }
 }
 
+@Composable
+internal fun newCardsAction(run: () -> Unit) =
+  QuickAction(stringResource(R.string.learn_new_cards), "New cards", R.drawable.ic_add, run = run)
+
 /** How many new cards of [deckId] to fetch. They open once the phone has sent them. */
 @Composable
 internal fun MainActivity.NewCardsMenu(deckId: Long, onDismiss: () -> Unit) {
   DeckRowMenu(
     title = stringResource(R.string.learn_new_cards),
-    actions =
+    onDismissRequest = onDismiss,
+    quick =
       listOf(5, 10, 20).map { count ->
-        MenuAction(pluralStringResource(R.plurals.new_cards, count, count)) {
+        QuickAction(
+          spoken = pluralStringResource(R.plurals.new_cards, count, count),
+          label = null,
+          number = "$count",
+        ) {
           learnNewCards(deckId, count)
         }
       },
-    onDismissRequest = onDismiss,
   )
 }
 
@@ -84,31 +107,35 @@ internal fun MainActivity.DeckPickerRowMenu(
   onChange: (RowMenuTarget?) -> Unit,
 ) {
   val onDismiss = { onChange(null) }
+  val hasPhoneCards = !serverDecks.isActive
   when (target) {
     null -> Unit
     is RowMenuTarget.NewCards -> NewCardsMenu(target.id, onDismiss)
     is RowMenuTarget.Deck ->
       DeckRowMenu(
         title = target.name,
+        onDismissRequest = onDismiss,
+        quick =
+          listOf(
+              newCardsAction { onChange(RowMenuTarget.NewCards(target.id)) },
+              QuickAction("Refresh from phone", "Refresh", R.drawable.ic_refresh) {
+                requestDeckFromPhone(target.id)
+              },
+            )
+            .take(if (hasPhoneCards) 2 else 1),
         actions =
           listOf(
-              MenuAction(stringResource(R.string.learn_new_cards)) {
-                onChange(RowMenuTarget.NewCards(target.id))
-              },
-              MenuAction("Refresh from phone") { requestDeckFromPhone(target.id) },
               MenuAction("Remove from watch", destructive = true) {
                 removeDecksFromWatch(listOf(target.id))
               },
             )
-            // The other two are about the phone's cards.
-            .take(if (serverDecks.isActive) 1 else 3),
-        onDismissRequest = onDismiss,
+            .filter { hasPhoneCards },
       )
     is RowMenuTarget.Folder ->
       DeckRowMenu(
         title = target.name,
-        actions = folderActions(target.deckIds),
         onDismissRequest = onDismiss,
+        actions = folderActions(target.deckIds),
       )
   }
 }
