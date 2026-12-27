@@ -180,15 +180,15 @@ launch-wear serial='emulator-5554':
 launch-phone serial='emulator-5556':
     {{ adb }} -s "{{ serial }}" shell am start -n {{ phone_activity }}
 
-# Stream the watch app's logcat, filtered to crashes and this process
+# Stream the logcat of the running watch app
 [group('device')]
 logcat-wear serial='emulator-5554':
-    {{ adb }} -s "{{ serial }}" logcat -s AndroidRuntime System.err {{ package }}
+    {{ adb }} -s "{{ serial }}" logcat --pid "$({{ adb }} -s "{{ serial }}" shell pidof -s {{ package }})"
 
-# Stream the phone app's logcat, filtered to crashes and this process
+# Stream the logcat of the running phone app
 [group('device')]
 logcat-phone serial='emulator-5556':
-    {{ adb }} -s "{{ serial }}" logcat -s AndroidRuntime System.err {{ package }}.phone
+    {{ adb }} -s "{{ serial }}" logcat --pid "$({{ adb }} -s "{{ serial }}" shell pidof -s {{ package }})"
 
 # Remove both apps from a device. One uninstall covers both because they share an applicationId
 [group('device')]
