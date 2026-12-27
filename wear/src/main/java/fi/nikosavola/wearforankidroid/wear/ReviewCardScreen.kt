@@ -83,7 +83,7 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
 
   // Optionally hold the screen on for the duration of the review (opt-in; battery cost). The flag
   // is cleared when we leave the review screen.
-  if (keepScreenOn) {
+  if (settings.keepScreenOn) {
     DisposableEffect(Unit) {
       window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
       onDispose { window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
@@ -97,7 +97,7 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
   // Asked again when the phone confirms answers, which ends the undo.
   val canUndo =
     remember(session, cardCompletedTrigger, outstandingAnswersCount) { session.canUndo() }
-  val showClock = !hideClock && atTop(scrollState)
+  val showClock = !settings.hideClock && atTop(scrollState)
   PrefetchUpcomingImages(session, card.id, cardCompletedTrigger)
   PrefetchUpcomingText(session, card.id, card.ord)
   ScreenScaffold(
@@ -106,8 +106,8 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
     scrollIndicator = {
       ReviewScrollIndicator(
         scrollState,
-        aboveGrades = isRevealed && !usesLargeTextLayout(fontScale),
-        insideRing = !hideProgress,
+        aboveGrades = isRevealed && !usesLargeTextLayout(settings.fontScale),
+        insideRing = !settings.hideProgress,
       )
     },
   ) {
@@ -119,10 +119,10 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
         cleanFront,
         curvedStyle,
         scrollState,
-        fontScale = fontScale,
-        cardFont = cardFont,
-        showProgress = !hideProgress,
-        clockShown = !hideClock,
+        fontScale = settings.fontScale,
+        cardFont = settings.cardFont,
+        showProgress = !settings.hideProgress,
+        clockShown = !settings.hideClock,
         progressTrigger = cardCompletedTrigger,
         onUndo = { undoLastAnswer(session) }.takeIf { canUndo },
         typeExpected = typeExpected,
@@ -144,11 +144,11 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
         scrollState,
         cardStartTime,
         gradeEnabled = !isAnswering,
-        fontScale = fontScale,
-        cardFont = cardFont,
-        coloredButtons = coloredGradeButtons,
-        showProgress = !hideProgress,
-        clockShown = !hideClock,
+        fontScale = settings.fontScale,
+        cardFont = settings.cardFont,
+        coloredButtons = settings.coloredGradeButtons,
+        showProgress = !settings.hideProgress,
+        clockShown = !settings.hideClock,
         progressTrigger = cardCompletedTrigger,
         curvedStyle = curvedStyle,
         // The back bitmap shows the nothing-typed answer; a diff must not sit under it.
@@ -165,7 +165,7 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
     // Mirrors the undo button on the other side of the N/M label.
     if (atTop(scrollState)) {
       ReadAloudButton(
-        on = ttsEnabled,
+        on = settings.ttsEnabled,
         onToggle = { on ->
           setReadAloud(on)
           toast(if (on) "Read aloud on" else "Read aloud off")
@@ -299,7 +299,7 @@ internal fun CardSide(
   fallbackHtml: String,
   spokenText: String,
   fontScale: Float,
-  cardFont: WatchSettings.CardFont,
+  cardFont: CardFont,
   modifier: Modifier = Modifier,
 ) {
   when (image) {

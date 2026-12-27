@@ -14,7 +14,7 @@ class TextScaleTest {
     RuntimeEnvironment.setFontScale(1f)
     assertEquals(100, textScalePercent(context))
     RuntimeEnvironment.setFontScale(1.24f)
-    WatchSettings.setFontScale(context, 1.6f)
+    WatchSettings(context).fontScale = 1.6f
     assertEquals(198, textScalePercent(context))
   }
 }

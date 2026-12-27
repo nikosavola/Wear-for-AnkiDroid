@@ -49,7 +49,7 @@ class ReviewControlsTest {
           fallbackHtml = "<b>犬</b>",
           spokenText = "犬(いぬ) dog",
           fontScale = 1f,
-          cardFont = WatchSettings.CardFont.DEFAULT,
+          cardFont = CardFont.DEFAULT,
         )
       }
     }

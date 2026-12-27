@@ -82,17 +82,7 @@ class MainActivity : ComponentActivity() {
   internal var outstandingOldestSecs by mutableLongStateOf(0L)
   // Reviews completed since local midnight (motivational counter).
   internal var reviewedToday by mutableIntStateOf(0)
-  internal var ttsEnabled by mutableStateOf(false)
-
-  // User settings mirrored into Compose state (persisted via WatchSettings). Changing any of these
-  // recomposes the card text immediately.
-  internal var fontScale by mutableFloatStateOf(1.0f)
-  internal var speechRate by mutableFloatStateOf(1.0f)
-  internal var cardFont by mutableStateOf(WatchSettings.CardFont.DEFAULT)
-  internal var keepScreenOn by mutableStateOf(false)
-  internal var hideClock by mutableStateOf(false)
-  internal var hideProgress by mutableStateOf(false)
-  internal var coloredGradeButtons by mutableStateOf(true)
+  internal val settings by lazy { WatchSettings(this) }
   // True while the review's type-in field is focused (the IME is up); see WearAppScreen.
   internal var typeAnswerFocused by mutableStateOf(false)
 
@@ -166,8 +156,7 @@ class MainActivity : ComponentActivity() {
       TextToSpeech(this) { status ->
         if (status == TextToSpeech.SUCCESS) {
           tts?.language = Locale.getDefault()
-          // speechRate is loaded synchronously below, before this async callback can fire.
-          tts?.setSpeechRate(speechRate)
+          tts?.setSpeechRate(settings.speechRate)
           voiceReady = true
           unspoken?.let(::speak)
           unspoken = null
@@ -176,16 +165,6 @@ class MainActivity : ComponentActivity() {
           Log.e(TAG, "TTS Initialization failed.")
         }
       }
-
-    // Persisted user settings go into Compose state.
-    fontScale = WatchSettings.fontScale(this)
-    cardFont = WatchSettings.cardFont(this)
-    keepScreenOn = WatchSettings.keepScreenOn(this)
-    hideClock = WatchSettings.hideClock(this)
-    hideProgress = WatchSettings.hideProgress(this)
-    coloredGradeButtons = WatchSettings.coloredGradeButtons(this)
-    ttsEnabled = WatchSettings.ttsEnabled(this)
-    speechRate = WatchSettings.speechRate(this)
 
     updateOutstandingCount()
     refreshPhoneCompanion()
@@ -533,7 +512,7 @@ class MainActivity : ComponentActivity() {
   }
 
   internal fun speak(text: String) {
-    if (!ttsEnabled) return
+    if (!settings.ttsEnabled) return
     if (voiceReady) {
       tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "card_tts")
     } else {
@@ -542,8 +521,7 @@ class MainActivity : ComponentActivity() {
   }
 
   internal fun setReadAloud(on: Boolean) {
-    ttsEnabled = on
-    WatchSettings.setTtsEnabled(this, on)
+    settings.ttsEnabled = on
     if (!on) {
       unspoken = null
       tts?.stop()

@@ -7,7 +7,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
@@ -29,7 +28,7 @@ import androidx.wear.compose.material3.Text
 fun HtmlText(
   html: String,
   fontScale: Float,
-  cardFont: WatchSettings.CardFont,
+  cardFont: CardFont,
   modifier: Modifier = Modifier,
 ) {
   val baseSp = 16.sp * fontScale
@@ -52,12 +51,7 @@ fun HtmlText(
     style = style,
     color = MaterialTheme.colorScheme.onSurface,
     fontSize = baseSp,
-    fontFamily =
-      when (cardFont) {
-        WatchSettings.CardFont.SERIF -> FontFamily.Serif
-        WatchSettings.CardFont.MONOSPACE -> FontFamily.Monospace
-        WatchSettings.CardFont.DEFAULT -> FontFamily.Default
-      },
+    fontFamily = cardFont.family,
     textAlign = TextAlign.Center,
   )
 }

@@ -272,7 +272,7 @@ class JourneyTest(private val screenDp: Int) {
     openFromTile(4)
     journey = newJourney()
     journey.tap(Regex("^Read aloud"))
-    assertTrue(activity.ttsEnabled && onQuestion())
+    assertTrue(activity.settings.ttsEnabled && onQuestion())
     assertCost("voice-on", taps = 1, swipes = 0)
   }
 
@@ -280,7 +280,7 @@ class JourneyTest(private val screenDp: Int) {
   fun `hide the clock during reviews`() {
     journey.tap(Regex("^Settings"))
     journey.tap(Regex("^Clock"))
-    assertTrue(activity.hideClock)
+    assertTrue(activity.settings.hideClock)
     assertCost("hide-clock", taps = 2, swipes = 10)
   }
 
