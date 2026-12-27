@@ -28,7 +28,6 @@ class WearSyncService : WearableListenerService() {
     private const val PATH_CLEAR_ANSWERS = "/clear_answers"
     private const val PATH_UNPLACED_ANSWERS = "/unplaced_answers"
     private const val PATH_DECKS = "/decks"
-    private const val PATH_CARD_IMAGE = "/card_image/"
     private const val KEY_DECKS_PROTO_BYTES = "decks_proto_bytes"
 
     const val ACTION_BATCH_UPDATED = "fi.nikosavola.wearforankidroid.ACTION_BATCH_UPDATED"
@@ -55,7 +54,7 @@ class WearSyncService : WearableListenerService() {
     when {
       path.startsWith(PATH_DUE_BATCH) -> onDueBatch(item)
       path == PATH_DECKS -> onDecks(item)
-      path.startsWith(PATH_CARD_IMAGE) -> onCardImage(item, path)
+      path.startsWith(CardImageCache.PATH) -> onCardImage(item, path)
     }
   }
 
@@ -73,8 +72,8 @@ class WearSyncService : WearableListenerService() {
   }
 
   private fun onCardImage(item: DataItem, path: String) {
-    val (cardId, side) = cardImageTarget(path) ?: return
-    val asset = DataMapItem.fromDataItem(item).dataMap.getAsset("image_asset") ?: return
+    val (cardId, side) = CardImageCache.targetOf(path) ?: return
+    val asset = CardImageCache.assetOf(item) ?: return
     Log.d(TAG, "Received image asset for card $cardId ($side) on path: $path")
     runBlocking { CardImageCache.saveImage(this@WearSyncService, cardId, side, asset) }
   }
@@ -82,20 +81,9 @@ class WearSyncService : WearableListenerService() {
   // The phone withdraws a side's image once it stops needing rich rendering. Dropping the cached
   // PNG makes the card fall back to the native text path instead of showing a stale bitmap.
   private fun onItemDeleted(path: String?) {
-    val (cardId, side) = cardImageTarget(path) ?: return
+    val (cardId, side) = CardImageCache.targetOf(path) ?: return
     Log.d(TAG, "Card image withdrawn by the phone: $path")
     CardImageCache.deleteImage(this, cardId, side)
-  }
-
-  /** Parses a "/card_image/<cardId>/<side>" path; null for any other path or a malformed one. */
-  private fun cardImageTarget(path: String?): Pair<Long, String>? {
-    if (path == null || !path.startsWith(PATH_CARD_IMAGE)) {
-      return null
-    }
-    val parts = path.split("/")
-    val cardId = parts.getOrNull(2)?.toLongOrNull() ?: return null
-    val side = parts.getOrNull(3) ?: return null
-    return cardId to side
   }
 
   override fun onMessageReceived(messageEvent: MessageEvent) {
@@ -148,12 +136,7 @@ class WearSyncService : WearableListenerService() {
       poolStoreBatch(batch)
       Log.i(TAG, "Stored deck ${batch.deckId} ('${batch.deckName}') into the pool.")
 
-      // Drop cached bitmaps for cards that left the pool. The phone does not re-send unchanged
-      // images, so pull back the image of any still-pooled card that was pruned or lost. Runs after
-      // storing so the new cards count as valid.
-      val ids = poolCardIds().toSet()
-      CardImageCache.pruneImages(this, ids)
-      CardImageCache.restoreMissingImages(this, ids)
+      CardImageCache.syncWith(this, poolCardIds().toSet())
 
       val intent =
         Intent(ACTION_BATCH_UPDATED).apply {
@@ -177,26 +160,15 @@ class WearSyncService : WearableListenerService() {
       }
       Log.i(TAG, "Saved decks list cache locally (${decks.size} decks).")
 
-      pruneOrphanDecks(decks.map { it.id }.toSet())
-      broadcastDecksUpdated()
+      poolForgetDecks(decks.map { it.id })
+      runBlocking {
+        CardImageCache.syncWith(this@WearSyncService, poolCardIds().toSet())
+        sendBroadcast(Intent(ACTION_DECKS_UPDATED).setPackage(packageName))
+        // Decks may be gone, and their cards with them.
+        WearSurfaceUpdater.refresh(this@WearSyncService)
+      }
     } catch (e: Exception) {
       Log.e(TAG, "Failed to save decks list: ${e.message}", e)
     }
-  }
-
-  /** Drop pooled decks, and their card images, that are not in [validIds]. */
-  private fun pruneOrphanDecks(validIds: Set<Long>) {
-    poolForgetDecks(validIds.toList())
-    val ids = poolCardIds().toSet()
-    CardImageCache.pruneImages(this, ids)
-    runBlocking { CardImageCache.restoreMissingImages(this@WearSyncService, ids) }
-  }
-
-  private fun broadcastDecksUpdated() {
-    val intent = Intent(ACTION_DECKS_UPDATED).apply { setPackage(packageName) }
-    sendBroadcast(intent)
-    Log.d(TAG, "Broadcast sent: ACTION_DECKS_UPDATED")
-    // Pruning can change the total due count summed across cached decks.
-    runBlocking { WearSurfaceUpdater.refresh(this@WearSyncService) }
   }
 }

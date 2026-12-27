@@ -57,7 +57,7 @@ internal class PhoneLinkTest {
   fun clear() {
     poolForgetDecks(emptyList())
     removeBufferedAnswers(getBufferedAnswers().map { it.id })
-    CardImageCache.clearAll(context)
+    CardImageCache.pruneImages(context, emptySet())
     File(context.filesDir, "decks_cache.pb").delete()
   }
 

@@ -5,6 +5,7 @@ import android.net.Uri
 import android.util.Log
 import com.google.android.gms.wearable.Asset
 import com.google.android.gms.wearable.DataClient
+import com.google.android.gms.wearable.DataItem
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.Wearable
 import java.io.File
@@ -14,6 +15,20 @@ import kotlinx.coroutines.tasks.await
 object CardImageCache {
   private const val TAG = "CardImageCache"
   private const val DIR_NAME = "card_images"
+
+  /** Where the phone keeps the images: /card_image/<card id>/<side>. */
+  const val PATH = "/card_image/"
+
+  /** The card and the side of an image at [path], or null when it isn't one. */
+  fun targetOf(path: String?): Pair<Long, String>? {
+    val parts = path?.takeIf { it.startsWith(PATH) }?.removePrefix(PATH)?.split("/") ?: return null
+    val cardId = parts[0].toLongOrNull() ?: return null
+    return parts.getOrNull(1)?.let { cardId to it }
+  }
+
+  /** The image in [item], if it still has one. */
+  fun assetOf(item: DataItem): Asset? =
+    DataMapItem.fromDataItem(item).dataMap.getAsset("image_asset")
 
   private fun getImagesDir(context: Context): File {
     val dir = File(context.filesDir, DIR_NAME)
@@ -63,12 +78,12 @@ object CardImageCache {
     }
   }
 
-  /**
-   * Delete cached card-side images whose card id is in no cached deck. Images for cards still
-   * present are kept. The phone does not re-send unchanged images, so a card that leaves the pool
-   * and later returns is recovered by [restoreMissingImages] from the Data Item the phone still
-   * holds.
-   */
+  /** Keeps the images of the cards in [cardIds] only, and gets back those that are missing. */
+  suspend fun syncWith(context: Context, cardIds: Set<Long>) {
+    pruneImages(context, cardIds)
+    restoreMissingImages(context, cardIds)
+  }
+
   fun pruneImages(context: Context, validCardIds: Set<Long>) {
     CardBitmaps.clear()
     try {
@@ -83,24 +98,18 @@ object CardImageCache {
     }
   }
 
-  /**
-   * Re-download any missing side image for [cardIds] from the Data Layer, because the phone does
-   * not re-send unchanged bitmaps. One prefix query covers every card. Never throws.
-   */
-  suspend fun restoreMissingImages(context: Context, cardIds: Set<Long>) {
+  /** The phone doesn't send an unchanged image again, but the Data Layer still holds it. */
+  private suspend fun restoreMissingImages(context: Context, cardIds: Set<Long>) {
     var restored = 0
     try {
       val dataClient = Wearable.getDataClient(context)
-      val uri = Uri.Builder().scheme("wear").path("/card_image/").build()
+      val uri = Uri.Builder().scheme("wear").path(PATH).build()
       val buffer = dataClient.getDataItems(uri, DataClient.FILTER_PREFIX).await()
       try {
         for (item in buffer) {
-          // Paths are /card_image/<id>/<side>.
-          val parts = item.uri.path?.split("/") ?: continue
-          val id = parts.getOrNull(2)?.toLongOrNull() ?: continue
-          val side = parts.getOrNull(3) ?: continue
+          val (id, side) = targetOf(item.uri.path) ?: continue
           if (id !in cardIds || hasImage(context, id, side)) continue
-          val asset = DataMapItem.fromDataItem(item).dataMap.getAsset("image_asset") ?: continue
+          val asset = assetOf(item) ?: continue
           saveImage(context, id, side, asset)
           restored++
         }
@@ -112,17 +121,6 @@ object CardImageCache {
     }
     if (restored > 0) {
       Log.i(TAG, "Restored $restored missing card image(s) from the Data Layer.")
-    }
-  }
-
-  fun clearAll(context: Context) {
-    CardBitmaps.clear()
-    try {
-      val dir = getImagesDir(context)
-      dir.listFiles()?.forEach { it.delete() }
-      Log.d(TAG, "Cleared all locally cached card images on watch.")
-    } catch (e: Exception) {
-      Log.e(TAG, "Failed to clear card images directory: ${e.message}", e)
     }
   }
 }
