@@ -8,14 +8,23 @@ import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
+import uniffi.wearos_core.DeckInfo
 import uniffi.wearos_core.WearosDueBatch
+import uniffi.wearos_core.serializeDecks
 import uniffi.wearos_core.serializeDueBatch
+
+internal fun count(number: Int, noun: String) = "$number $noun" + if (number == 1) "" else "s"
 
 /** Outcome of a deck sync run, used to build the final progress/notification summary. */
 data class SyncSummary(val decksPushed: Int, val cardsPushed: Int, val decksRemaining: Int) {
-  fun message(): String {
-    val extra = if (decksRemaining > 0) " Others download on demand." else ""
-    return "Done: $decksPushed decks, $cardsPushed cards.$extra"
+  /** [isWaiting] when no watch was in reach, so Play services holds the decks back for it. */
+  fun message(isWaiting: Boolean = false): String {
+    val sent = "${count(decksPushed, "deck")}, ${count(cardsPushed, "card")}."
+    return when {
+      isWaiting -> "Ready for the watch: $sent It gets them once it's in reach."
+      decksRemaining > 0 -> "Done: $sent The watch gets the other decks when you open them."
+      else -> "Done: $sent"
+    }
   }
 }
 
@@ -35,10 +44,10 @@ object DeckSync {
   private const val TAG = "DeckSync"
   private const val PATH_DECKS = "/decks"
 
-  /** The Data Layer path every due batch lands on; per-deck requests suffix the deck id. */
   private const val PATH_DUE_BATCH = "/due_batch"
 
   private const val KEY_BATCH_ASSET = "batch_asset"
+  private const val KEY_DECKS_PROTO_BYTES = "decks_proto_bytes"
 
   /** Epoch-millis of the last completed sync (foreground or background); 0 if never. */
   const val KEY_LAST_SYNC_MS = "last_sync_ms"
@@ -64,44 +73,43 @@ object DeckSync {
     context.getSharedPreferences(DECK_PREFS, Context.MODE_PRIVATE)
 
   /**
-   * Push [batch] to the watch, on a path of its own per deck because the Data Layer only delivers
-   * the latest state of a path. The batch is sent as an Asset, not a DataMap byte array:
-   * putByteArray counts against the ~100KB DataItem limit and dense decks overflow it
-   * (DATA_ITEM_TOO_LARGE), while Assets have no such cap. The bytes are already zstd-compressed by
-   * serializeDueBatch (Rust).
+   * Send [batch] to the watch, then the pictures of the cards that need one.
+   *
+   * Each deck has a path of its own, because the Data Layer only delivers the latest state of a
+   * path. The batch is an Asset and not a DataMap byte array, which counts against the 100 KB limit
+   * of a DataItem that dense decks overflow. Pictures are the expensive part over Bluetooth, so
+   * only those of the next days go along, not of the whole week.
    */
-  internal suspend fun pushDueBatch(context: Context, batch: WearosDueBatch) {
+  internal suspend fun pushDeck(
+    context: Context,
+    batch: WearosDueBatch,
+    bridge: AnkiDroidBridge,
+    renderer: CardBitmapRenderer,
+  ) {
     val bytes = serializeDueBatch(AnkiDroidBridge.stripBase64Batch(batch))
-    Wearable.getDataClient(context)
-      .putDataItem(
-        PutDataMapRequest.create("$PATH_DUE_BATCH/${batch.deckId}")
-          .apply {
-            dataMap.putAsset(KEY_BATCH_ASSET, Asset.createFromBytes(bytes))
-            // Vary the item so an identical re-request still propagates to the watch.
-            dataMap.putLong("synced_at", System.currentTimeMillis())
-            setUrgent()
-          }
-          .asPutDataRequest(),
-      )
-      .await()
+    val request =
+      PutDataMapRequest.create("$PATH_DUE_BATCH/${batch.deckId}").apply {
+        dataMap.putAsset(KEY_BATCH_ASSET, Asset.createFromBytes(bytes))
+        // Vary the item so an identical re-request still propagates to the watch.
+        dataMap.putLong("synced_at", System.currentTimeMillis())
+        setUrgent()
+      }
+    Wearable.getDataClient(context).putDataItem(request.asPutDataRequest()).await()
+    renderer.syncBitmapsForBatch(
+      bitmapHorizonBatch(batch, bridge.todayDayIndex()),
+      bridge::noteTypeCss,
+    )
   }
 
-  /**
-   * Push the deck list the watch's picker shows. The legacy KEY_DECKS_BYTES text is not sent too:
-   * both together would roughly double the DataMap and risk DATA_ITEM_TOO_LARGE (see the batch
-   * Asset comment above). The watch can still read the legacy key from an older phone.
-   */
+  /** Send the decks the watch may show. */
   internal suspend fun pushDecksList(context: Context, decks: List<Pair<DeckId, String>>) {
-    Wearable.getDataClient(context)
-      .putDataItem(
-        PutDataMapRequest.create(PATH_DECKS)
-          .apply {
-            dataMap.putByteArray(KEY_DECKS_PROTO_BYTES, encodeDecksProto(decks))
-            setUrgent()
-          }
-          .asPutDataRequest(),
-      )
-      .await()
+    val bytes = serializeDecks(decks.map { (id, name) -> DeckInfo(id.value, name) })
+    val request =
+      PutDataMapRequest.create(PATH_DECKS).apply {
+        dataMap.putByteArray(KEY_DECKS_PROTO_BYTES, bytes)
+        setUrgent()
+      }
+    Wearable.getDataClient(context).putDataItem(request.asPutDataRequest()).await()
   }
 
   // A sync-now request and the periodic auto-sync can start together (both fire after an app
@@ -142,20 +150,11 @@ object DeckSync {
         )
       if (batch == null || batch.cards.isEmpty()) continue
 
-      pushDueBatch(context, batch)
-
-      // render() switches to the main thread internally, so this is safe from any coroutine. Only
-      // the near horizon gets bitmaps: they're the expensive leg over Bluetooth, so rendering the
-      // whole week up front would flood the Data Layer for cards the watch won't reach for days.
-      renderer.syncBitmapsForBatch(
-        bitmapHorizonBatch(batch, bridge.todayDayIndex()),
-        bridge::noteTypeCss,
-      )
-
+      pushDeck(context, batch, bridge, renderer)
       pushed++
       totalCards += batch.cards.size
       onProgress(
-        "Copying $deckName… ($pushed decks, $totalCards cards)",
+        "Copying $deckName… (${count(pushed, "deck")}, ${count(totalCards, "card")})",
         SyncService.syncProgressPercent(pushed, prePushCap),
       )
       Log.d(TAG, "Pushed deck $deckId ('${redact(deckName)}') with ${batch.cards.size} cards.")

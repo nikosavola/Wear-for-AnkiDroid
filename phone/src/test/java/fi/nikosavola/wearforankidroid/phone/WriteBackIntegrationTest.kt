@@ -165,6 +165,17 @@ class WriteBackIntegrationTest {
   }
 
   @Test
+  fun `answers sent again are confirmed without touching AnkiDroid`() {
+    provider.seedDecks(mapOf(10L to listOf(111L to 0), 20L to listOf(999L to 0)))
+    val answers = listOf(answer("a1", 111L, 0, 3))
+    writeBack(answers)
+    val selections = provider.selections
+
+    assertEquals(listOf("a1"), writeBack(answers).settled)
+    assertEquals(selections, provider.selections)
+  }
+
+  @Test
   fun `a single-deck collection falls back to head-gated write-back`() {
     // Nothing to toggle to, so write-back keeps the old head-gated path: only the card the
     // scheduler presents may be answered, and the other buffered answer stays unplaced.
@@ -338,6 +349,10 @@ class FakeAnkiSchedulerProvider : ContentProvider() {
   /** When true, a schedule answer update throws, modelling a transient provider failure. */
   var throwOnAnswerUpdate = false
 
+  /** How often a deck was selected. */
+  var selections = 0
+    private set
+
   /** How many answers were rejected because the queues were built and the card wasn't the head. */
   var rejectedWhileBuilt = 0
     private set
@@ -434,6 +449,7 @@ class FakeAnkiSchedulerProvider : ContentProvider() {
   /** Drop the queues when the selected deck changes; re-selecting the current deck keeps them. */
   private fun selectDeck(values: ContentValues?): Int {
     val deckId = values?.getAsLong("deck_id") ?: return 0
+    selections++
     if (!decks.containsKey(deckId)) return 0
     if (deckId != currentDeck) {
       currentDeck = deckId
