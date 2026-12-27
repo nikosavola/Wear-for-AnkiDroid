@@ -16,6 +16,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uniffi.wearos_core.DeckInfo
 import uniffi.wearos_core.PoolDeckSummary
 import uniffi.wearos_core.ReviewSession
 import uniffi.wearos_core.ReviewSessionInterface
@@ -122,7 +123,7 @@ class WatchViewModel(app: Application, private val savedState: SavedStateHandle)
   var cachedDecks by mutableStateOf<List<PoolDeckSummary>>(emptyList())
     private set
 
-  var knownDecks by mutableStateOf<List<Pair<Long, String>>>(emptyList())
+  var knownDecks by mutableStateOf<List<DeckInfo>>(emptyList())
     private set
 
   // Holds the splash screen until the first load, so a cold start doesn't flash the empty state.
@@ -152,20 +153,9 @@ class WatchViewModel(app: Application, private val savedState: SavedStateHandle)
     }
   }
 
-  /** The picker list: every known deck plus any pooled deck, annotated with what is due now. */
-  internal fun deckEntries(): List<DeckEntry> {
-    val pooledById = cachedDecks.associateBy { it.deckId }
-    val byId = LinkedHashMap<Long, DeckEntry>()
-    for ((id, name) in knownDecks) {
-      byId[id] = DeckEntry(id, name, pooledById[id]?.dueNow)
-    }
-    for (deck in cachedDecks) {
-      if (!byId.containsKey(deck.deckId)) {
-        byId[deck.deckId] = DeckEntry(deck.deckId, deck.name, deck.dueNow)
-      }
-    }
-    return byId.values.toList()
-  }
+  /** The decks the phone listed and those on the watch. */
+  internal fun allDecks(): List<DeckInfo> =
+    (knownDecks + cachedDecks.map { DeckInfo(it.deckId, it.name) }).distinctBy { it.id }
 }
 
 /** Today's review of [deckId], from the sync server's collection or the phone's pool. Blocks. */

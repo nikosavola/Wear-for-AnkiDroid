@@ -33,7 +33,7 @@ class DemoDeckTest {
     installDemoDeck(dir)
 
     assertTrue(poolHasDeck(DEMO_DECK_ID))
-    assertEquals(listOf(DEMO_DECK_ID), loadKnownDecks(dir).map { it.first })
+    assertEquals(listOf(DEMO_DECK_ID), loadKnownDecks(dir).map { it.id })
     assertEquals(1, poolSummariesNow().size)
   }
 

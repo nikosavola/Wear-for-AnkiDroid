@@ -33,29 +33,20 @@ import uniffi.wearos_core.*
 
 private const val STALE_REVIEW_SECS = 86_400L
 
-/**
- * The cards ready in the folder at [path], or null when none of its decks is on the watch. A parent
- * deck's cards already include its subdecks', so only the topmost pooled decks count.
- */
-internal fun cardsReadyUnder(entries: List<DeckEntry>, path: String): Int? {
-  val pooled = entries.filter {
-    it.dueNow != null && (it.name == path || it.name.startsWith("$path::"))
+/** The cards ready in the folder at [path], or null when none of its decks is on the watch. */
+internal fun cardsReadyUnder(pooled: List<PoolDeckSummary>, path: String): Int? =
+  pooled
+    .filter { it.name == path || it.name.startsWith("$path::") }
+    .takeIf { it.isNotEmpty() }
+    ?.topmost()
+    ?.sumOf { it.dueNow }
+
+private fun cardsReady(node: DeckNodeInfo, pooled: List<PoolDeckSummary>): Int? =
+  if (node.isFolder) {
+    cardsReadyUnder(pooled, node.path)
+  } else {
+    pooled.find { it.deckId == node.id }?.dueNow
   }
-  val topmost = pooled.filter { deck -> pooled.none { deck.name.startsWith("${it.name}::") } }
-  return topmost.takeIf { it.isNotEmpty() }?.sumOf { it.dueNow ?: 0 }
-}
-
-private fun cardsReady(
-  node: DeckNodeInfo,
-  entries: List<DeckEntry>,
-  countById: Map<Long, Int?>,
-): Int = (if (node.isFolder) cardsReadyUnder(entries, node.path) else countById[node.id]) ?: 0
-
-/** The deck ids pooled below [path], for folder menu actions. */
-private fun pooledDecksUnder(entries: List<DeckEntry>, path: String): List<Long> =
-  entries
-    .filter { it.dueNow != null && (path.isEmpty() || it.name.startsWith("$path::")) }
-    .map { it.id }
 
 /**
  * A deck row's long-press, or null when its pool isn't on the watch: an unpooled deck's tap already
@@ -75,54 +66,60 @@ private fun deckLongPress(
  */
 private fun TransformingLazyColumnScope.deckLevelRows(
   level: DeckLevel,
-  entries: List<DeckEntry>,
-  countById: Map<Long, Int?>,
+  pooled: List<PoolDeckSummary>,
   transformSpec: TransformationSpec,
   selectDeck: (Long) -> Unit,
   openFolder: (String) -> Unit,
   openMenu: (RowMenuTarget) -> Unit,
 ) {
   level.ownDeck?.let { own ->
+    val dueNow = pooled.find { it.deckId == own.id }?.dueNow
     item {
       DeckCard(
         label = "Study ${own.name}",
-        dueNow = countById[own.id],
+        dueNow = dueNow,
         transformation = SurfaceTransformation(transformSpec),
         modifier = Modifier.fillMaxWidth(0.95f).transformedHeight(this, transformSpec),
         onClick = { selectDeck(own.id) },
-        onLongClick = deckLongPress(own.id, countById[own.id], own.name, openMenu),
+        onLongClick = deckLongPress(own.id, dueNow, own.name, openMenu),
       )
     }
   }
 
   // Within each half the usual order, so rows only move when a deck is finished. No item keys: the
   // list would follow a finished deck down.
-  val children = level.children.sortedBy { cardsReady(it, entries, countById) == 0 }
-  items(children) { node ->
+  val children =
+    level.children
+      .map { it to cardsReady(it, pooled) }
+      .sortedBy { (_, ready) -> ready == null || ready == 0 }
+  items(children) { (node, dueNow) ->
     val transformation = SurfaceTransformation(transformSpec)
     val cardModifier = Modifier.fillMaxWidth(0.95f).transformedHeight(this, transformSpec)
     if (node.isFolder) {
-      val pooledUnder = remember(entries, node.path) { pooledDecksUnder(entries, node.path) }
+      val below =
+        remember(pooled, node.path) {
+          pooled.filter { it.name.startsWith("${node.path}::") }.map { it.deckId }
+        }
       FolderCard(
         name = node.name,
-        dueNow = remember(entries, node.path) { cardsReadyUnder(entries, node.path) },
+        dueNow = dueNow,
         transformation = transformation,
         modifier = cardModifier,
         onClick = { openFolder(node.path) },
         // An unpooled folder has nothing to refresh or remove, so no menu.
         onLongClick =
-          pooledUnder
+          below
             .takeIf { it.isNotEmpty() }
             ?.let { decks -> { openMenu(RowMenuTarget.Folder(node.name, decks)) } },
       )
     } else {
       DeckCard(
         label = node.name,
-        dueNow = countById[node.id],
+        dueNow = dueNow,
         transformation = transformation,
         modifier = cardModifier,
         onClick = { selectDeck(node.id) },
-        onLongClick = deckLongPress(node.id, countById[node.id], node.name, openMenu),
+        onLongClick = deckLongPress(node.id, dueNow, node.name, openMenu),
       )
     }
   }
@@ -227,25 +224,17 @@ private fun TransformingLazyColumnScope.staleReviewsItem(
 @Composable
 internal fun MainActivity.WelcomeScreen(folderPath: String) {
   val transformSpec = rememberEdgeMorphSpec()
-  // Memoize on the underlying deck state, not on the built list: vm.deckEntries() returns a new
-  // List each call, so keying on it would re-run the deckChildren FFI and the maps on every
-  // recomposition. This way they recompute only when the decks or folder change.
-  val entries = remember(vm.cachedDecks, vm.knownDecks) { vm.deckEntries() }
-  val countById = remember(entries) { entries.associate { it.id to it.dueNow } }
+  val decks = remember(vm.cachedDecks, vm.knownDecks) { vm.allDecks() }
   // The empty prompt has a state of its own, or the decks that replace it open scrolled.
-  val listState = key(entries.isEmpty()) { rememberTransformingLazyColumnState() }
-  // Resolve one folder level from the flat deck list in Rust; card counts stay a UI concern here.
-  val level =
-    remember(entries, folderPath) {
-      deckChildren(entries.map { DeckInfo(it.id, it.name) }, folderPath)
-    }
+  val listState = key(decks.isEmpty()) { rememberTransformingLazyColumnState() }
+  val level = remember(decks, folderPath) { deckChildren(decks, folderPath) }
 
   var rowMenu by remember { mutableStateOf<RowMenuTarget?>(null) }
 
   val title =
     when {
       folderPath.isNotEmpty() -> deckLeafName(folderPath)
-      entries.isEmpty() -> "No decks yet"
+      decks.isEmpty() -> "No decks yet"
       else -> "Decks"
     }
   val server = serverDecks.account.collectAsStateWithLifecycle().value != null
@@ -285,9 +274,9 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
     ) {
       item { ListTitle(title) }
 
-      if (entries.isEmpty() && server) {
+      if (decks.isEmpty() && server) {
         serverEmptyPrompt(transformSpec) { pushScreen(WatchScreen.SyncServer) }
-      } else if (entries.isEmpty()) {
+      } else if (decks.isEmpty()) {
         emptyDeckPrompt(
           companionPresent = phoneCompanionPresent,
           transformSpec = transformSpec,
@@ -304,8 +293,7 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
         // Studying the folder itself, then its children; pooled rows long-press into the menu.
         deckLevelRows(
           level = level,
-          entries = entries,
-          countById = countById,
+          pooled = vm.cachedDecks,
           transformSpec = transformSpec,
           selectDeck = ::selectDeck,
           openFolder = { pushScreen(WatchScreen.Decks(it)) },
@@ -324,13 +312,6 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
       }
     }
     ListEdgeFade()
-    DeckPickerRowMenu(
-      target = rowMenu,
-      onDismiss = { rowMenu = null },
-      onLearnNewCards = { rowMenu = RowMenuTarget.NewCards(it) },
-      onRefreshDeck = { requestDeckFromPhone(it) },
-      onRefreshDecks = { refreshDecksSilently(it) },
-      onRemoveDecks = { removeDecksFromWatch(it) },
-    )
+    DeckPickerRowMenu(rowMenu, onChange = { rowMenu = it })
   }
 }

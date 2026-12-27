@@ -21,7 +21,7 @@ class LoadKnownDecksTest {
     assertTrue(writeDecksCache(filesDir, serializeDecks(listOf(DeckInfo(1, "Old")))))
     assertTrue(writeDecksCache(filesDir, serializeDecks(listOf(DeckInfo(2, "New")))))
 
-    assertEquals(listOf(2L to "New"), loadKnownDecks(filesDir))
+    assertEquals(listOf(DeckInfo(2, "New")), loadKnownDecks(filesDir))
   }
 
   @Test

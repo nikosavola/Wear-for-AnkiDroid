@@ -16,15 +16,11 @@ import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.transformedHeight
 
-/**
- * The long-press menu for a deck or folder row: [title] over one full-width button per action, in
- * the app's standard Wear M3 dialog. Presentational (actions passed in) so the picker wiring stays
- * in WelcomeScreen and the menu itself renders under a Robolectric test.
- */
+/** What holding a deck or folder row opens. */
 @Composable
-fun DeckRowMenu(
+internal fun DeckRowMenu(
   title: String,
-  actions: List<Pair<String, () -> Unit>>,
+  actions: List<MenuAction>,
   onDismissRequest: () -> Unit,
 ) {
   val transformSpec = rememberEdgeMorphSpec()
@@ -42,12 +38,15 @@ fun DeckRowMenu(
     transformationSpec = transformSpec,
     title = { Text(title, style = MaterialTheme.typography.titleMedium) },
   ) {
-    actions.forEachIndexed { index, (label, action) ->
+    actions.forEachIndexed { index, action ->
       item(index) {
         Button(
-          onClick = action,
+          onClick = {
+            onDismissRequest()
+            action.run()
+          },
           colors =
-            if (label.startsWith("Remove")) {
+            if (action.destructive) {
               ButtonDefaults.filledTonalButtonColors(
                 contentColor = MaterialTheme.colorScheme.error,
               )
@@ -56,7 +55,7 @@ fun DeckRowMenu(
             },
           transformation = SurfaceTransformation(transformSpec),
           modifier = Modifier.fillMaxWidth(0.9f).transformedHeight(this, transformSpec),
-          label = { ButtonLabel(label) },
+          label = { ButtonLabel(action.label) },
         )
       }
     }
@@ -70,29 +69,21 @@ internal fun MainActivity.NewCardsMenu(deckId: Long, onDismiss: () -> Unit) {
     title = stringResource(R.string.learn_new_cards),
     actions =
       listOf(5, 10, 20).map { count ->
-        pluralStringResource(R.plurals.new_cards, count, count) to
-          {
-            onDismiss()
-            learnNewCards(deckId, count)
-          }
+        MenuAction(pluralStringResource(R.plurals.new_cards, count, count)) {
+          learnNewCards(deckId, count)
+        }
       },
     onDismissRequest = onDismiss,
   )
 }
 
-/**
- * The picker's open long-press menu, wired to the Activity's pool actions. Null [target] means no
- * menu is showing; every action dismisses first through [onDismiss].
- */
+/** The menu that is open in the deck list, if any. */
 @Composable
 internal fun MainActivity.DeckPickerRowMenu(
   target: RowMenuTarget?,
-  onDismiss: () -> Unit,
-  onLearnNewCards: (Long) -> Unit,
-  onRefreshDeck: (Long) -> Unit,
-  onRefreshDecks: (List<Long>) -> Unit,
-  onRemoveDecks: (List<Long>) -> Unit,
+  onChange: (RowMenuTarget?) -> Unit,
 ) {
+  val onDismiss = { onChange(null) }
   when (target) {
     null -> Unit
     is RowMenuTarget.NewCards -> NewCardsMenu(target.id, onDismiss)
@@ -101,17 +92,13 @@ internal fun MainActivity.DeckPickerRowMenu(
         title = target.name,
         actions =
           listOf(
-              stringResource(R.string.learn_new_cards) to { onLearnNewCards(target.id) },
-              "Refresh from phone" to
-                {
-                  onDismiss()
-                  onRefreshDeck(target.id)
-                },
-              "Remove from watch" to
-                {
-                  onDismiss()
-                  onRemoveDecks(listOf(target.id))
-                },
+              MenuAction(stringResource(R.string.learn_new_cards)) {
+                onChange(RowMenuTarget.NewCards(target.id))
+              },
+              MenuAction("Refresh from phone") { requestDeckFromPhone(target.id) },
+              MenuAction("Remove from watch", destructive = true) {
+                removeDecksFromWatch(listOf(target.id))
+              },
             )
             // The other two are about the phone's cards.
             .take(if (serverDecks.isActive) 1 else 3),
@@ -120,28 +107,21 @@ internal fun MainActivity.DeckPickerRowMenu(
     is RowMenuTarget.Folder ->
       DeckRowMenu(
         title = target.name,
-        actions =
-          listOf(
-            pluralStringResource(
-              R.plurals.refresh_decks,
-              target.deckIds.size,
-              target.deckIds.size,
-            ) to
-              {
-                onDismiss()
-                onRefreshDecks(target.deckIds)
-              },
-            pluralStringResource(
-              R.plurals.remove_decks,
-              target.deckIds.size,
-              target.deckIds.size,
-            ) to
-              {
-                onDismiss()
-                onRemoveDecks(target.deckIds)
-              },
-          ),
+        actions = folderActions(target.deckIds),
         onDismissRequest = onDismiss,
       )
   }
+}
+
+@Composable
+private fun MainActivity.folderActions(deckIds: List<Long>): List<MenuAction> {
+  val count = deckIds.size
+  return listOf(
+    MenuAction(pluralStringResource(R.plurals.refresh_decks, count, count)) {
+      refreshDecksSilently(deckIds)
+    },
+    MenuAction(pluralStringResource(R.plurals.remove_decks, count, count), destructive = true) {
+      removeDecksFromWatch(deckIds)
+    },
+  )
 }

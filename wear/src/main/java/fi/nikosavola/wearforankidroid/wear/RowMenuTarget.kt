@@ -9,3 +9,10 @@ internal sealed interface RowMenuTarget {
   /** Picking how many new cards of the deck [id] to fetch. */
   data class NewCards(val id: Long) : RowMenuTarget
 }
+
+/** A choice in a [DeckRowMenu], which closes before [run]. */
+internal class MenuAction(
+  val label: String,
+  val destructive: Boolean = false,
+  val run: () -> Unit,
+)
