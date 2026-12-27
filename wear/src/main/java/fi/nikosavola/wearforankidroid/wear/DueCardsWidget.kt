@@ -59,18 +59,11 @@ class DueCardsWidget : GlanceWearWidget() {
   override suspend fun provideWidgetData(
     context: Context,
     params: WearWidgetParams,
-  ): WearWidgetData = dueCardsDocument(params, loadSnapshot(context), timeFormatter(context))
-
-  // Called on the main thread; the summary hits SQLite through the FFI.
-  private suspend fun loadSnapshot(context: Context): DueWidgetSnapshot =
-    withContext(Dispatchers.IO) {
-      try {
-        dueWidgetSnapshot(context.deckSummariesNow())
-      } catch (e: Exception) {
-        Log.w(TAG, "Widget summary failed: ${e.message}")
-        DueWidgetSnapshot.NoDecks
-      }
-    }
+  ): WearWidgetData {
+    // Called on the main thread.
+    val due = withContext(Dispatchers.IO) { context.dueSnapshotNow() }
+    return dueCardsDocument(params, due, timeFormatter(context))
+  }
 
   companion object {
     private const val TAG = "DueCardsWidget"
@@ -107,7 +100,7 @@ internal fun timeFormatter(context: Context): (Long) -> String {
 /** Builds the widget document; shared by the live widget, previews and tests. */
 internal fun dueCardsDocument(
   params: WearWidgetParams,
-  snapshot: DueWidgetSnapshot,
+  snapshot: DueSnapshot,
   formatTime: (Long) -> String,
 ): WearWidgetData {
   val large = params.containerType == ContainerInfo.CONTAINER_TYPE_LARGE
@@ -136,19 +129,16 @@ private fun openAppIntent(context: Context, deckId: Long?): PendingIntent {
   val intent =
     Intent(context, MainActivity::class.java).apply {
       if (deckId != null) putExtra(MainActivity.EXTRA_OPEN_DECK_ID, deckId)
+      // Extras alone don't tell two PendingIntents apart.
+      identifier = "widget $deckId"
     }
-  // PendingIntents differing only in extras are the same intent, so each deck needs its own code.
-  val requestCode = deckId?.let { REQUEST_OPEN_DECK_BASE + it.hashCode() } ?: REQUEST_OPEN_APP
   return PendingIntent.getActivity(
     context,
-    requestCode,
+    0,
     intent,
     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
   )
 }
-
-private const val REQUEST_OPEN_APP = 7100
-private const val REQUEST_OPEN_DECK_BASE = 7200
 
 @Composable
 private fun openAppAction(): RemoteAction = rememberPendingIntentAction { openAppIntent(it, null) }
@@ -160,7 +150,7 @@ private fun openDeckAction(deckId: Long): RemoteAction = rememberPendingIntentAc
 
 @RemoteComposable
 @Composable
-private fun SmallDueContent(snapshot: DueWidgetSnapshot, later: String?) {
+private fun SmallDueContent(snapshot: DueSnapshot, later: String?) {
   val colors = RemoteMaterialTheme.colorScheme
   val type = RemoteMaterialTheme.typography
   RemoteRow(
@@ -217,7 +207,7 @@ private fun ReviewPill() {
 
 @RemoteComposable
 @Composable
-private fun EmptyState(snapshot: DueWidgetSnapshot, later: String?) {
+private fun EmptyState(snapshot: DueSnapshot, later: String?) {
   val colors = RemoteMaterialTheme.colorScheme
   RemoteColumn(
     modifier = RemoteModifier.fillMaxWidth(),
@@ -243,7 +233,7 @@ private fun EmptyState(snapshot: DueWidgetSnapshot, later: String?) {
 
 @RemoteComposable
 @Composable
-private fun LargeDueContent(snapshot: DueWidgetSnapshot, later: String?, deckRows: Int) {
+private fun LargeDueContent(snapshot: DueSnapshot, later: String?, deckRows: Int) {
   val colors = RemoteMaterialTheme.colorScheme
   val type = RemoteMaterialTheme.typography
   if (snapshot.dueNow == 0) {
@@ -297,7 +287,7 @@ private fun LargeDueContent(snapshot: DueWidgetSnapshot, later: String?, deckRow
 
 @RemoteComposable
 @Composable
-private fun DeckRow(deck: WidgetDeck) {
+private fun DeckRow(deck: DueDeck) {
   val colors = RemoteMaterialTheme.colorScheme
   val type = RemoteMaterialTheme.typography
   RemoteRow(

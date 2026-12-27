@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import uniffi.wearos_core.PoolDeckSummary
 
-class DueWidgetSnapshotTest {
+class DueSnapshotTest {
   private fun deck(
     id: Long,
     name: String,
@@ -18,7 +18,7 @@ class DueWidgetSnapshotTest {
   @Test
   fun `sums due and keeps the busiest decks first`() {
     val snapshot =
-      dueWidgetSnapshot(
+      dueSnapshot(
         listOf(
           deck(1, "Spanish", 4),
           deck(2, "Japanese::Kanji", 9),
@@ -46,30 +46,30 @@ class DueWidgetSnapshotTest {
         deck(4, "Japanese 2", 3),
         deck(5, "Spanish::Verbs", 1),
       )
-    assertEquals(13, dueWidgetSnapshot(decks).dueNow)
-    assertEquals(2, dueWidgetSnapshot(decks).learningLater)
+    assertEquals(13, dueSnapshot(decks).dueNow)
+    assertEquals(2, dueSnapshot(decks).learningLater)
   }
 
   @Test
   fun `decks with nothing due are not listed`() {
-    val snapshot = dueWidgetSnapshot(listOf(deck(1, "A", 0)))
+    val snapshot = dueSnapshot(listOf(deck(1, "A", 0)))
     assertEquals(0, snapshot.dueNow)
-    assertEquals(emptyList<WidgetDeck>(), snapshot.topDecks)
+    assertEquals(emptyList<DueDeck>(), snapshot.topDecks)
     assertEquals("All caught up", emptyTitle(snapshot))
     assertNull(laterLine(snapshot) { "x" })
   }
 
   @Test
   fun `no decks asks for a sync`() {
-    val snapshot = dueWidgetSnapshot(emptyList())
+    val snapshot = dueSnapshot(emptyList())
     assertFalse(snapshot.hasDecks)
-    assertEquals(DueWidgetSnapshot.NoDecks, snapshot)
+    assertEquals(DueSnapshot.NoDecks, snapshot)
     assertEquals("Sync from phone", laterLine(snapshot) { "x" })
   }
 
   @Test
   fun `later line uses the formatted next due time`() {
-    val snapshot = dueWidgetSnapshot(listOf(deck(1, "A", 0, later = 3, nextSecs = 60)))
+    val snapshot = dueSnapshot(listOf(deck(1, "A", 0, later = 3, nextSecs = 60)))
     assertEquals("3 more at t60000", laterLine(snapshot) { "t$it" })
     val noTime = snapshot.copy(nextLearningDueMs = null)
     assertEquals("3 more later today", laterLine(noTime) { "x" })

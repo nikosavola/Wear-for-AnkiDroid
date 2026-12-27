@@ -38,7 +38,7 @@ import org.robolectric.annotation.GraphicsMode
 class DueCardsWidgetRenderTest {
   @get:Rule val composeRule = createComposeRule()
 
-  private class FixedWidget(private val snapshot: DueWidgetSnapshot) : GlanceWearWidget() {
+  private class FixedWidget(private val snapshot: DueSnapshot) : GlanceWearWidget() {
     override suspend fun provideWidgetData(
       context: Context,
       params: WearWidgetParams,
@@ -52,24 +52,24 @@ class DueCardsWidgetRenderTest {
       .toList()
 
   private val due =
-    DueWidgetSnapshot(
+    DueSnapshot(
       hasDecks = true,
       dueNow = 23,
       learningLater = 4,
       nextLearningDueMs = 0L,
       topDecks =
         listOf(
-          WidgetDeck(1, "Kanji", 12),
-          WidgetDeck(2, "Spanish vocabulary with a long name", 8),
-          WidgetDeck(3, "Biology", 3),
+          DueDeck(1, "Kanji", 12),
+          DueDeck(2, "Spanish vocabulary with a long name", 8),
+          DueDeck(3, "Biology", 3),
         ),
     )
 
   private val states =
     listOf(
       "due" to due,
-      "caught_up" to DueWidgetSnapshot(true, 0, 2, 0L, emptyList()),
-      "no_decks" to DueWidgetSnapshot.NoDecks,
+      "caught_up" to DueSnapshot(true, 0, 2, 0L, emptyList()),
+      "no_decks" to DueSnapshot.NoDecks,
     )
 
   @Test

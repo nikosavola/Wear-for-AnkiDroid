@@ -14,8 +14,6 @@ import androidx.wear.watchface.complications.datasource.ComplicationRequest
 import androidx.wear.watchface.complications.datasource.SuspendingComplicationDataSourceService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import uniffi.wearos_core.averageAnswerTimeMs
-import uniffi.wearos_core.formatQueueEta
 import uniffi.wearos_core.reviewsSince
 
 /**
@@ -33,16 +31,9 @@ class AnkiComplicationService : SuspendingComplicationDataSourceService() {
     build(request.complicationType, withContext(Dispatchers.IO) { loadState() })
 
   private fun loadState(): DueState {
-    val due =
-      try {
-        deckSummariesNow().topmost().sumOf { it.dueNow }
-      } catch (e: Exception) {
-        0
-      }
-    val midnight = localMidnightSecs()
-    val reviewed = runCatching { reviewsSince(midnight) }.getOrDefault(0)
-    val avgMs = runCatching { averageAnswerTimeMs() }.getOrNull()
-    return DueState(due, reviewed, if (due > 0) formatQueueEta(due, avgMs) else "")
+    val due = dueSnapshotNow().dueNow
+    val reviewed = runCatching { reviewsSince(localMidnightSecs()) }.getOrDefault(0)
+    return DueState(due, reviewed, if (due > 0) queueEta(due) else "")
   }
 
   private fun build(type: ComplicationType, state: DueState): ComplicationData? {
