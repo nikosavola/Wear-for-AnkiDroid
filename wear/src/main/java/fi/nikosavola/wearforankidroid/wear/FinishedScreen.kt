@@ -40,6 +40,7 @@ import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.TransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
+import androidx.wear.compose.material3.onehandedgesture.OneHandedGestureClickIndicator
 import uniffi.wearos_core.PoolDeckSummary
 import uniffi.wearos_core.ReviewSession
 import uniffi.wearos_core.SessionSummary
@@ -63,6 +64,7 @@ fun FinishedScreenContent(
   onLearnNewCards: (() -> Unit)? = null,
 ) {
   val listState = rememberTransformingLazyColumnState()
+  val pinch = rememberPinch("next_deck")
   ScreenScaffold(
     modifier = modifier,
     scrollState = listState,
@@ -86,16 +88,24 @@ fun FinishedScreenContent(
           Button(
             onClick = { onStartNext(next.deckId) },
             transformation = SurfaceTransformation(transformSpec),
-            modifier = Modifier.fillMaxWidth(0.95f).transformedHeight(this, transformSpec),
+            modifier =
+              Modifier.fillMaxWidth(0.95f).transformedHeight(this, transformSpec).onPinch(
+                pinch,
+                "next deck",
+              ) {
+                onStartNext(next.deckId)
+              },
             secondaryLabel = {
               Text(pluralStringResource(R.plurals.cards_ready, next.dueNow, next.dueNow))
             },
             label = {
-              Text(
-                stringResource(R.string.next_deck, deckLeafName(next.name)),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-              )
+              OneHandedGestureClickIndicator(pinch.configuration, pinch.indicator) {
+                Text(
+                  stringResource(R.string.next_deck, deckLeafName(next.name)),
+                  maxLines = 2,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
             },
           )
         }

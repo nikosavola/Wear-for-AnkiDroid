@@ -28,6 +28,8 @@ is a trademark of the AnkiDroid Open Source Team.
 - The intervals you know from Anki, for both FSRS and SM-2. The watch schedules with Anki's own
   code and your decks' options, and is checked against recordings of the real Anki.
 - Undo, typed answers, cloze, furigana, and cards read aloud.
+- Review with one hand on watches with hand gestures and Wear OS 7, such as the Pixel Watch 3. A
+  double pinch shows the answer, and a second one grades it Good.
 - Pictures, MathJax and styled cards. The phone draws those, because watches have no browser
   engine.
 - A tile, a watch face complication and, from Wear OS 7 on, a widget with the cards due.

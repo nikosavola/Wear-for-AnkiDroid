@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,9 +57,11 @@ import androidx.wear.compose.material3.LocalTextStyle
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.curvedText
+import androidx.wear.compose.material3.onehandedgesture.OneHandedGestureClickIndicator
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 import uniffi.wearos_core.WearosCard
 
 // Angular gap (degrees) between adjacent segments. Round caps would stick out half the two-line
@@ -112,6 +115,17 @@ private fun pillAt(dx: Float, dy: Float, radiusDp: Float, sweepDeg: Float, count
   return (fromStart / pitch).toInt().coerceIn(0, count - 1)
 }
 
+/** Where something next to the Good pill goes, from the center of the screen. */
+@Composable
+internal fun besideGoodPill(card: WearosCard, size: Dp): DpOffset {
+  val grades = remember(card.buttonCount) { gradeSpecs(card) }
+  val radiusDp = LocalConfiguration.current.screenWidthDp / 2f
+  val fromMiddle = grades.indexOfFirst { it.ease == EASE_GOOD } - (grades.size - 1) / 2f
+  val angle = Math.toRadians((fromMiddle * (pillSweepDeg(radiusDp) + GAP_SWEEP_DEG)).toDouble())
+  val distance = radiusDp.dp - PILL_DEPTH_DP.dp - size / 2
+  return DpOffset(distance * sin(angle).toFloat(), distance * cos(angle).toFloat())
+}
+
 /** One interval per grade, or empty when the phone sent none or a mismatched set. */
 private fun intervalLabels(card: WearosCard, grades: List<GradeSpec>): List<String> =
   card.nextReviewTimes.takeIf { it.size == grades.size }.orEmpty()
@@ -122,6 +136,7 @@ internal fun GradeButtonList(
   card: WearosCard,
   enabled: Boolean,
   colored: Boolean,
+  pinch: Pinch,
   onGrade: (ease: Int) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -143,7 +158,13 @@ internal fun GradeButtonList(
           ),
         modifier = Modifier.fillMaxWidth(),
         secondaryLabel = labels.getOrNull(i)?.let { label -> { Text(label) } },
-        label = { Text(g.text) },
+        label = {
+          if (g.ease == EASE_GOOD) {
+            OneHandedGestureClickIndicator(pinch.configuration, pinch.indicator) { Text(g.text) }
+          } else {
+            Text(g.text)
+          }
+        },
       )
     }
   }

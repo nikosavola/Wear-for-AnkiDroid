@@ -108,6 +108,11 @@ class Watch:
         self.shell(f"input swipe {size // 20} {size // 2} {size * 9 // 10} {size // 2} 250")
         time.sleep(SETTLE_S)
 
+    def pinch(self) -> None:
+        """Double pinch, which needs Wear OS 7."""
+        self.shell("cmd IWearGestureService gesture DoublePinch")
+        time.sleep(SETTLE_S)
+
     def require_emulator(self) -> None:
         if self.shell("getprop ro.kernel.qemu").strip() != "1":
             sys.exit(f"{self.serial} is not an emulator, leaving it alone")
