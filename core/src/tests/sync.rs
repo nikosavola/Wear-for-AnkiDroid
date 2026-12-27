@@ -1,6 +1,8 @@
 //! Wire-format round trips (zstd + proto) for due batches, answers, and decks.
 
-use super::{assert_secs, fsrs_deck_options, review_state};
+use crate::proto::{
+    decode_answers, decode_decks, decode_due_batch, encode_answers, encode_decks, encode_due_batch,
+};
 use crate::*;
 
 #[test]
@@ -100,39 +102,6 @@ fn test_deserialize_due_batch_rejects_garbage() {
 }
 
 #[test]
-fn test_answers_round_trip_via_proto() {
-    // Answers go over the wire as protobuf (not JSON): every field must survive the round trip.
-    let answers = vec![
-        WearosAnswer {
-            id: "c1_0_1000".to_string(),
-            note_id: 11,
-            ord: 0,
-            ease: 1,
-            time_taken_ms: 4200,
-            deck_id: 42,
-        },
-        WearosAnswer {
-            id: "c2_1_2000".to_string(),
-            note_id: 22,
-            ord: 1,
-            ease: 4,
-            time_taken_ms: 900,
-            deck_id: 99,
-        },
-    ];
-    let restored = deserialize_answers(serialize_answers(answers).unwrap()).unwrap();
-    assert_eq!(restored.len(), 2);
-    assert_eq!(restored[0].id, "c1_0_1000");
-    assert_eq!(restored[0].note_id, 11);
-    assert_eq!(restored[0].ease, 1);
-    assert_eq!(restored[0].time_taken_ms, 4200);
-    assert_eq!(restored[0].deck_id, 42, "deck_id must survive the wire");
-    assert_eq!(restored[1].ord, 1);
-    assert_eq!(restored[1].ease, 4);
-    assert_eq!(restored[1].deck_id, 99);
-}
-
-#[test]
 fn test_empty_answers_round_trip() {
     let restored = deserialize_answers(serialize_answers(vec![]).unwrap()).unwrap();
     assert!(restored.is_empty());
@@ -179,39 +148,6 @@ fn test_deserialize_due_batch_rejects_decompression_bomb() {
 }
 
 #[test]
-fn test_due_batch_round_trips_schedule_config_and_card_state() {
-    let config = parse_deck_schedule_config(fsrs_deck_options()).unwrap();
-    let card = WearosCard {
-        id: 7,
-        note_id: 70,
-        ord: 0,
-        front: "Q".to_string(),
-        back: "A".to_string(),
-        button_count: 4,
-        next_review_times: vec!["1m".to_string()],
-        state: Some(review_state()),
-        ..Default::default()
-    };
-    let batch = WearosDueBatch {
-        deck_id: 1,
-        deck_name: "D".to_string(),
-        cards: vec![card],
-        rollover_hour: 4,
-        schedule_config: Some(config),
-        ..Default::default()
-    };
-
-    let decoded = deserialize_due_batch(serialize_due_batch(batch).unwrap()).unwrap();
-    let decoded_config = decoded.schedule_config.expect("config survives the wire");
-    assert_secs(decoded_config.learn_steps[1], 600.0, "learning steps survive");
-    assert_eq!(decoded_config.fsrs_weights.len(), 19, "weights survive");
-    let decoded_state = decoded.cards[0].state.clone().expect("card state survives the wire");
-    assert_eq!(decoded_state.queue, 2);
-    assert_secs(decoded_state.stability, 10.0, "stability survives");
-    assert_secs(decoded_state.elapsed_days, 10.0, "elapsed days survive");
-}
-
-#[test]
 fn test_due_batch_without_scheduler_data_decodes_as_none() {
     // A phone build that predates the scheduler fields sends neither, and the watch must see
     // "absent" rather than an all-zero config it would compute wrong previews from.
@@ -238,46 +174,6 @@ fn test_due_batch_without_scheduler_data_decodes_as_none() {
 }
 
 // ---- Multi-day pool wire fields (due dates, last review, rollover, daily limits) ----
-
-#[test]
-fn test_due_batch_round_trips_new_pool_fields() {
-    let card = WearosCard {
-        id: 7,
-        note_id: 70,
-        ord: 0,
-        front: "Q".to_string(),
-        back: "A".to_string(),
-        button_count: 4,
-        next_review_times: vec!["1m".to_string()],
-        due_day: Some(20_733),
-        due_at_secs: Some(1_791_331_200),
-        state: Some(CardScheduleState { last_review_secs: 1_700_000_000, ..Default::default() }),
-        ..Default::default()
-    };
-    let batch = WearosDueBatch {
-        deck_id: 1,
-        deck_name: "D".to_string(),
-        cards: vec![card],
-        schedule_config: Some(DeckScheduleConfig {
-            new_per_day: 15,
-            reviews_per_day: 150,
-            ..Default::default()
-        }),
-        rollover_hour: 5,
-        fetched_at_ms: 1_791_331_200_000,
-        ..Default::default()
-    };
-
-    let decoded = deserialize_due_batch(serialize_due_batch(batch).unwrap()).unwrap();
-    assert_eq!(decoded.rollover_hour, 5);
-    assert_eq!(decoded.fetched_at_ms, 1_791_331_200_000);
-    assert_eq!(decoded.cards[0].due_day, Some(20_733));
-    assert_eq!(decoded.cards[0].due_at_secs, Some(1_791_331_200));
-    assert_eq!(decoded.cards[0].state.as_ref().unwrap().last_review_secs, 1_700_000_000);
-    let config = decoded.schedule_config.unwrap();
-    assert_eq!(config.new_per_day, 15);
-    assert_eq!(config.reviews_per_day, 150);
-}
 
 #[test]
 fn test_zero_limits_and_midnight_rollover_survive_the_wire() {
@@ -315,4 +211,112 @@ fn test_zero_limits_and_midnight_rollover_survive_the_wire() {
     let config = decoded.schedule_config.unwrap();
     assert_eq!(config.new_per_day, 0, "a deck with new cards off stays off");
     assert_eq!(config.reviews_per_day, 0);
+}
+
+/// A batch with something else in every field.
+fn batch_with_every_field() -> WearosDueBatch {
+    let config = |config_id| DeckScheduleConfig {
+        learn_steps: vec![60.0, 600.0],
+        relearn_steps: vec![1_200.0],
+        graduating_interval_days: 2,
+        easy_interval_days: 5,
+        hard_multiplier: 1.15,
+        interval_multiplier: 0.95,
+        easy_bonus: 1.35,
+        max_interval_days: 3_650,
+        lapse_multiplier: 0.1,
+        lapse_min_interval_days: 3,
+        fsrs_weights: vec![0.4, 1.2],
+        desired_retention: 0.87,
+        new_per_day: 21,
+        reviews_per_day: 201,
+        new_mix: 1,
+        interday_learning_mix: 2,
+        fsrs_cards_in_deck: true,
+        config_id,
+        fsrs: Some(true),
+        initial_ease: 2.6,
+        leech_threshold: 9,
+        leech_suspend: true,
+        bury_new: true,
+        bury_reviews: true,
+        bury_interday_learning: true,
+        new_gather_priority: 3,
+        new_sort_order: 4,
+        review_order: 6,
+        easy_days: vec![1.0, 0.5],
+    };
+    let state = CardScheduleState {
+        queue: 2,
+        card_type: 3,
+        interval_days: 12.0,
+        learning_step: 1,
+        ease_factor: 2.4,
+        stability: 14.5,
+        difficulty: 6.5,
+        fsrs_retention: Some(0.88),
+        fsrs_decay: Some(0.15),
+        elapsed_days: 7.0,
+        last_review_secs: 1_791_000_000,
+        fuzz_seed: Some(1_234),
+        lapses: 8,
+        due_day: Some(20_734),
+    };
+    WearosDueBatch {
+        deck_id: 10,
+        deck_name: "文法".to_string(),
+        cards: vec![WearosCard {
+            id: 11,
+            note_id: 12,
+            ord: 13,
+            front: "Q".to_string(),
+            back: "A".to_string(),
+            button_count: 4,
+            next_review_times: vec!["1m".to_string(), "4d".to_string()],
+            due_day: Some(20_735),
+            due_at_secs: Some(1_791_331_200),
+            queued_day: Some(20_733),
+            state: Some(state),
+            deck_id: Some(14),
+            new_position: Some(15),
+            buried_until_day: Some(20_736),
+        }],
+        rollover_hour: 5,
+        fetched_at_ms: 1_791_331_200_000,
+        schedule_config: Some(config(16)),
+        queue_day: Some(20_737),
+        subdecks: vec![Subdeck {
+            deck_id: 17,
+            name: "文法::B".to_string(),
+            schedule_config: Some(config(18)),
+        }],
+        first_day: Some(19_000),
+        due_counts: vec![DueCounts { config_id: 19, first_day: 20_738, counts: vec![3, 0, 5] }],
+        due_siblings: vec![DueSibling { config_id: 20, note_id: 21, due_day: 20_739 }],
+    }
+}
+
+/// The phone and the watch update separately, so the bytes of a message must never change. A new
+/// field goes into the fixture, an existing one keeps its tag.
+#[test]
+fn test_the_wire_format_stays_as_released() {
+    let released = include_bytes!("fixtures/due-batch.pb").as_slice();
+    assert_eq!(encode_due_batch(batch_with_every_field()), released);
+    assert_eq!(encode_due_batch(decode_due_batch(released).unwrap()), released);
+
+    let answer = WearosAnswer {
+        id: "a".to_string(),
+        note_id: 1,
+        ord: 2,
+        ease: 3,
+        time_taken_ms: 4,
+        deck_id: 5,
+    };
+    let released = [10, 13, 10, 1, b'a', 16, 1, 24, 2, 32, 3, 40, 4, 48, 5];
+    assert_eq!(encode_answers(vec![answer]), released);
+    assert_eq!(encode_answers(decode_answers(&released).unwrap()), released);
+
+    let released = [10, 5, 8, 1, 18, 1, b'D'];
+    assert_eq!(encode_decks(vec![DeckInfo { id: 1, full_name: "D".to_string() }]), released);
+    assert_eq!(encode_decks(decode_decks(&released).unwrap()), released);
 }

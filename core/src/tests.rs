@@ -12,4 +12,4 @@ mod sync;
 mod tile;
 
 pub use common::{TestDb, answered, db_path, intervals, labels, no_database};
-pub use sched::{assert_secs, fsrs_deck_options, review_state, sm2_deck_config};
+pub use sched::sm2_deck_config;

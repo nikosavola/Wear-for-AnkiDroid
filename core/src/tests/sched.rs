@@ -7,7 +7,7 @@ use crate::*;
 
 /// A deck-config dict shaped like AnkiDroid's `FlashCardsContract.Deck.OPTIONS`: camelCase for
 /// new/rev/lapse, snake_case for the FSRS keys (that mix is rslib's schema11, not a typo).
-pub fn fsrs_deck_options() -> String {
+fn fsrs_deck_options() -> String {
     serde_json::json!({
         "id": 42,
         "new": { "delays": [1.0, 10.0], "ints": [1, 4] },
@@ -102,11 +102,11 @@ fn tiny_stability_review_state() -> CardScheduleState {
 }
 
 /// Preview intervals are floats; pedantic clippy forbids direct float equality.
-pub fn assert_secs(actual: f64, expected: f64, msg: &str) {
+fn assert_secs(actual: f64, expected: f64, msg: &str) {
     assert!((actual - expected).abs() < 0.5, "{msg}: got {actual}, want {expected}");
 }
 
-pub fn review_state() -> CardScheduleState {
+fn review_state() -> CardScheduleState {
     CardScheduleState {
         queue: 2,
         card_type: 2,
