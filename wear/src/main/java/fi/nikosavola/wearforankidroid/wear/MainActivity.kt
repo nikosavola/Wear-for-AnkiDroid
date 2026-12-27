@@ -36,11 +36,6 @@ import kotlinx.coroutines.withContext
 import uniffi.wearos_core.*
 
 /**
- * A deck shown in the picker; [dueNow] is null when the deck has not been pooled on the watch yet.
- */
-internal data class DeckEntry(val id: Long, val name: String, val dueNow: Int?)
-
-/**
  * A screen on the wear back stack. [Decks] carries the `::` folder being browsed, so descending
  * into a folder pushes another [Decks] and the back gesture pops it.
  */

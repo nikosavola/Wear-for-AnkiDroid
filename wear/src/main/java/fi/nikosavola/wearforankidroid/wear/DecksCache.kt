@@ -2,16 +2,17 @@ package fi.nikosavola.wearforankidroid.wear
 
 import android.util.Log
 import java.io.File
+import uniffi.wearos_core.DeckInfo
 import uniffi.wearos_core.deserializeDecks
 
 private const val DECKS_CACHE = "decks_cache.pb"
 
-/** The decks the phone last listed, as (id, full name). Blocking. */
-internal fun loadKnownDecks(filesDir: File): List<Pair<Long, String>> {
+/** The decks the phone last listed. Blocking. */
+internal fun loadKnownDecks(filesDir: File): List<DeckInfo> {
   val cache = File(filesDir, DECKS_CACHE)
   if (!cache.exists()) return emptyList()
   return try {
-    deserializeDecks(cache.readBytes()).map { it.id to it.fullName }
+    deserializeDecks(cache.readBytes())
   } catch (e: Exception) {
     Log.e("DecksCache", "Failed to load decks list: ${e.message}", e)
     emptyList()

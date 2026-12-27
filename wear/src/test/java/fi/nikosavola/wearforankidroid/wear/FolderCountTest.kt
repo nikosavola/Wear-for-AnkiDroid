@@ -3,15 +3,18 @@ package fi.nikosavola.wearforankidroid.wear
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import uniffi.wearos_core.PoolDeckSummary
 
 class FolderCountTest {
+  private fun pooled(name: String, dueNow: Int) =
+    PoolDeckSummary(name.hashCode().toLong(), name, dueNow, 0, null, dueNow)
+
   private val decks =
     listOf(
-      DeckEntry(1, "Japanese", null),
-      DeckEntry(2, "Japanese::Vocab", 10),
-      DeckEntry(3, "Japanese::Vocab::N5", 4),
-      DeckEntry(4, "Japanese::Kanji", 6),
-      DeckEntry(5, "Japanese 2", 100),
+      pooled("Japanese::Vocab", 10),
+      pooled("Japanese::Vocab::N5", 4),
+      pooled("Japanese::Kanji", 6),
+      pooled("Japanese 2", 100),
     )
 
   @Test
@@ -21,12 +24,11 @@ class FolderCountTest {
 
   @Test
   fun `a folder that is itself on the watch shows its own count`() {
-    val pooledParent = decks.map { if (it.name == "Japanese") it.copy(dueNow = 12) else it }
-    assertEquals(12, cardsReadyUnder(pooledParent, "Japanese"))
+    assertEquals(12, cardsReadyUnder(decks + pooled("Japanese", 12), "Japanese"))
   }
 
   @Test
   fun `a folder with nothing on the watch has no count`() {
-    assertNull(cardsReadyUnder(decks.map { it.copy(dueNow = null) }, "Japanese"))
+    assertNull(cardsReadyUnder(decks, "Geography"))
   }
 }

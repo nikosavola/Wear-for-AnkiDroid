@@ -262,7 +262,7 @@ class JourneyTest(private val screenDp: Int) {
   fun `sync an empty watch for the first time`() {
     forget()
     rule.runOnUiThread { activity.vm.loadDecks() }
-    rule.waitUntil(20_000) { activity.vm.deckEntries().isEmpty() }
+    rule.waitUntil(20_000) { activity.vm.allDecks().isEmpty() }
     journey.tap(Regex("^Sync"))
     assertCost("first-sync", taps = 1, swipes = 0)
   }

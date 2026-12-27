@@ -157,7 +157,10 @@ internal class PhoneLinkTest {
     sendDecks(2L to "Deck 2", 3L to "Deck 3")
 
     assertEquals(listOf(21L), poolCardIds())
-    assertEquals(listOf(2L to "Deck 2", 3L to "Deck 3"), loadKnownDecks(context.filesDir))
+    assertEquals(
+      listOf(DeckInfo(2, "Deck 2"), DeckInfo(3, "Deck 3")),
+      loadKnownDecks(context.filesDir),
+    )
     assertFalse(image(11, "front").exists())
     assertTrue(image(21, "front").exists())
     assertTrue(broadcasts().any { it.action == WearSyncService.ACTION_DECKS_UPDATED })
@@ -170,7 +173,7 @@ internal class PhoneLinkTest {
 
     link.send(service, "/decks") { dataMap.putByteArray("decks_proto_bytes", byteArrayOf(7, 2, 1)) }
 
-    assertEquals(listOf(1L to "Deck 1"), loadKnownDecks(context.filesDir))
+    assertEquals(listOf(DeckInfo(1, "Deck 1")), loadKnownDecks(context.filesDir))
     assertEquals(listOf(11L), poolCardIds())
   }
 

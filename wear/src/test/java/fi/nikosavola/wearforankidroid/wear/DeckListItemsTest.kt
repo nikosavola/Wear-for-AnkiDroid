@@ -99,7 +99,7 @@ class DeckListItemsTest {
       MaterialTheme {
         DeckRowMenu(
           title = "Kaishi 1.5k",
-          actions = listOf("Refresh from phone" to {}, "Remove from watch" to {}),
+          actions = listOf(MenuAction("Refresh from phone") {}),
           onDismissRequest = { dismissed++ },
         )
       }
@@ -161,8 +161,8 @@ class DeckListItemsTest {
           title = "Kaishi 1.5k",
           actions =
             listOf(
-              "Refresh from phone" to { picked = "refresh" },
-              "Remove from watch" to { picked = "remove" },
+              MenuAction("Refresh from phone") { picked = "refresh" },
+              MenuAction("Remove from watch", destructive = true) { picked = "remove" },
             ),
           onDismissRequest = {},
         )
