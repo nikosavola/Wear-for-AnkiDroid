@@ -14,7 +14,9 @@ import org.junit.rules.ExternalResource
  */
 internal class SyncServerRule(private val folder: () -> File) : ExternalResource() {
   private val python: String? = System.getenv("ANKI_PYTHON")
-  private var port = 0
+  var port = 0
+    private set
+
   private var server: Process? = null
   private val log
     get() = File(folder(), "server.log")

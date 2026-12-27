@@ -21,8 +21,15 @@ class ServerSyncWorker(context: Context, params: WorkerParameters) :
   override suspend fun doWork(): Result {
     val outcome = applicationContext.serverDecks.sync()
     WearSurfaceUpdater.refresh(applicationContext)
-    val offline = (outcome as? SyncOutcome.Failed)?.reason == SyncOutcome.Reason.NETWORK
-    return if (offline) Result.retry() else Result.success()
+    val triesAgain =
+      when ((outcome as? SyncOutcome.Failed)?.reason) {
+        SyncOutcome.Reason.NETWORK -> true
+        // Such as a server that restarts behind a proxy. Anything else needs the user.
+        SyncOutcome.Reason.OTHER -> runAttemptCount < TRIES
+        SyncOutcome.Reason.SIGNED_OUT,
+        null -> false
+      }
+    return if (triesAgain) Result.retry() else Result.success()
   }
 
   companion object {
@@ -30,6 +37,7 @@ class ServerSyncWorker(context: Context, params: WorkerParameters) :
     private const val REGULAR = "server-sync-regular"
     private const val AFTER_GRADE_SECONDS = 60L
     private const val REGULAR_HOURS = 6L
+    private const val TRIES = 5
 
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
