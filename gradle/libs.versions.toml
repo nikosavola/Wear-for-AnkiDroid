@@ -1,11 +1,9 @@
 [versions]
-# Alpha: AppFunctions is a preview API, and alpha13 uses @AppFunctionDeclaration.
 appfunctions = "1.0.0"
 # KSP2 versions are not tied to the Kotlin version.
 ksp = "2.3.16"
 agp = "9.7.0-alpha01"
 kotlin = "2.5.0"
-compose-compiler = "2.5.0"
 wear-compose = "1.8.0-beta01"
 jna = "5.19.1"
 # 1.11.0 hangs on JDK 27 when an exception leaves a withContext, with assertions on as in tests.
@@ -35,12 +33,8 @@ androidx-appfunctions = { module = "androidx.appfunctions:appfunctions", version
 androidx-appfunctions-compiler = { module = "androidx.appfunctions:appfunctions-compiler", version.ref = "appfunctions" }
 # Kotlin and Coroutines
 kotlin-stdlib = { group = "org.jetbrains.kotlin", name = "kotlin-stdlib", version.ref = "kotlin" }
-kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "coroutines" }
-
-# UniFFI / JNA support
-jna = { group = "net.java.dev.jna", name = "jna", version.ref = "jna" }
 
 # Android Core and Lifecycle
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version = "1.20.0" }
@@ -112,7 +106,6 @@ compose-material3-adaptive-navigation = { group = "androidx.compose.material3.ad
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlint" }
 ktfmt = { id = "com.ncorti.ktfmt.gradle", version.ref = "ktfmt" }

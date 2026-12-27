@@ -23,6 +23,10 @@ plugins {
     alias(libs.plugins.ksp) apply false
 }
 
+// The UniFFI bindings, which no linter or formatter should read.
+val generatedSources =
+    listOf("**/bindings/**", "**/jniLibs/**", "**/uniffi/**", "**/wearos_core.kt")
+
 subprojects {
     apply(plugin = "com.ncorti.ktfmt.gradle")
     apply(plugin = "org.jlleitschuh.gradle.ktlint")
@@ -42,38 +46,18 @@ subprojects {
         add("detektPlugins", rootProject.extensions.getByType<VersionCatalogsExtension>().named("libs").findLibrary("compose-rules-detekt").get())
     }
 
-    tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
-        exclude("**/bindings/**")
-        exclude("**/jniLibs/**")
-        exclude("**/uniffi/**")
-        exclude("**/wearos_core.kt")
-    }
+    tasks.withType<dev.detekt.gradle.Detekt>().configureEach { exclude(generatedSources) }
 
     configure<com.ncorti.ktfmt.gradle.KtfmtExtension> {
         googleStyle()
     }
 
     configure<org.jlleitschuh.gradle.ktlint.KtlintExtension> {
-        filter {
-            exclude("**/bindings/**")
-            exclude("**/jniLibs/**")
-            exclude("**/uniffi/**")
-            exclude("**/wearos_core.kt")
-        }
+        filter { exclude(generatedSources) }
     }
 
-    tasks.withType<com.ncorti.ktfmt.gradle.tasks.KtfmtFormatTask>().configureEach {
-        exclude("**/bindings/**")
-        exclude("**/jniLibs/**")
-        exclude("**/uniffi/**")
-        exclude("**/wearos_core.kt")
-    }
-
-    tasks.withType<com.ncorti.ktfmt.gradle.tasks.KtfmtCheckTask>().configureEach {
-        exclude("**/bindings/**")
-        exclude("**/jniLibs/**")
-        exclude("**/uniffi/**")
-        exclude("**/wearos_core.kt")
+    tasks.withType<com.ncorti.ktfmt.gradle.tasks.KtfmtBaseTask>().configureEach {
+        exclude(generatedSources)
     }
 }
 
@@ -99,34 +83,21 @@ tasks.register<Exec>("compileRustHost") {
     commandLine("cargo", "build")
 }
 
-tasks.register<Exec>("compileRustAndroidWear") {
-    group = "rust"
-    description = "Compile Rust core library for Wear targets using cargo-ndk"
-    workingDir = file("core")
-    environment("RUSTFLAGS", "") // Isolate Android builds from host target-cpu flags
-    commandLine(
-        "cargo", "ndk",
-        "-t", "arm64-v8a",
-        "-t", "armeabi-v7a",
-        "-t", "x86_64",
-        "-o", "${projectDir}/wear/src/main/jniLibs",
-        "build", "--release"
-    )
-}
-
-tasks.register<Exec>("compileRustAndroidPhone") {
-    group = "rust"
-    description = "Compile Rust core library for Phone targets using cargo-ndk"
-    workingDir = file("core")
-    environment("RUSTFLAGS", "") // Isolate Android builds from host target-cpu flags
-    commandLine(
-        "cargo", "ndk",
-        "-t", "arm64-v8a",
-        "-t", "armeabi-v7a",
-        "-t", "x86_64",
-        "-o", "${projectDir}/phone/src/main/jniLibs",
-        "build", "--release"
-    )
+for (app in listOf("Wear", "Phone")) {
+    tasks.register<Exec>("compileRustAndroid$app") {
+        group = "rust"
+        description = "Cross-compile the Rust core for the $app app's ABIs using cargo-ndk"
+        workingDir = file("core")
+        environment("RUSTFLAGS", "") // Isolate Android builds from host target-cpu flags
+        commandLine(
+            "cargo", "ndk",
+            "-t", "arm64-v8a",
+            "-t", "armeabi-v7a",
+            "-t", "x86_64",
+            "-o", "$projectDir/${app.lowercase()}/src/main/jniLibs",
+            "build", "--release"
+        )
+    }
 }
 
 tasks.register("generateBindings") {
@@ -166,28 +137,12 @@ tasks.register<Exec>("rustLint") {
 tasks.register("formatAll") {
     group = "formatting"
     description = "Auto-format both Kotlin and Rust codebases"
-    dependsOn(":phone:ktfmtFormat", ":wear:ktfmtFormat", ":ankidroid-provider:ktfmtFormat", ":anki-collection:ktfmtFormat", ":architecture:ktfmtFormat", "rustFmt")
+    dependsOn(subprojects.map { "${it.path}:ktfmtFormat" }, "rustFmt")
 }
 
 tasks.register("lintAll") {
     group = "verification"
     description = "Run linter checks on both Kotlin and Rust codebases"
-    dependsOn(
-        ":phone:ktfmtCheck",
-        ":wear:ktfmtCheck",
-        ":ankidroid-provider:ktfmtCheck",
-        ":anki-collection:ktfmtCheck",
-        ":architecture:ktfmtCheck",
-        ":phone:ktlintCheck",
-        ":wear:ktlintCheck",
-        ":ankidroid-provider:ktlintCheck",
-        ":anki-collection:ktlintCheck",
-        ":architecture:ktlintCheck",
-        ":phone:detekt",
-        ":wear:detekt",
-        ":ankidroid-provider:detekt",
-        ":anki-collection:detekt",
-        ":architecture:detekt",
-        "rustLint"
-    )
+    val checks = listOf("ktfmtCheck", "ktlintCheck", "detekt")
+    dependsOn(subprojects.flatMap { module -> checks.map { "${module.path}:$it" } }, "rustLint")
 }

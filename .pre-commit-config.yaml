@@ -14,7 +14,7 @@ repos:
         priority: 10
       - id: kotlin-format
         name: Kotlin Codebases Auto-Format (ktfmt & ktlint)
-        entry: ./gradlew :phone:ktfmtFormat :wear:ktfmtFormat :phone:ktlintMainSourceSetFormat :wear:ktlintMainSourceSetFormat --no-daemon
+        entry: ./gradlew ktfmtFormat ktlintFormat --no-daemon
         language: system
         files: \.kt$
         pass_filenames: false
@@ -29,7 +29,7 @@ repos:
         priority: 20
       - id: kotlin-lint
         name: Kotlin Codebases Linter (ktfmt, ktlint & detekt)
-        entry: ./gradlew :phone:ktfmtCheck :wear:ktfmtCheck :phone:ktlintMainSourceSetCheck :wear:ktlintMainSourceSetCheck :phone:detekt :wear:detekt --no-daemon
+        entry: ./gradlew ktfmtCheck ktlintCheck detekt --no-daemon
         language: system
         files: \.kt$
         pass_filenames: false
