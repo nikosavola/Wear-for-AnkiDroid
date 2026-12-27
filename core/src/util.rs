@@ -50,3 +50,20 @@ pub fn attr_value<'a>(inner: &'a str, attr: &str) -> Option<&'a str> {
     }
     None
 }
+
+/// Remove every `open`..`close` span (inclusive) from `s`, including its contents.
+pub fn strip_delimited(s: &str, open: &str, close: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(start) = rest.find(open) {
+        out.push_str(&rest[..start]);
+        if let Some(end) = rest[start + open.len()..].find(close) {
+            rest = &rest[start + open.len() + end + close.len()..];
+        } else {
+            rest = "";
+            break;
+        }
+    }
+    out.push_str(rest);
+    out
+}

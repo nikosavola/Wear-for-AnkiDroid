@@ -4,7 +4,7 @@
 use std::fmt::Write as _;
 
 use crate::css::{FontSize, VOID_ELEMENTS, parse_font_size};
-use crate::util::attr_value;
+use crate::util::{attr_value, strip_delimited};
 
 /// Consume a tag from `chars`, which sits just past `<`, up to and including `>`. Returns the raw
 /// tag inside, whether it is a closing tag, and its ASCII-lowercased name. An unterminated tag
@@ -28,21 +28,24 @@ fn scan_tag(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> (String, bo
     (tag, closing, name)
 }
 
+/// The HTML without what a card never shows: `<script>` blocks, which some note types embed for
+/// click behaviour, `<style>` blocks, `[sound:...]` references and comments, in which Anki templates
+/// hide fields such as `{{Pitch Accent}}`. MathJax becomes readable text.
+fn visible_html(raw_html: &str) -> String {
+    let html = strip_tag_blocks(raw_html, "script");
+    let html = strip_tag_blocks(&html, "style");
+    let html = strip_delimited(&html, "<!--", "-->");
+    plain_math(&strip_delimited(&html, "[sound:", "]"))
+}
+
 #[uniffi::export]
 pub fn clean_html(raw_html: String) -> String {
-    // 1. Drop <script> and <style> blocks, HTML comments (Anki templates hide fields like
-    //    {{Pitch Accent}} in them) and [sound:...] refs first, so none of their source leaks as text.
-    //    Some note types embed a <script> for click behaviour.
-    let without_scripts = strip_tag_blocks(&raw_html, "script");
-    let without_styles = strip_tag_blocks(&without_scripts, "style");
-    let without_comments = strip_delimited(&without_styles, "<!--", "-->");
-    let without_sound = strip_delimited(&without_comments, "[sound:", "]");
-    let without_math = plain_math(&without_sound);
+    let visible = visible_html(&raw_html);
 
-    // 2. Strip tags, keeping text. Render furigana <ruby>base<rt>reading</rt></ruby> as
+    // 1. Strip tags, keeping text. Render furigana <ruby>base<rt>reading</rt></ruby> as
     //    "base(reading)" and discard <rp> fallback parentheses.
     let mut clean = String::new();
-    let mut chars = without_math.chars().peekable();
+    let mut chars = visible.chars().peekable();
     let mut in_rp = false;
     while let Some(c) = chars.next() {
         if c == '<' {
@@ -69,7 +72,7 @@ pub fn clean_html(raw_html: String) -> String {
         }
     }
 
-    // 3. Decode HTML entities, named and numeric, once all tags are gone. TTS then does not read
+    // 2. Decode HTML entities, named and numeric, once all tags are gone. TTS then does not read
     //    "&#39;" aloud, and apostrophes and dashes come through.
     let decoded = decode_entities(&clean);
 
@@ -150,12 +153,7 @@ fn decode_entity(ent: &str) -> Option<String> {
 /// not shipped to the watch. Furigana <ruby>base<rt>reading</rt></ruby> becomes base(reading).
 #[uniffi::export]
 pub fn html_for_display(raw_html: String) -> String {
-    let without_scripts = strip_tag_blocks(&raw_html, "script");
-    let without_styles = strip_tag_blocks(&without_scripts, "style");
-    let without_comments = strip_delimited(&without_styles, "<!--", "-->");
-    let without_sound = strip_delimited(&without_comments, "[sound:", "]");
-    let without_math = plain_math(&without_sound);
-    annotate_font_sizes(&normalize_ruby(&without_math)).trim().to_string()
+    annotate_font_sizes(&normalize_ruby(&visible_html(&raw_html))).trim().to_string()
 }
 
 /// Extract just the answer portion of a card's back.
@@ -183,40 +181,26 @@ pub fn answer_html(back: String) -> String {
 /// scale, for the watch's native renderer: Android's HTML import drops font-size styles, but
 /// Compose turns `<annotation key=value>` into string annotations, which the watch converts to
 /// font-size spans. The converter ends every open annotation at the first closing tag it sees, so
-/// annotations must never nest or overlap: at most one is open at a time, closed before any tag
-/// and reopened around the next text run that needs a scale. Scales are relative to the 18px the
-/// bitmap page's body uses, so the two render paths size the same card alike.
-// effective == 1.0 is exact by construction (the unscaled root), so plain == is safe here.
-#[expect(clippy::float_cmp, reason = "the unscaled root scale is exactly 1.0")]
+/// each run of text between two tags gets its own. Scales are relative to the 18px the bitmap page's
+/// body uses, so the two render paths size the same card alike.
 fn annotate_font_sizes(html: &str) -> String {
     let lower = html.to_ascii_lowercase();
     if !lower.contains("font-size") && !lower.contains("<font") {
         return html.to_string();
     }
     let mut out = String::with_capacity(html.len() + 64);
-    // (element name, effective scale); the root entry is the unscaled card.
-    let mut stack: Vec<(String, f32)> = vec![(String::new(), 1.0)];
-    let mut open: Option<f32> = None;
+    // The open elements with their effective scale.
+    let mut stack: Vec<(String, f32)> = Vec::new();
+    let scale = |stack: &[(String, f32)]| stack.last().map_or(1.0, |(_, scale)| *scale);
     let mut rest = html;
     while let Some(lt) = rest.find('<') {
-        let text = &rest[..lt];
-        let effective = stack.last().map_or(1.0, |(_, s)| *s);
-        if effective != 1.0 && open != Some(effective) && text.chars().any(|c| !c.is_whitespace()) {
-            open_annotation(&mut out, &mut open, effective);
-        }
-        out.push_str(text);
-        let Some(gt) = rest[lt..].find('>') else {
+        push_scaled(&mut out, &rest[..lt], scale(&stack));
+        let Some(len) = rest[lt..].find('>') else {
             out.push_str(&rest[lt..]);
-            rest = "";
-            break;
+            return out;
         };
-        let tag = &rest[lt..=lt + gt];
-        rest = &rest[lt + gt + 1..];
-        // Every tag closes the annotation first: tags never sit inside one, so no annotation can
-        // ever straddle a point where another would have to open.
-        if open.take().is_some() {
-            out.push_str("</annotation>");
-        }
+        let tag = &rest[lt..=lt + len];
+        rest = &rest[lt + len + 1..];
         out.push_str(tag);
         let inner = &tag[1..tag.len() - 1];
         let name = inner
@@ -229,37 +213,27 @@ fn annotate_font_sizes(html: &str) -> String {
             continue;
         }
         if inner.starts_with('/') {
-            if let Some(pos) = stack.iter().rposition(|(open_name, _)| *open_name == name) {
-                stack.truncate(pos);
+            if let Some(open) = stack.iter().rposition(|(open_name, _)| *open_name == name) {
+                stack.truncate(open);
             }
-        } else {
-            let parent = stack.last().map_or(1.0, |(_, s)| *s);
-            let self_closing = inner.ends_with('/') || VOID_ELEMENTS.contains(&name.as_str());
-            if !self_closing {
-                let size = tag_font_size(inner, &name);
-                stack.push((name, size.map_or(parent, |s| s.scale_in(parent))));
-            }
+        } else if !inner.ends_with('/') && !VOID_ELEMENTS.contains(&name.as_str()) {
+            let parent = scale(&stack);
+            let size = tag_font_size(inner, &name);
+            stack.push((name, size.map_or(parent, |s| s.scale_in(parent))));
         }
     }
-    let effective = stack.last().map_or(1.0, |(_, s)| *s);
-    if effective != 1.0 && open != Some(effective) && rest.chars().any(|c| !c.is_whitespace()) {
-        open_annotation(&mut out, &mut open, effective);
-    }
-    out.push_str(rest);
-    if open.is_some() {
-        out.push_str("</annotation>");
-    }
+    push_scaled(&mut out, rest, scale(&stack));
     out
 }
 
-/// Close any open annotation and open a new one at [effective]. Tags never sit inside one, so no
-/// annotation can straddle a point where another would have to open.
-fn open_annotation(out: &mut String, open: &mut Option<f32>, effective: f32) {
-    if open.take().is_some() {
-        out.push_str("</annotation>");
+// Text without a size keeps the exact 1.0 it started from.
+#[expect(clippy::float_cmp, reason = "the unscaled text's scale is exactly 1.0")]
+fn push_scaled(out: &mut String, text: &str, scale: f32) {
+    if scale == 1.0 || text.trim().is_empty() {
+        out.push_str(text);
+    } else {
+        let _ = write!(out, "<annotation fs=\"{}\">{text}</annotation>", format_scale(scale));
     }
-    *open = Some(effective);
-    let _ = write!(out, "<annotation fs=\"{}\">", format_scale(effective));
 }
 
 /// A scale factor without trailing zeros: 2.0 gives "2" and 2.2222 gives "2.222".
@@ -525,23 +499,6 @@ fn strip_tag_blocks(s: &str, tag: &str) -> String {
         }
     }
     out.push_str(&s[i..]);
-    out
-}
-
-/// Remove every `open`..`close` span (inclusive) from `s`, including its contents.
-fn strip_delimited(s: &str, open: &str, close: &str) -> String {
-    let mut out = String::new();
-    let mut rest = s;
-    while let Some(start) = rest.find(open) {
-        out.push_str(&rest[..start]);
-        if let Some(end) = rest[start + open.len()..].find(close) {
-            rest = &rest[start + open.len() + end + close.len()..];
-        } else {
-            rest = "";
-            break;
-        }
-    }
-    out.push_str(rest);
     out
 }
 
