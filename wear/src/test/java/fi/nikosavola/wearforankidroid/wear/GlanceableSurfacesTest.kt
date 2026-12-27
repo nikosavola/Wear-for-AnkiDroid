@@ -114,7 +114,7 @@ internal class GlanceableSurfacesTest {
 
   @Test
   fun `the tile of a watch with nothing due has no deck to open`() {
-    writeDecksCacheProto(app.filesDir, serializeDecks(listOf(DeckInfo(1, "Biology"))))
+    writeDecksCache(app.filesDir, serializeDecks(listOf(DeckInfo(1, "Biology"))))
 
     val tile = tile()
 

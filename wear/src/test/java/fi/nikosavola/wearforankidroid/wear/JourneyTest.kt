@@ -73,7 +73,7 @@ class JourneyTest(private val screenDp: Int) {
     shadowOf(activity).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
     decks.forEachIndexed { index, name -> storeDeck(index + 1L, name, count = DUE[index]) }
     val known = decks.mapIndexed { index, name -> DeckInfo(index + 1L, name) }
-    writeDecksCacheProto(activity.filesDir, serializeDecks(known + DeckInfo(90, "Chemistry")))
+    writeDecksCache(activity.filesDir, serializeDecks(known + DeckInfo(90, "Chemistry")))
     rule.runOnUiThread { activity.vm.loadDecks() }
     rule.waitUntil(20_000) { activity.vm.cachedDecks.size == decks.size }
   }

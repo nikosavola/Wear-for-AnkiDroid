@@ -24,30 +24,17 @@ class WearSyncService : WearableListenerService() {
   companion object {
     private const val TAG = "WatchWearSyncService"
     private const val PATH_DUE_BATCH = "/due_batch"
-    // Batch arrives as an Asset now (see phone side); the old byte-array key is still read as a
-    // fallback for items a pre-upgrade phone may have left on the data layer.
     private const val KEY_BATCH_ASSET = "batch_asset"
-    private const val KEY_BATCH_BYTES = "batch_bytes"
     private const val PATH_CLEAR_ANSWERS = "/clear_answers"
     private const val PATH_UNPLACED_ANSWERS = "/unplaced_answers"
     private const val PATH_DECKS = "/decks"
     private const val PATH_CARD_IMAGE = "/card_image/"
-    // Legacy "id:name" text key. Current phones send only KEY_DECKS_PROTO_BYTES, since both
-    // together would roughly double the DataMap and risk DATA_ITEM_TOO_LARGE. This key is read only
-    // for an older phone that is still paired.
-    private const val KEY_DECKS_BYTES = "decks_bytes"
     private const val KEY_DECKS_PROTO_BYTES = "decks_proto_bytes"
 
     const val ACTION_BATCH_UPDATED = "fi.nikosavola.wearforankidroid.ACTION_BATCH_UPDATED"
     const val ACTION_ANSWERS_CLEARED = "fi.nikosavola.wearforankidroid.ACTION_ANSWERS_CLEARED"
     const val ACTION_DECKS_UPDATED = "fi.nikosavola.wearforankidroid.ACTION_DECKS_UPDATED"
     const val EXTRA_DECK_ID = "deck_id"
-  }
-
-  override fun onCreate() {
-    super.onCreate()
-    // The Rust core database is initialised by WearApp.onCreate.
-    Log.d(TAG, "WearSyncService created on Wear OS Watch.")
   }
 
   override fun onDataChanged(dataEvents: DataEventBuffer) {
@@ -72,27 +59,16 @@ class WearSyncService : WearableListenerService() {
   }
 
   private fun onDueBatch(item: DataItem) {
-    val dataMap = DataMapItem.fromDataItem(item).dataMap
-    val asset = dataMap.getAsset(KEY_BATCH_ASSET)
+    val asset = DataMapItem.fromDataItem(item).dataMap.getAsset(KEY_BATCH_ASSET) ?: return
     // Run synchronously (this callback is already on a background thread) so the service survives
     // long enough to finish the read and cache. A service scope let onDestroy cancel it mid-flight
     // and drop the batch. The phone /answers handler follows the same rule.
-    if (asset != null) {
-      // deserializeDueBatch (Rust) inflates the compressed bytes, so pass them through.
-      runBlocking { readAssetBytes(asset)?.let { saveBatchCache(it) } }
-    } else {
-      dataMap.getByteArray(KEY_BATCH_BYTES)?.let { runBlocking { saveBatchCache(it) } }
-    }
+    runBlocking { readAssetBytes(asset)?.let { saveBatchCache(it) } }
   }
 
   private fun onDecks(item: DataItem) {
-    val dataMap = DataMapItem.fromDataItem(item).dataMap
-    val protoBytes = dataMap.getByteArray(KEY_DECKS_PROTO_BYTES)
-    if (protoBytes != null) {
-      saveDecksCacheProto(protoBytes)
-    } else {
-      dataMap.getByteArray(KEY_DECKS_BYTES)?.let { saveDecksCacheLegacyText(it) }
-    }
+    val bytes = DataMapItem.fromDataItem(item).dataMap.getByteArray(KEY_DECKS_PROTO_BYTES)
+    bytes?.let(::saveDecks)
   }
 
   private fun onCardImage(item: DataItem, path: String) {
@@ -123,55 +99,28 @@ class WearSyncService : WearableListenerService() {
 
   override fun onMessageReceived(messageEvent: MessageEvent) {
     Log.d(TAG, "onMessageReceived on watch: ${messageEvent.path}")
-
-    if (messageEvent.path == PATH_UNPLACED_ANSWERS) {
-      val idsString = String(messageEvent.data)
-      val ids = idsString.split(",").filter { it.isNotEmpty() }
-      Log.d(TAG, "Phone reported ${ids.size} unplaced answer(s).")
-
-      if (ids.isNotEmpty()) {
-        runBlocking {
-          try {
-            // Count one failed placement against exactly these ids. The phone reports only answers
-            // it examined and could not place, so a watch pushing while the phone is away does not
-            // count against the orphan cap.
-            val discarded = recordUnplacedAnswers(ids)
-            if (discarded > 0u) {
-              Log.w(TAG, "Discarded $discarded stuck review(s) that never settled.")
-            }
-
-            // Notify the UI that outstanding answers may have changed.
-            val intent = Intent(ACTION_ANSWERS_CLEARED).apply { setPackage(packageName) }
-            sendBroadcast(intent)
-          } catch (e: Exception) {
-            Log.e(TAG, "Failed to record unplaced answers: ${e.message}", e)
-          }
+    val ids = String(messageEvent.data).split(",").filter { it.isNotEmpty() }
+    if (ids.isEmpty()) return
+    try {
+      when (messageEvent.path) {
+        PATH_CLEAR_ANSWERS -> {
+          removeBufferedAnswers(ids)
+          Log.i(TAG, "The phone applied ${ids.size} answers.")
+        }
+        // Count one failed placement against exactly these ids. The phone reports only answers it
+        // examined and could not place, so a watch pushing while the phone is away does not count
+        // against the orphan cap.
+        PATH_UNPLACED_ANSWERS -> {
+          val discarded = recordUnplacedAnswers(ids)
+          Log.w(TAG, "The phone couldn't place ${ids.size} answers, dropped $discarded for good.")
+        }
+        else -> {
+          return
         }
       }
-    }
-
-    if (messageEvent.path == PATH_CLEAR_ANSWERS) {
-      val idsString = String(messageEvent.data)
-      val ids = idsString.split(",").filter { it.isNotEmpty() }
-      Log.d(TAG, "Received request to clear ${ids.size} answers from SQLite buffer.")
-
-      if (ids.isNotEmpty()) {
-        // Synchronous: the buffer removal must not be cancelled at teardown, or the settled
-        // answers stay buffered and get re-sent, forcing the phone's dedupe store to be the only
-        // thing standing between them and a double-apply.
-        runBlocking {
-          try {
-            removeBufferedAnswers(ids)
-            Log.i(TAG, "Successfully removed ${ids.size} synced answers from local cache.")
-
-            // Notify the UI that outstanding answers have changed
-            val intent = Intent(ACTION_ANSWERS_CLEARED).apply { setPackage(packageName) }
-            sendBroadcast(intent)
-          } catch (e: Exception) {
-            Log.e(TAG, "Failed to clear answers from database: ${e.message}", e)
-          }
-        }
-      }
+      sendBroadcast(Intent(ACTION_ANSWERS_CLEARED).setPackage(packageName))
+    } catch (e: Exception) {
+      Log.e(TAG, "Failed to update the answers waiting for the phone: ${e.message}", e)
     }
   }
 
@@ -189,14 +138,12 @@ class WearSyncService : WearableListenerService() {
   private suspend fun saveBatchCache(bytes: ByteArray) {
     try {
       Log.d(TAG, "Validating received batch bytes via Rust FFI...")
-      // 1. Validate the byte array by deserializing it (takes ByteArray directly)
       val batch = deserializeDueBatch(bytes)
       Log.i(
         TAG,
         "Successfully validated batch: '${batch.deckName}' with ${batch.cards.size} cards.",
       )
 
-      // 3. Store the deck's whole pool so it can be reviewed offline on later days
       poolStoreBatch(batch)
       Log.i(TAG, "Stored deck ${batch.deckId} ('${batch.deckName}') into the pool.")
 
@@ -207,7 +154,6 @@ class WearSyncService : WearableListenerService() {
       CardImageCache.pruneImages(this, ids)
       CardImageCache.restoreMissingImages(this, ids)
 
-      // 4. Broadcast to the MainActivity UI that new cards are ready, tagged with the deck id
       val intent =
         Intent(ACTION_BATCH_UPDATED).apply {
           setPackage(packageName)
@@ -221,11 +167,10 @@ class WearSyncService : WearableListenerService() {
     }
   }
 
-  /** Preferred path: decode the protobuf deck list and cache it as-is (see [deserializeDecks]). */
-  private fun saveDecksCacheProto(bytes: ByteArray) {
+  private fun saveDecks(bytes: ByteArray) {
     try {
       val decks = deserializeDecks(bytes)
-      if (!writeDecksCacheProto(filesDir, bytes)) {
+      if (!writeDecksCache(filesDir, bytes)) {
         // Rename failed; the previous cache (still valid) was deliberately left in place.
         return
       }
@@ -235,27 +180,6 @@ class WearSyncService : WearableListenerService() {
       broadcastDecksUpdated()
     } catch (e: Exception) {
       Log.e(TAG, "Failed to save decks list: ${e.message}", e)
-    }
-  }
-
-  /** Fallback for a phone that only sends the legacy "id:name" text format. */
-  private fun saveDecksCacheLegacyText(bytes: ByteArray) {
-    try {
-      writeDecksCacheLegacyText(filesDir, bytes)
-      Log.i(TAG, "Saved legacy-text decks list cache locally.")
-
-      // Guard against a malformed empty parse wiping everything: only prune when the list is
-      // genuinely empty or we parsed real ids.
-      val text = String(bytes, Charsets.UTF_8)
-      val validIds =
-        text.lineSequence().mapNotNull { it.substringBefore(':').trim().toLongOrNull() }.toSet()
-      if (text.isBlank() || validIds.isNotEmpty()) {
-        pruneOrphanDecks(validIds)
-      }
-
-      broadcastDecksUpdated()
-    } catch (e: Exception) {
-      Log.e(TAG, "Failed to save legacy-text decks list: ${e.message}", e)
     }
   }
 

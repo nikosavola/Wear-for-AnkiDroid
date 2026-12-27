@@ -41,7 +41,7 @@ class DemoDeckSeeder {
     val decks = if (args.getString("clear") == "true") emptyList() else demoDecks()
     val scale = args.getString("scale", "1").toInt()
 
-    writeDecksCacheProto(ctx.filesDir, serializeDecks(decks.map { DeckInfo(it.id, it.name) }))
+    writeDecksCache(ctx.filesDir, serializeDecks(decks.map { DeckInfo(it.id, it.name) }))
     poolForgetDecks(decks.map { it.id })
     for (deck in decks) {
       if (deck.cards.isEmpty()) continue

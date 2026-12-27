@@ -26,7 +26,7 @@ private val DEMO_CARDS =
  * deck list from a phone drops it, and its grades are never uploaded (see [uploadBufferedAnswers]).
  */
 internal fun installDemoDeck(filesDir: File) {
-  writeDecksCacheProto(filesDir, serializeDecks(listOf(DeckInfo(DEMO_DECK_ID, DEMO_DECK_NAME))))
+  writeDecksCache(filesDir, serializeDecks(listOf(DeckInfo(DEMO_DECK_ID, DEMO_DECK_NAME))))
   val cards = DEMO_CARDS.mapIndexed { i, (front, back) ->
     val id = -(i + 1).toLong()
     WearosCard(
