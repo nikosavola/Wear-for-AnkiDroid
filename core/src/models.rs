@@ -1,51 +1,63 @@
 //! Shared data models and the error type crossing the UniFFI boundary.
+//!
+//! The `prost` tags are the format between phone and watch, which update separately, and of the
+//! watch's database. Never change or reuse one. A new field must make sense when it is missing.
 
 use crate::sched::{CardScheduleState, DeckScheduleConfig};
-use serde::{Deserialize, Serialize};
 
-#[derive(uniffi::Record, Serialize, Deserialize, Clone)]
-#[cfg_attr(test, derive(Default))]
+#[derive(uniffi::Record, Clone, prost::Message)]
 pub struct WearosCard {
+    #[prost(int64, tag = "1")]
     pub id: i64,
+    #[prost(int64, tag = "2")]
     pub note_id: i64,
+    #[prost(int32, tag = "3")]
     pub ord: i32,
+    #[prost(string, tag = "4")]
     pub front: String,
+    #[prost(string, tag = "5")]
     pub back: String,
+    #[prost(int32, tag = "6")]
     pub button_count: i32,
+    #[prost(string, repeated, tag = "7")]
     pub next_review_times: Vec<String>,
     /// Absolute Anki day number (`day_index`) this card is due. `None` means today's batch from the
     /// phone's scheduler, or a new card.
     #[uniffi(default = None)]
+    #[prost(int64, optional, tag = "9")]
     pub due_day: Option<i64>,
     /// Epoch seconds the card is due within its day, for intraday learning cards only.
     #[uniffi(default = None)]
+    #[prost(int64, optional, tag = "10")]
     pub due_at_secs: Option<i64>,
     /// The Anki day on which this card sat in AnkiDroid's own scheduler queue (today's batch). Such
     /// a card keeps AnkiDroid's order and has already been counted against its daily limits,
     /// including deck-level overrides the provider doesn't expose. `None` for every other card.
     #[uniffi(default = None)]
+    #[prost(int64, optional, tag = "11")]
     pub queued_day: Option<i64>,
     /// The card's scheduler state, used to recompute interval previews offline once the labels
     /// above go stale (a card graded and requeued within the session). `None` on older phone
     /// builds and for the mock fallback, where the shipped labels are all there is.
     #[uniffi(default = None)]
+    #[prost(message, optional, tag = "8")]
     pub state: Option<CardScheduleState>,
     /// The subdeck the card is in, when that isn't the batch's own deck.
     #[uniffi(default = None)]
-    #[serde(default)]
+    #[prost(int64, optional, tag = "12")]
     pub deck_id: Option<i64>,
     /// A new card's position (its `due`), which orders the new cards.
     #[uniffi(default = None)]
-    #[serde(default)]
+    #[prost(int64, optional, tag = "13")]
     pub new_position: Option<i64>,
     /// The Anki day a card buried in AnkiDroid comes back on. `None` for every other card.
     #[uniffi(default = None)]
-    #[serde(default)]
+    #[prost(int64, optional, tag = "14")]
     pub buried_until_day: Option<i64>,
 }
 
 /// A deck below the batch's deck. Its cards follow its own options, as in Anki.
-#[derive(uniffi::Record, Serialize, Deserialize, Clone)]
+#[derive(uniffi::Record, Clone)]
 pub struct Subdeck {
     pub deck_id: i64,
     /// Full `::`-separated name, which places it in the tree.
@@ -53,7 +65,7 @@ pub struct Subdeck {
     pub schedule_config: Option<DeckScheduleConfig>,
 }
 
-#[derive(uniffi::Record, Serialize, Deserialize, Clone)]
+#[derive(uniffi::Record, Clone)]
 #[cfg_attr(test, derive(Default))]
 pub struct WearosDueBatch {
     pub deck_id: i64,
@@ -78,60 +90,70 @@ pub struct WearosDueBatch {
     pub queue_day: Option<i64>,
     /// Decks below this one, in Anki's deck order.
     #[uniffi(default = [])]
-    #[serde(default)]
     pub subdecks: Vec<Subdeck>,
     /// The Anki day number of the collection's first day. Anki seeds its daily random card orders
     /// with the days since then.
     #[uniffi(default = None)]
-    #[serde(default)]
     pub first_day: Option<i64>,
     /// How many cards outside this batch are due on the coming days, for Anki's load balancer.
     /// Empty when the collection has it off.
     #[uniffi(default = [])]
-    #[serde(default)]
     pub due_counts: Vec<DueCounts>,
     /// The cards among those that share a note with a card in this batch, which `due_counts` leaves
     /// out. Only needed for presets that bury review siblings.
     #[uniffi(default = [])]
-    #[serde(default)]
     pub due_siblings: Vec<DueSibling>,
 }
 
 /// A card outside the batch that shares a note with one in it.
-#[derive(uniffi::Record, Serialize, Deserialize, Clone, Debug)]
+#[derive(uniffi::Record, Clone, prost::Message)]
 pub struct DueSibling {
+    #[prost(int64, tag = "1")]
     pub config_id: i64,
+    #[prost(int64, tag = "2")]
     pub note_id: i64,
+    #[prost(int64, tag = "3")]
     pub due_day: i64,
 }
 
 /// The cards due per day among the decks that share a preset.
-#[derive(uniffi::Record, Serialize, Deserialize, Clone, Debug)]
+#[derive(uniffi::Record, Clone, prost::Message)]
 pub struct DueCounts {
+    #[prost(int64, tag = "1")]
     pub config_id: i64,
     /// The Anki day number of the first count.
+    #[prost(int64, tag = "2")]
     pub first_day: i64,
+    #[prost(int32, repeated, tag = "3")]
     pub counts: Vec<i32>,
 }
 
-#[derive(uniffi::Record, Serialize, Deserialize, Clone)]
+#[derive(uniffi::Record, Clone, prost::Message)]
 pub struct WearosAnswer {
+    #[prost(string, tag = "1")]
     pub id: String,
+    #[prost(int64, tag = "2")]
     pub note_id: i64,
+    #[prost(int32, tag = "3")]
     pub ord: i32,
+    #[prost(int32, tag = "4")]
     pub ease: i32,
+    #[prost(int64, tag = "5")]
     pub time_taken_ms: i64,
     /// Deck this card was reviewed in, so the phone can select the right deck before answering when a
     /// buffer spans several decks reviewed offline and synced together. 0 means unknown, for older
     /// buffers and cross-version wire data: the phone uses the deck AnkiDroid has selected.
+    #[prost(int64, tag = "6")]
     pub deck_id: i64,
 }
 
 /// A flat deck as AnkiDroid exposes it: an id plus a `::`-separated full name. Fed to
 /// [`crate::deck_children`] to drive the watch's folder navigation.
-#[derive(uniffi::Record, Clone)]
+#[derive(uniffi::Record, Clone, prost::Message)]
 pub struct DeckInfo {
+    #[prost(int64, tag = "1")]
     pub id: i64,
+    #[prost(string, tag = "2")]
     pub full_name: String,
 }
 

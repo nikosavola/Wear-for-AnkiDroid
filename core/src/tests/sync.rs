@@ -55,9 +55,7 @@ fn card_with_front(front: &str) -> WearosCard {
 
 #[test]
 fn test_due_batch_is_zstd_framed_and_smaller() {
-    // A repetitive payload must come back zstd-framed and meaningfully smaller than raw JSON.
     let front = "<b>repeated content </b>".repeat(200);
-    let json_len = serde_json::to_vec(&card_with_front(&front)).unwrap().len();
     let batch = WearosDueBatch {
         deck_id: 1,
         deck_name: "D".to_string(),
@@ -68,11 +66,7 @@ fn test_due_batch_is_zstd_framed_and_smaller() {
     let bytes = serialize_due_batch(batch).unwrap();
     // zstd frame magic number (little-endian 0xFD2FB528).
     assert_eq!(&bytes[..4], &[0x28, 0xb5, 0x2f, 0xfd], "payload is not zstd-framed");
-    assert!(
-        bytes.len() < json_len,
-        "zstd+proto did not shrink the payload: {} vs {json_len}",
-        bytes.len()
-    );
+    assert!(bytes.len() < front.len() / 10, "a repetitive card takes {} bytes", bytes.len());
 }
 
 #[test]

@@ -31,7 +31,6 @@ use anki_states::{
 use fsrs::{FSRS, ItemState, MemoryState, NextStates};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub const SECS_PER_DAY: f64 = 86_400.0;
@@ -40,8 +39,7 @@ pub const SECS_PER_DAY: f64 = 86_400.0;
 ///
 /// That payload is the legacy schema11 deck-config dict. Every field is best-effort: a missing key
 /// falls back to Anki's own default rather than failing the sync.
-#[derive(uniffi::Record, Clone, Debug, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(uniffi::Record, Clone, Debug)]
 #[expect(clippy::struct_excessive_bools, reason = "each mirrors one of Anki's deck options")]
 pub struct DeckScheduleConfig {
     /// Learning steps in seconds (`new.delays`, stored in minutes in the legacy dict).
@@ -185,56 +183,65 @@ impl DeckScheduleConfig {
 
 /// The scheduler state of one card, read from `FlashCardsContract.Card`. Decides which branch of the
 /// scheduler produces the card's previews.
-#[derive(uniffi::Record, Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(uniffi::Record, Clone, prost::Message)]
 pub struct CardScheduleState {
     /// Anki's card *queue*: 0 = new, 1 = learning (which is also where a relearning card sits),
     /// 2 = review, 3 = day-learning. Only used to tell whether the card is in today's queue; the
     /// step ladder it follows comes from [card_type].
+    #[prost(int32, tag = "1")]
     pub queue: i32,
     /// Anki's card *type*: 0 = new, 1 = learning, 2 = review, 3 = relearning. This, not the queue,
     /// decides learn vs relearn steps (a lapsed card has queue 1 but type 3) and which FSRS state
     /// the card is in. -1 when the phone did not send it.
+    #[prost(int32, tag = "8")]
     pub card_type: i32,
     /// Current interval in days (0 for new and learning cards).
+    #[prost(double, tag = "2")]
     pub interval_days: f64,
     /// Index into the deck's step list for learning/relearning cards; -1 when unknown.
+    #[prost(int32, tag = "3")]
     pub learning_step: i32,
     /// The card's SM-2 ease factor (`sm2_factor` / 1000, e.g. 2.5). 0.0 means unknown, in which
     /// case Anki's initial 2.5 applies.
+    #[prost(double, tag = "7")]
     pub ease_factor: f64,
     /// FSRS memory state, 0.0 when the card has none (new card, or FSRS off).
+    #[prost(double, tag = "4")]
     pub stability: f64,
+    #[prost(double, tag = "5")]
     pub difficulty: f64,
     /// The card's stored FSRS desired retention (`fsrs_desired_retention`), present only on cards
     /// AnkiDroid has scheduled with FSRS. Falls back to 0.9 when the deck config carries no FSRS
     /// section and this is missing too.
     #[uniffi(default = None)]
-    #[serde(default)]
+    #[prost(double, optional, tag = "11")]
     pub fsrs_retention: Option<f64>,
     /// The card's stored FSRS forgetting-curve decay (`fsrs_decay`), overriding the default
     /// weights' decay when the deck config carries no FSRS section.
     #[uniffi(default = None)]
-    #[serde(default)]
+    #[prost(double, optional, tag = "12")]
     pub fsrs_decay: Option<f64>,
     /// Days since the card was last reviewed.
+    #[prost(double, tag = "6")]
     pub elapsed_days: f64,
     /// Epoch seconds of the last review; 0 = unknown, in which case [`elapsed_days`] is what the
     /// phone sent.
     #[uniffi(default = 0)]
+    #[prost(int64, tag = "9")]
     pub last_review_secs: i64,
     /// rslib's fuzz seed for the card's next answer (card id + reps), which makes Anki's interval
     /// fuzz reproducible. `None` when the phone didn't send `reps`; intervals then stay unfuzzed.
     #[uniffi(default = None)]
-    #[serde(default)]
+    #[prost(int64, optional, tag = "10")]
     pub fuzz_seed: Option<i64>,
     /// How often the card has lapsed, which decides when it becomes a leech.
     #[uniffi(default = 0)]
-    #[serde(default)]
+    #[prost(int32, tag = "13")]
     pub lapses: i32,
     /// The Anki day number a review or interday learning card is due. `None` when the phone could
     /// not tell; the interval and the last review then stand in for it.
     #[uniffi(default = None)]
-    #[serde(default)]
+    #[prost(int64, optional, tag = "14")]
     pub due_day: Option<i64>,
 }
 
