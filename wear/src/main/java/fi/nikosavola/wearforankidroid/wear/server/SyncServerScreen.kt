@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -171,7 +172,8 @@ private fun TransformingLazyColumnScope.accountItems(
         item { Note(lastSyncText(lastSyncMillis)) }
       }
     ServerSyncState.Syncing -> noteItem(R.string.syncing)
-    is ServerSyncState.Problem -> noteItem(state.outcome.message(), isError = true)
+    is ServerSyncState.Problem ->
+      item { Note(stringResource(problemText(state.outcome)), isError = true) }
   }
   if ((state as? ServerSyncState.Problem)?.outcome == SyncOutcome.NeedsServerCopy) {
     buttonItem(R.string.use_server_copy, transformSpec, onClick = onUseServerCopy)
@@ -209,6 +211,17 @@ private fun lastSyncText(atMillis: Long): String {
   return stringResource(R.string.last_synced, ago.toString())
 }
 
+@Composable
+@StringRes
+private fun problemText(outcome: SyncOutcome): Int {
+  val message = outcome.message()
+  return if (message == R.string.server_unreachable) {
+    LocalContext.current.serverUnreachableText()
+  } else {
+    message
+  }
+}
+
 @StringRes
 internal fun SyncOutcome.message(): Int =
   when (this) {
@@ -223,8 +236,8 @@ internal fun SyncOutcome.message(): Int =
       }
   }
 
-private fun TransformingLazyColumnScope.noteItem(@StringRes text: Int, isError: Boolean = false) {
-  item { Note(stringResource(text), isError) }
+private fun TransformingLazyColumnScope.noteItem(@StringRes text: Int) {
+  item { Note(stringResource(text)) }
 }
 
 private fun TransformingLazyColumnScope.buttonItem(

@@ -1,8 +1,6 @@
 package fi.nikosavola.wearforankidroid.wear.server
 
 import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -47,7 +45,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
@@ -93,6 +90,9 @@ internal fun SignInScreen(
       Note(stringResource(R.string.sync_server_intro))
       val canSignIn = form.isComplete && !signingIn
       SignInFields(form, onDone = { if (canSignIn) form.submit() })
+      if (!LocalContext.current.mayUseHomeNetwork()) {
+        Note(stringResource(R.string.nearby_devices_reason))
+      }
       Button(
         onClick = form.submit,
         enabled = canSignIn,
@@ -179,11 +179,7 @@ private fun rememberSignInForm(
     onUsername = { username = it },
     onPassword = { password = it },
     submit = { server ->
-      val allowed =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
-          ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_LOCAL_NETWORK) ==
-            PackageManager.PERMISSION_GRANTED
-      if (allowed) {
+      if (context.mayUseHomeNetwork()) {
         signIn(server, username, password)
       } else {
         waiting = server

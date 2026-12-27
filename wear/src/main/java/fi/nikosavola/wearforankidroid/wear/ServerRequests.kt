@@ -16,6 +16,7 @@ import fi.nikosavola.wearforankidroid.wear.server.ServerSyncWorker
 import fi.nikosavola.wearforankidroid.wear.server.SyncServerActions
 import fi.nikosavola.wearforankidroid.wear.server.SyncServerScreen
 import fi.nikosavola.wearforankidroid.wear.server.message
+import fi.nikosavola.wearforankidroid.wear.server.serverUnreachableText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -75,7 +76,7 @@ internal fun MainActivity.SyncServer() {
 }
 
 /** Returns the string that tells the user what failed, if it did. */
-private suspend fun signIn(request: suspend () -> SignInOutcome): Int? {
+private suspend fun Context.signIn(request: suspend () -> SignInOutcome): Int? {
   // They could never be delivered while the phone is ignored.
   val unsent =
     withContext(Dispatchers.IO) { getBufferedAnswers().any { it.deckId != DEMO_DECK_ID } }
@@ -83,15 +84,15 @@ private suspend fun signIn(request: suspend () -> SignInOutcome): Int? {
   return when (val outcome = request()) {
     is SignInOutcome.SignedIn -> null
     SignInOutcome.WrongPassword -> R.string.wrong_password
-    is SignInOutcome.Failed -> outcome.message()
+    is SignInOutcome.Failed -> textFor(outcome)
   }
 }
 
 @StringRes
-private fun SignInOutcome.Failed.message(): Int {
-  Log.w("ServerRequests", "Sign-in failed: $detail")
-  val offline = reason == SyncOutcome.Reason.NETWORK
-  return if (offline) R.string.server_unreachable else R.string.sign_in_failed
+private fun Context.textFor(failure: SignInOutcome.Failed): Int {
+  Log.w("ServerRequests", "Sign-in failed: ${failure.detail}")
+  val offline = failure.reason == SyncOutcome.Reason.NETWORK
+  return if (offline) serverUnreachableText() else R.string.sign_in_failed
 }
 
 internal fun MainActivity.syncWithServer(replaceLocal: Boolean = false) {

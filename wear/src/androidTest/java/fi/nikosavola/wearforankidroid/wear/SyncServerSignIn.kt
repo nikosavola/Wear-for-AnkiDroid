@@ -1,6 +1,9 @@
 package fi.nikosavola.wearforankidroid.wear
 
+import android.Manifest.permission.ACCESS_LOCAL_NETWORK
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -33,8 +36,13 @@ class SyncServerSignIn {
     fill("Username", "user")
     fill("Password", "pass")
     press("Sign in")
+    if (instrumentation.targetContext.asksForHomeNetwork()) press("Allow")
     find("Synced")
   }
+
+  private fun Context.asksForHomeNetwork(): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
+      checkSelfPermission(ACCESS_LOCAL_NETWORK) != PERMISSION_GRANTED
 
   private fun fill(label: String, text: String) {
     val value = Bundle()
