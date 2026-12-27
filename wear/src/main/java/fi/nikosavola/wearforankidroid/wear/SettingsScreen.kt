@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -288,7 +289,13 @@ internal fun <T> SettingChoiceRow(
               role = Role.RadioButton
             },
         ) {
-          Text(text, maxLines = 1, style = labelStyle)
+          // Or TalkBack reads it after the spoken name.
+          Text(
+            text,
+            maxLines = 1,
+            style = labelStyle,
+            modifier = Modifier.clearAndSetSemantics {},
+          )
         }
       }
     }
