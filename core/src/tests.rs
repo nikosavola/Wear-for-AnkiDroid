@@ -6,6 +6,7 @@ mod db;
 mod decks;
 mod html;
 mod pool;
+mod released;
 mod sched;
 mod session;
 mod sync;
