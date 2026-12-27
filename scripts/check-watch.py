@@ -20,6 +20,7 @@ OUT = Path(__file__).resolve().parent.parent / "wear/build/device-check"
 WAIT_S = 10
 # The largest size Wear OS offers.
 LARGE_FONT = 1.24
+PINCH_API = 37
 
 
 class Check:
@@ -105,6 +106,19 @@ def main() -> None:
     # The deck with the most cards, not the review that is still open.
     watch.press("Kanji")
     check.expect("deck from the tile", "0 of 6 done", "Tap to show answer")
+
+    if int(watch.shell("getprop ro.build.version.sdk")) >= PINCH_API:
+        # It is off the wrist and charging.
+        watch.shell("cmd IWearGestureService override-constraints offbody-state")
+        watch.pinch()
+        check.expect("answer by pinch", "Again", "Good")
+        watch.pinch()
+        check.expect("Good by pinch", "1 of 6 done")
+        # From one question straight to another.
+        watch.press("Undo")
+        check.expect("undone", "0 of 6 done", "Tap to show answer")
+        watch.pinch()
+        check.expect("answer by pinch after undo", "Again", "Good")
 
     with font_scale(watch, LARGE_FONT):
         watch.launch()

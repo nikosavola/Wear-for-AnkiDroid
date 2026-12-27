@@ -10,6 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.testing.WorkManagerTestInitHelper
 import fi.nikosavola.wearforankidroid.uitest.Journey
 import java.io.File
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -174,6 +175,31 @@ class JourneyTest(private val screenDp: Int) {
     repeat(DUE[2]) { grade("Easy") }
     rule.waitUntil(20_000) { activity.reviewSession?.getCurrentCard() == null }
     assertCost("review-to-the-end", taps = 4, swipes = 0)
+  }
+
+  private fun pinch() {
+    rule.waitForIdle()
+    val action = rule.pinchActions().single()
+    rule.runOnUiThread { runBlocking { action() } }
+    rule.waitForIdle()
+  }
+
+  @Test
+  fun `review a deck and go on to the next with pinches alone`() {
+    openFromTile(3)
+    repeat(DUE[2]) {
+      val before = activity.cardCompletedTrigger
+      pinch()
+      assertTrue(activity.reviewSession?.isRevealed() == true)
+      pinch()
+      rule.waitUntil(20_000) { activity.cardCompletedTrigger > before }
+      awaitCard()
+    }
+    assertEquals(DUE[2], activity.reviewSession?.getSummary()?.good?.toInt())
+    rule.waitUntil(20_000) { journey.isShown(Regex("^Next: Spanish")) }
+    pinch()
+    awaitSession(4)
+    assertCost("pinches-alone", taps = 0, swipes = 0)
   }
 
   @Test

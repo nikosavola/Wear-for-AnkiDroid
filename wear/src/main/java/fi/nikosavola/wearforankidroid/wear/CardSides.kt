@@ -248,9 +248,11 @@ internal fun BoxScope.ReviewFront(
   val largeText = usesLargeTextLayout(fontScale)
   val hint = if (typeExpected != null) "Type, then tap to check" else "Tap to show answer"
   val hintHeight = if (typeExpected != null) TYPE_HINT_HEIGHT else HINT_HEIGHT
+  val pinch = rememberPinch("show_answer")
   Column(
     modifier =
       Modifier.fillMaxSize()
+        .onPinch(pinch, "show answer", action = onReveal)
         .verticalScroll(scrollState)
         .rotaryScroll(scrollState)
         .clickable(
@@ -326,6 +328,7 @@ internal fun BoxScope.ReviewFront(
       }
     }
   }
+  PinchHint(pinch, Modifier.align(Alignment.BottomCenter).padding(bottom = hintHeight))
   // Undo the previous grade, tucked just left of the progress text at the top. Drawn LAST so it
   // sits above the full-screen reveal-clickable Column, which would otherwise eat the tap.
   if (onUndo != null && atTop(scrollState)) {
@@ -405,9 +408,12 @@ internal fun BoxScope.ReviewAnswer(
     bounds = { answerBounds },
     clearHeight = { scrollState.viewportSize - paddingPx },
   )
+  val pinch = rememberPinch("grade_good")
   Column(
     modifier =
       Modifier.fillMaxSize()
+        // Goes on as the space bar does in Anki.
+        .onPinch(pinch, "grade Good") { if (gradeEnabled) grade(EASE_GOOD) }
         .verticalScroll(scrollState)
         .rotaryScroll(scrollState)
         // Announced when it appears; TalkBack's focus goes to the first grade.
@@ -459,6 +465,7 @@ internal fun BoxScope.ReviewAnswer(
         card = card,
         enabled = gradeEnabled,
         colored = coloredButtons,
+        pinch = pinch,
         onGrade = grade,
         modifier = Modifier.padding(top = 12.dp),
       )
@@ -474,6 +481,8 @@ internal fun BoxScope.ReviewAnswer(
       onGrade = grade,
       chrome = chrome,
     )
+    val besideGood = besideGoodPill(card, PINCH_HINT_SIZE)
+    PinchHint(pinch, Modifier.align(Alignment.Center).offset(besideGood.x, besideGood.y))
   }
 }
 

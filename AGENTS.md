@@ -244,6 +244,7 @@ For using the watch without a phone, `AnkiCollection` keeps a whole Anki collect
 - ABIs: both apps package only the ABIs the Rust core is built for (`abiFilters`). Dependencies ship more, and a device picking one of those would crash without the core.
 - Clock: list screens pass `clockAtTop` as `timeText`. `ScreenScaffold`'s own clock comes back over scrolled content when scrolling stops. The scaffold also draws the scroll indicator, so don't add another.
 - Review flow: tapping a deck, or the tile, opens its first card with no screen in between. Decks with cards due come first. The hold menu on a deck row has "Learn new cards", refresh and remove. The finished screen leads to the next deck with cards ready.
+- Pinch (`Pinch.kt`): the system's one-handed gesture (Wear OS 7, a double pinch on a Pixel Watch) shows the answer, grades Good and goes to the next deck. The system decides when a hint shows, about 2.5 seconds after the screen opens and never again once the gesture was used. On an API 37 emulator, `cmd IWearGestureService gesture DoublePinch` pinches and `cmd IWearGestureService hint clear <pkg>` brings the hints back.
 - Leaving a review keeps its session for a while (`WatchViewModel.leaveReview`), so opening the deck again after a stray back swipe continues it, undo included.
 - Undo is offered only while the phone hasn't applied the grade, and also on the finished screen.
 - The finished screen ignores taps until it has faded in, because the last grade button sits where "Next" appears.
