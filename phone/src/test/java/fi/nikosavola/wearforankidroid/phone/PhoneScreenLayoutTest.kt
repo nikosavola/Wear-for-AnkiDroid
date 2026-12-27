@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
@@ -113,6 +114,18 @@ class PhoneScreenLayoutTest {
     val folder =
       composeRule.onNode(hasText("Japani") and hasClickAction()).getUnclippedBoundsInRoot()
     assertEquals(folder.left, deck.left)
+  }
+
+  @Test
+  @Config(qualifiers = "w360dp-h640dp-port")
+  fun `pulling the list down asks AnkiDroid for its decks again`() {
+    val vm = viewModel()
+    var asked = 0
+    composeRule.setContent {
+      AnkiPhoneTheme { PhoneScreen(vm, PhoneActions(onRefreshDecks = { asked++ })) }
+    }
+    composeRule.onNodeWithTag(DECK_LIST_TAG).performTouchInput { swipeDown(durationMillis = 400) }
+    composeRule.runOnIdle { assertEquals(1, asked) }
   }
 
   @Test

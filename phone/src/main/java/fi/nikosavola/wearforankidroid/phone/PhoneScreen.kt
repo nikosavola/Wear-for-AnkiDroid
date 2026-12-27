@@ -3,6 +3,7 @@ package fi.nikosavola.wearforankidroid.phone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,9 +27,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
@@ -41,6 +46,9 @@ import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
 import androidx.compose.material3.adaptive.layout.SupportingPaneScaffold
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.navigation.rememberSupportingPaneScaffoldNavigator
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -54,6 +62,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
 
@@ -101,6 +112,7 @@ internal fun PhoneViewModel.cardsDue(): Int? =
   }
 
 private fun PhoneViewModel.syncLabel(): String {
+  if (sync is SyncState.Running) return "Syncing…"
   val due = cardsDue()
   return if (due != null && due > 0) "Sync $due cards to watch" else "Sync due cards to watch"
 }
@@ -135,15 +147,14 @@ private fun CompactLayout(vm: PhoneViewModel, actions: PhoneActions) {
     },
   ) { inner ->
     val dir = LocalLayoutDirection.current
-    Box(
-      modifier =
-        Modifier.fillMaxSize()
-          .padding(
-            top = inner.calculateTopPadding(),
-            start = inner.calculateStartPadding(dir),
-            end = inner.calculateEndPadding(dir),
-          ),
-      contentAlignment = Alignment.TopCenter,
+    ReloadableDecks(
+      vm,
+      actions,
+      Modifier.padding(
+        top = inner.calculateTopPadding(),
+        start = inner.calculateStartPadding(dir),
+        end = inner.calculateEndPadding(dir),
+      ),
     ) {
       LazyColumn(
         state = listState,
@@ -216,7 +227,7 @@ private fun TwoPaneLayout(vm: PhoneViewModel, actions: PhoneActions) {
  */
 @Composable
 private fun DeckPane(vm: PhoneViewModel, actions: PhoneActions) {
-  Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+  ReloadableDecks(vm, actions) {
     LazyColumn(
       modifier = Modifier.widthIn(max = MaxContentWidth).fillMaxSize().testTag(DECK_LIST_TAG),
       contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
@@ -264,7 +275,7 @@ private fun SupportingPane(vm: PhoneViewModel, actions: PhoneActions) {
         contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
         modifier = Modifier.fillMaxWidth().testTag(SYNC_FAB_TAG),
       ) {
-        Icon(painterResource(R.drawable.ic_sync), contentDescription = null)
+        SyncIcon(running = vm.sync is SyncState.Running, name = null)
         Spacer(Modifier.width(8.dp))
         Text(
           vm.syncLabel(),
@@ -275,16 +286,59 @@ private fun SupportingPane(vm: PhoneViewModel, actions: PhoneActions) {
   }
 }
 
+/** The deck list, which asks AnkiDroid again when it is pulled down. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ReloadableDecks(
+  vm: PhoneViewModel,
+  actions: PhoneActions,
+  modifier: Modifier = Modifier,
+  content: @Composable BoxScope.() -> Unit,
+) {
+  val state = rememberPullToRefreshState()
+  PullToRefreshBox(
+    isRefreshing = vm.isLoadingDecks,
+    onRefresh = actions.onRefreshDecks,
+    state = state,
+    enabled = vm.cardAccess == CardAccess.GRANTED,
+    indicator = {
+      PullToRefreshDefaults.LoadingIndicator(
+        state = state,
+        isRefreshing = vm.isLoadingDecks,
+        modifier = Modifier.align(Alignment.TopCenter),
+      )
+    },
+    contentAlignment = Alignment.TopCenter,
+    modifier = modifier.fillMaxSize(),
+    content = content,
+  )
+}
+
+/** Turns while a sync runs. [name] is for buttons that don't speak their text. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SyncIcon(running: Boolean, name: String?) {
+  if (running) {
+    // The indicator is an element of its own for screen readers, and would leave the button
+    // unnamed.
+    Box(Modifier.size(24.dp).semantics { name?.let { contentDescription = it } }) {
+      LoadingIndicator(Modifier.clearAndSetSemantics {}, color = LocalContentColor.current)
+    }
+  } else {
+    Icon(painterResource(R.drawable.ic_sync), contentDescription = name)
+  }
+}
+
 /** Above this, a phone-width row has no room for a name next to a count. */
 @Composable internal fun usesLargeText(): Boolean = LocalDensity.current.fontScale >= 1.5f
 
 @Composable
 private fun SyncFab(vm: PhoneViewModel, actions: PhoneActions, expanded: Boolean) {
-  val label = if (vm.canSync) vm.syncLabel() else "Syncing…"
+  val label = vm.syncLabel()
   ExtendedFloatingActionButton(
     text = { Text(if (vm.canSync && usesLargeText()) "Sync" else label) },
     // The button hides its text from screen readers, so the icon carries the name.
-    icon = { Icon(painterResource(R.drawable.ic_sync), contentDescription = label) },
+    icon = { SyncIcon(running = vm.sync is SyncState.Running, name = label) },
     // FABs have no disabled state, so a tap mid-sync is ignored here.
     onClick = { if (vm.canSync) actions.onSync() },
     expanded = expanded,
