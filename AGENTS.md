@@ -60,7 +60,6 @@ JAVA_HOME=<jdk27> ./gradlew :phone:testDebugUnitTest :wear:testDebugUnitTest
 The full Rust FFI is callable from these tests. JNA loads the host-built `libwearos_core.so` (`compileRustHost` and `jna.library.path`), so serializers and the review session run for real, not mocked. Key suites and what they guard:
 - `WriteBackIntegrationTest`: a real ContentResolver against a fake AnkiDroid scheduler provider. It covers the prime-then-answer contract, multi-deck drain and current-card gating. It is the heaviest slice of the sync that CI can run. The Data Layer hop itself needs Play services and two paired devices, so `FakeWearable` stands in for it below, and the real one is checked by hand.
 - `AnswerSyncE2ETest` and `AnkiDroidBridgeTest`: wire round-trip fidelity, read-only mode, re-send dedupe (never double-apply) and settle-vs-retry semantics.
-- `WearSyncServiceTest`: never send clear_answers for grades that didn't settle.
 - `PhoneLinkTest` (watch) and `WatchLinkTest` (phone): the real sync services at their end of the link, against `FakeWearable` in `ui-testing/`, an in-memory Data Layer. They cover decks, deck lists, pictures, grades and confirmations, also cut short, garbled, repeated or out of reach. `WearLinkTest` (architecture) keeps the paths, keys and manifest filters of the two apps in step.
 - `PhoneSyncJourneyTest` and `PhoneJourneyTest`: either app by touch, next to a device that answers, stays silent or is gone.
 - `BackgroundSyncTest` and `GlanceableSurfacesTest`: the recurring and the foreground sync, and what the tile and the complication show.
@@ -140,8 +139,8 @@ Compose already draws through the GPU (HWUI on the RenderThread). What costs fra
 - No symbol glyphs in `Text`. A character the default font lacks (an arrow, say) loads a fallback font on the frame that first shows it, so use a vector drawable instead.
 
 To profile, build `:wear:assembleBenchmark` (R8, not debuggable, debug-signed, `profileable`), seed
-a deck with `cargo run --example mock_deck` pushed as `files/deck_<id>.json` from the debug build
-(`run-as`), install the benchmark APK over it, then compile with its baseline profile
+decks with `just seed-decks <serial>`, which installs the debug build, install the benchmark APK
+over it, then compile with its baseline profile
 (`am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE <pkg>/androidx.profileinstaller.ProfileInstallReceiver`
 and `cmd package compile -f -m speed-profile <pkg>`). Read `dumpsys gfxinfo <pkg>` and a perfetto
 trace (`gfx view input sched`). On the emulator, `dequeueBuffer` waits are the host compositor, not

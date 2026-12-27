@@ -51,7 +51,7 @@ internal class PhoneSyncJourneyTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
         forget()
-        writeDecksCacheProto(context.filesDir, serializeDecks(listOf(DeckInfo(1, "Biology"))))
+        writeDecksCache(context.filesDir, serializeDecks(listOf(DeckInfo(1, "Biology"))))
       }
     }
 

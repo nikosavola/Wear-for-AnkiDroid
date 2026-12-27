@@ -52,11 +52,9 @@ class WearLinkTest {
 
   @Test
   fun `the watch reads every value the phone sends and the other way around`() {
-    // Only an old phone app sends these.
-    val legacy = setOf("batch_bytes", "decks_bytes")
     // Only there to make a repeated item differ, or for the sender itself.
     val unread = setOf("synced_at", "content_key")
-    assertEquals(phone.keys - unread, watch.keys - unread - legacy)
+    assertEquals(phone.keys - unread, watch.keys - unread)
   }
 
   private companion object {
@@ -67,7 +65,7 @@ class WearLinkTest {
       )
     val KEY =
       Regex(
-        "\"((?:batch|decks|decks_proto|answers|image)_(?:asset|bytes)|percent|synced_at" +
+        "\"((?:batch|decks_proto|answers|image)_(?:asset|bytes)|percent|synced_at" +
           "|content_key)\"",
       )
     val PREFIX = Regex("android:pathPrefix=\"([^\"]+)\"")

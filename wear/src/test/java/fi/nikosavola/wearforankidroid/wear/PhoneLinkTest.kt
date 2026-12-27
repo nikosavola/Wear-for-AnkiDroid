@@ -120,13 +120,6 @@ internal class PhoneLinkTest {
   }
 
   @Test
-  fun `a deck from a phone app that sends it inline is taken too`() {
-    link.send(service, "/due_batch") { dataMap.putByteArray("batch_bytes", batch(1, 11)) }
-
-    assertEquals(mapOf("Deck 1" to 1), dueNow())
-  }
-
-  @Test
   fun `a deck that can't be read leaves the one on the watch alone`() {
     sendBatch(1, 11, 12)
 
@@ -164,18 +157,6 @@ internal class PhoneLinkTest {
 
     assertEquals(listOf(1L to "Deck 1"), loadKnownDecks(context.filesDir))
     assertEquals(listOf(11L), poolCardIds())
-  }
-
-  @Test
-  fun `an old phone app's deck list prunes decks, but not when it is garbled`() {
-    sendBatch(1, 11)
-    sendBatch(2, 21)
-
-    link.send(service, "/decks") { dataMap.putByteArray("decks_bytes", "garbled".toByteArray()) }
-    assertEquals(setOf(11L, 21L), poolCardIds().toSet())
-
-    link.send(service, "/decks") { dataMap.putByteArray("decks_bytes", "2:Deck 2".toByteArray()) }
-    assertEquals(listOf(21L), poolCardIds())
   }
 
   @Test
