@@ -267,9 +267,8 @@ internal class PhoneLinkTest {
     grade("a")
     grade("b")
 
-    val result = runBlocking { uploadBufferedAnswers(context) }
+    runBlocking { uploadBufferedAnswers(context) }
 
-    assertEquals(UploadResult.Sent(2), result)
     val sent = DataMapItem.fromDataItem(link.item(PATH_ANSWERS)).dataMap
     val answers = deserializeAnswers(requireNotNull(sent.getByteArray(KEY_ANSWERS_BYTES)))
     assertEquals(getBufferedAnswers(), answers)
@@ -280,7 +279,8 @@ internal class PhoneLinkTest {
   fun `reviews of the demo deck are dropped, not uploaded`() {
     grade("demo", deckId = DEMO_DECK_ID)
 
-    assertEquals(UploadResult.Empty, runBlocking { uploadBufferedAnswers(context) })
+    runBlocking { uploadBufferedAnswers(context) }
+
     assertEquals(emptyList<String>(), buffered())
     assertTrue(link.puts.isEmpty())
   }

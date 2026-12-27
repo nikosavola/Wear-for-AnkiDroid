@@ -234,7 +234,7 @@ internal fun MainActivity.FinishedScreen(session: ReviewSessionInterface) {
     transformSpec = rememberEdgeMorphSpec(),
     modifier = Modifier.graphicsLayer { alpha = appeared.value },
     onBackToDecks = {
-      triggerAnswersSync(quiet = true)
+      AnswerUploadWorker.scheduleNow(this)
       goBack()
     },
     laterLine =
@@ -244,7 +244,7 @@ internal fun MainActivity.FinishedScreen(session: ReviewSessionInterface) {
     next = if (countsAreCurrent) vm.cachedDecks.mostDueFirst().firstOrNull() else null,
     onStartNext = { next ->
       whenShown {
-        triggerAnswersSync(quiet = true)
+        AnswerUploadWorker.scheduleNow(this)
         selectDeck(next)
       }
     },

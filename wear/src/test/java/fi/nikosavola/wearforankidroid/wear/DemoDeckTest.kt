@@ -50,11 +50,9 @@ class DemoDeckTest {
       ),
     )
 
-    val result = runBlocking {
-      uploadBufferedAnswers(org.robolectric.RuntimeEnvironment.getApplication())
-    }
+    // It would fail here if it reached for the Data Layer, which this suite has not set up.
+    runBlocking { uploadBufferedAnswers(org.robolectric.RuntimeEnvironment.getApplication()) }
 
-    assertEquals(UploadResult.Empty, result)
     assertTrue(getBufferedAnswers().isEmpty())
   }
 }

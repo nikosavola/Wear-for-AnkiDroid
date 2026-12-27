@@ -3,8 +3,6 @@ package fi.nikosavola.wearforankidroid.wear.server
 import fi.nikosavola.wearforankidroid.collection.AnkiCollection
 import fi.nikosavola.wearforankidroid.collection.Grade
 import fi.nikosavola.wearforankidroid.collection.StudyCard
-import fi.nikosavola.wearforankidroid.wear.WatchClock
-import fi.nikosavola.wearforankidroid.wear.systemWatchClock
 import uniffi.wearos_core.NoteField
 import uniffi.wearos_core.ReviewSessionInterface
 import uniffi.wearos_core.SessionSummary
@@ -22,7 +20,6 @@ internal class CollectionSession(
   private val collection: AnkiCollection,
   private val deckId: Long,
   private val deckName: String,
-  private val clock: WatchClock = systemWatchClock,
 ) : ReviewSessionInterface {
   private class Front(val studyCard: StudyCard, val card: WearosCard)
 
@@ -75,7 +72,7 @@ internal class CollectionSession(
   override fun answerCard(ease: Int, timeTakenMs: Long) {
     val front = state.cards.firstOrNull() ?: return
     val grade = Grade.entries[ease - 1]
-    if (!collection.answer(front.studyCard, grade, clock.nowMs(), timeTakenMs)) {
+    if (!collection.answer(front.studyCard, grade, System.currentTimeMillis(), timeTakenMs)) {
       reload()
       error("The queue changed, so the card wasn't graded")
     }
