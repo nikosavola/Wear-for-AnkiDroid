@@ -1,0 +1,6 @@
+Tapping a deck opens its first card, and the last grade can be undone.
+Cards, buttons and intervals match Anki, for FSRS and SM-2.
+Double pinch to show the answer and grade it Good, on Wear OS 7 watches with hand gestures.
+Turn on reading aloud from the card.
+Optional: use your own Anki sync server, without a phone.
+Text stays clear of the round edge at every text size.
