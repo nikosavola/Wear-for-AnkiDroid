@@ -86,10 +86,10 @@ fn a_session_without_cards_has_no_progress() {
 fn the_cards_after_the_current_one_can_be_prepared() {
     let _db = TestDb::new();
     let session = session(vec![card(1), card(2), card(3)]);
-    assert_eq!(session.upcoming_card_ids(1), [2]);
-    assert_eq!(session.upcoming_card_ids(5), [2, 3]);
-    let cards: Vec<_> = session.upcoming_cards(5).into_iter().map(|c| c.front).collect();
-    assert_eq!(cards, ["Q2", "Q3"]);
+    let fronts =
+        |count| -> Vec<_> { session.upcoming_cards(count).into_iter().map(|c| c.front).collect() };
+    assert_eq!(fronts(1), ["Q2"]);
+    assert_eq!(fronts(5), ["Q2", "Q3"]);
 }
 
 #[test]

@@ -142,13 +142,8 @@ impl ReviewSession {
         Some(self.with_current_labels(card, state.balancer.as_ref()))
     }
 
-    /// Ids of up to `count` cards queued after the current one, so the watch can warm their images.
-    pub fn upcoming_card_ids(&self, count: u32) -> Vec<i64> {
-        self.state().queue.iter().skip(1).take(count as usize).map(|c| c.card.id).collect()
-    }
-
-    /// The cards queued after the current one, so the watch can pre-parse their HTML off the main
-    /// thread instead of on the frame that shows them.
+    /// Up to `count` cards queued after the current one, so the watch can prepare their text and
+    /// images before it shows them.
     pub fn upcoming_cards(&self, count: u32) -> Vec<WearosCard> {
         self.state().queue.iter().skip(1).take(count as usize).map(|c| c.card.clone()).collect()
     }

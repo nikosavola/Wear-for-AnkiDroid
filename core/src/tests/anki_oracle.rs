@@ -310,8 +310,8 @@ fn replay(
 ) -> usize {
     let queue: Vec<i64> = std::iter::once(session.get_current_card())
         .flatten()
+        .chain(session.upcoming_cards(1000))
         .map(|c| c.id)
-        .chain(session.upcoming_card_ids(1000))
         .collect();
     diff.check("queue at start", queue == review.queue, || {
         format!("{name}: watch {queue:?}, Anki {:?}", review.queue)

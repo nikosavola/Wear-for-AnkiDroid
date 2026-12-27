@@ -198,24 +198,22 @@ class ReviewLayoutTest {
       MaterialTheme {
         Box(Modifier.fillMaxSize()) {
           ReviewAnswer(
-            session,
             card,
             displayFront = front,
             displayBack = back,
             spokenFront = front,
             spokenBack = back,
             scrollState = scrollState,
-            cardStartTime = 0L,
             gradeEnabled = true,
             fontScale = 1f,
             cardFont = CardFont.DEFAULT,
-            curvedStyle = CurvedTextStyle(MaterialTheme.typography.labelSmall),
             suppressBackImage = false,
             coloredButtons = true,
-            showProgress = true,
-            clockShown = clockShown,
-            progressTrigger = 0,
-            onGrade = { _, _ -> },
+            progress = {
+              val style = CurvedTextStyle(MaterialTheme.typography.labelSmall)
+              ReviewProgress(session, style, scrollState, clockShown)
+            },
+            onGrade = {},
           )
         }
       }

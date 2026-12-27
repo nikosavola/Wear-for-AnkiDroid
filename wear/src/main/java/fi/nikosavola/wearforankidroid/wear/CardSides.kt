@@ -62,6 +62,7 @@ import androidx.wear.compose.material3.curvedText
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.wearos_core.ReviewSessionInterface
 import uniffi.wearos_core.WearosCard
@@ -129,7 +130,6 @@ private fun clockHalfSweep(): Float {
  * Session progress: a determinate ring hugging the round edge, filling clockwise in proportion to
  * cards graduated this session, with the N/M label curved along the top. Callers draw it inside
  * their single cached overlay layer, above the card body so an opaque card image can't cover it.
- * [progressTrigger] is the Activity's grade counter, so answering or undoing refreshes the ring.
  * With [clockShown] the ring starts and ends on either side of the clock.
  */
 @Composable
@@ -138,14 +138,13 @@ private fun clockHalfSweep(): Float {
 ) // Layered into the caller's Box, so the emitters share its bounds.
 internal fun ReviewProgress(
   session: ReviewSessionInterface,
-  progressTrigger: Int,
   style: CurvedTextStyle,
   scrollState: ScrollState,
   clockShown: Boolean,
 ) {
-  // Native calls once per grade, not on every draw of the ring.
-  val fraction = remember(session, progressTrigger) { session.getProgressFraction() }
-  val label = remember(session, progressTrigger) { session.getProgressString() }
+  // Native calls once per card, not on every draw of the ring.
+  val fraction = remember { session.getProgressFraction() }
+  val label = remember { session.getProgressString() }
   // The label leaves with the clock once the card scrolls, or it would sit on top of the text.
   val resting = atTop(scrollState)
   val clockGap = if (clockShown) clockHalfSweep() else 0f
@@ -227,7 +226,6 @@ internal fun labelGrowth(): Dp =
  */
 @Composable
 internal fun BoxScope.ReviewFront(
-  session: ReviewSessionInterface,
   card: WearosCard,
   displayFront: String,
   spokenFront: String,
@@ -235,9 +233,7 @@ internal fun BoxScope.ReviewFront(
   scrollState: ScrollState,
   fontScale: Float,
   cardFont: CardFont,
-  showProgress: Boolean,
-  clockShown: Boolean,
-  progressTrigger: Int,
+  progress: @Composable () -> Unit,
   onUndo: (() -> Unit)?,
   typeExpected: String?,
   typed: String,
@@ -305,9 +301,7 @@ internal fun BoxScope.ReviewFront(
   val hintColor = MaterialTheme.colorScheme.onSurfaceVariant
   Box(modifier = Modifier.fillMaxSize().cachedLayer()) {
     EdgeScrim(topFade = topFade(scrollState), hintHeight = if (largeText) 0.dp else hintHeight)
-    if (showProgress) {
-      ReviewProgress(session, progressTrigger, curvedStyle, scrollState, clockShown)
-    }
+    progress()
     if (!largeText) {
       CurvedLayout(
         modifier = Modifier.fillMaxSize(),
@@ -370,32 +364,24 @@ private fun BringAnswerIntoView(
  */
 @Composable
 internal fun BoxScope.ReviewAnswer(
-  session: ReviewSessionInterface,
   card: WearosCard,
   displayFront: String,
   displayBack: String,
   spokenFront: String,
   spokenBack: String,
   scrollState: ScrollState,
-  cardStartTime: Long,
   gradeEnabled: Boolean,
   fontScale: Float,
   cardFont: CardFont,
-  curvedStyle: CurvedTextStyle,
   suppressBackImage: Boolean,
   coloredButtons: Boolean,
-  showProgress: Boolean,
-  clockShown: Boolean,
-  progressTrigger: Int,
-  onGrade: (ease: Int, durationMs: Long) -> Unit,
+  progress: @Composable () -> Unit,
+  onGrade: (ease: Int) -> Unit,
 ) {
   val largeText = usesLargeTextLayout(fontScale)
-  val grade = { ease: Int -> onGrade(ease, System.currentTimeMillis() - cardStartTime) }
   val chrome: @Composable () -> Unit = {
     EdgeScrim(topFade = topFade(scrollState))
-    if (showProgress) {
-      ReviewProgress(session, progressTrigger, curvedStyle, scrollState, clockShown)
-    }
+    progress()
   }
   // Clears the curved N/M progress label, which ends about 36dp down.
   val topPadding = 40.dp + labelGrowth()
@@ -413,7 +399,7 @@ internal fun BoxScope.ReviewAnswer(
     modifier =
       Modifier.fillMaxSize()
         // Goes on as the space bar does in Anki.
-        .onPinch(pinch, "grade Good") { if (gradeEnabled) grade(EASE_GOOD) }
+        .onPinch(pinch, "grade Good") { if (gradeEnabled) onGrade(EASE_GOOD) }
         .verticalScroll(scrollState)
         .rotaryScroll(scrollState)
         // Announced when it appears; TalkBack's focus goes to the first grade.
@@ -466,7 +452,7 @@ internal fun BoxScope.ReviewAnswer(
         enabled = gradeEnabled,
         colored = coloredButtons,
         pinch = pinch,
-        onGrade = grade,
+        onGrade = onGrade,
         modifier = Modifier.padding(top = 12.dp),
       )
     }
@@ -478,7 +464,7 @@ internal fun BoxScope.ReviewAnswer(
       card = card,
       enabled = gradeEnabled,
       colored = coloredButtons,
-      onGrade = grade,
+      onGrade = onGrade,
       chrome = chrome,
     )
     val besideGood = besideGoodPill(card, PINCH_HINT_SIZE)
@@ -532,29 +518,16 @@ private fun decodeWidthPx(): Int =
   LocalWindowInfo.current.containerSize.width.takeIf { it > 0 }
     ?: LocalContext.current.resources.displayMetrics.widthPixels
 
-/** Decode the next cards' images in the background so moving on doesn't wait on a decode. */
+/** Prepares the next cards in the background, so moving on waits for neither pictures nor text. */
 @Composable
-internal fun PrefetchUpcomingImages(
-  session: ReviewSessionInterface,
-  cardId: Long,
-  prefetchTrigger: Int,
-) {
+internal fun PrefetchUpcoming(session: ReviewSessionInterface, cardId: Long) {
   val context = LocalContext.current
   val widthPx = decodeWidthPx()
-  LaunchedEffect(session, cardId, prefetchTrigger) {
+  LaunchedEffect(Unit) {
+    val upcoming = withContext(Dispatchers.IO) { session.upcomingCards(2u) }
+    launch(Dispatchers.Default) { ParsedCards.prefetch(upcoming) }
     withContext(Dispatchers.IO) {
-      CardBitmaps.prefetch(context, listOf(cardId) + session.upcomingCardIds(2u), widthPx)
+      CardBitmaps.prefetch(context, listOf(cardId) + upcoming.map { it.id }, widthPx)
     }
-  }
-}
-
-/**
- * Parse the next cards' HTML in the background so the frame that shows them doesn't pay the Rust
- * passes; the current card is parsed inline on a cache miss (first card of a session).
- */
-@Composable
-internal fun PrefetchUpcomingText(session: ReviewSessionInterface, cardId: Long, cardOrd: Int) {
-  LaunchedEffect(session, cardId, cardOrd) {
-    withContext(Dispatchers.Default) { ParsedCards.prefetch(session.upcomingCards(2u)) }
   }
 }
