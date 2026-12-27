@@ -33,30 +33,22 @@ pub fn day_start_secs(day: i64, utc_offset_secs: i32, rollover_hour: i32) -> i64
 #[derive(Clone, Copy, Debug)]
 pub struct Clock {
     pub now_secs: i64,
-    /// `None` when the caller has no time zone to number the days with.
-    pub day: Option<AnkiDay>,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct AnkiDay {
     pub today: i64,
-    pub ends_at_secs: i64,
+    pub day_ends_at_secs: i64,
 }
 
 impl Clock {
-    pub const fn without_zone(now_ms: i64) -> Self {
-        Self { now_secs: now_ms.div_euclid(1_000), day: None }
-    }
-
     pub fn new(now_ms: i64, utc_offset_secs: i32, rollover_hour: i32) -> Self {
         let today = day_index(now_ms, utc_offset_secs, rollover_hour);
-        let ends_at_secs = day_start_secs(today + 1, utc_offset_secs, rollover_hour);
-        Self { now_secs: now_ms.div_euclid(1_000), day: Some(AnkiDay { today, ends_at_secs }) }
+        Self {
+            now_secs: now_ms.div_euclid(1_000),
+            today,
+            day_ends_at_secs: day_start_secs(today + 1, utc_offset_secs, rollover_hour),
+        }
     }
 
-    /// Without a time zone, a whole day: long steps then still count in days.
     pub fn secs_until_rollover(&self) -> u32 {
-        self.day.map_or(86_400, |d| u32::try_from(d.ends_at_secs - self.now_secs).unwrap_or(0))
+        u32::try_from(self.day_ends_at_secs - self.now_secs).unwrap_or(0)
     }
 }
 

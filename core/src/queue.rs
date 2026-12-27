@@ -4,12 +4,10 @@
 
 use crate::day::Clock;
 use crate::models::{Subdeck, WearosCard};
-use crate::pool::{
-    GRADE_KIND_DAY_LEARNING, GRADE_KIND_LEARNING, GRADE_KIND_NEW, GRADE_KIND_REVIEW,
-};
 use crate::sched::{
     CardScheduleState, DeckScheduleConfig, LEARN_AHEAD_SECS, QUEUE_DAY_LEARN, QUEUE_LEARN,
-    QUEUE_SUSPENDED, REVIEW_MIX_AFTER, REVIEW_MIX_BEFORE, REVIEW_MIX_MIXED,
+    QUEUE_NEW, QUEUE_REVIEW, QUEUE_SUSPENDED, REVIEW_MIX_AFTER, REVIEW_MIX_BEFORE,
+    REVIEW_MIX_MIXED,
 };
 use std::collections::{HashMap, VecDeque};
 
@@ -50,11 +48,13 @@ impl PoolRow {
     }
 }
 
-/// One local grade of the day. `kind` is a `GRADE_KIND_*`.
+/// One local grade of the day.
 pub struct Grade {
     pub card_id: i64,
     pub note_id: i64,
-    pub kind: i64,
+    /// The queue the grade took the card from. All but the intraday learning cards count against the
+    /// daily limits.
+    pub queue_before: i32,
     /// Which siblings the graded card's options bury, see [`buried_siblings`].
     pub buries: i64,
     /// Whether it counts towards the deck's limits. A grade in an unrelated deck only buries.
@@ -115,8 +115,6 @@ pub struct Today<'a> {
     pub tree: DeckTree<'a>,
     pub grades: Vec<Grade>,
     pub clock: Clock,
-    pub day: i64,
-    pub day_ends_at: i64,
     /// Days since the collection was created, which seeds Anki's random orders.
     pub collection_day: Option<i64>,
     /// The phone shipped AnkiDroid's complete queue for today. AnkiDroid already applied every
@@ -143,23 +141,23 @@ pub fn build(rows: Vec<PoolRow>, ctx: &Today) -> DayQueue {
     let mut new_cards = Vec::new();
     for row in rows {
         if row.queue() == Some(QUEUE_SUSPENDED)
-            || row.card.buried_until_day.is_some_and(|day| ctx.day < day)
+            || row.card.buried_until_day.is_some_and(|day| ctx.clock.today < day)
         {
             continue;
         }
         if row.is_intraday_learning() {
-            if row.due_at_secs.is_none_or(|at| at < ctx.day_ends_at) {
+            if row.due_at_secs.is_none_or(|at| at < ctx.clock.day_ends_at_secs) {
                 learning.push(row);
             }
         } else if buried.contains(&row) {
             // Waits for the next day.
-        } else if row.is_queued_on(ctx.day) {
+        } else if row.is_queued_on(ctx.clock.today) {
             queued.push(row);
         } else if ctx.has_ankis_queue {
             // Waits for a later day.
         } else if row.is_new {
             new_cards.push(row);
-        } else if row.due().is_none_or(|day| day <= ctx.day) {
+        } else if row.due().is_none_or(|day| day <= ctx.clock.today) {
             if row.is_day_learning() { day_learning.push(row) } else { reviews.push(row) }
         }
     }
@@ -285,10 +283,10 @@ impl<'a> Buried<'a> {
         let class = CardClass::of(row);
         self.by_note.get(&row.card.note_id).is_some_and(|grades| {
             grades.iter().any(|grade| {
-                let gathered_at = match grade.kind {
-                    GRADE_KIND_LEARNING => 0,
-                    GRADE_KIND_DAY_LEARNING => CardClass::DayLearning.gather_order(),
-                    GRADE_KIND_REVIEW => CardClass::Review.gather_order(),
+                let gathered_at = match grade.queue_before {
+                    QUEUE_LEARN => 0,
+                    QUEUE_DAY_LEARN => CardClass::DayLearning.gather_order(),
+                    QUEUE_REVIEW => CardClass::Review.gather_order(),
                     _ => CardClass::New.gather_order(),
                 };
                 grade.card_id != row.card.id
@@ -367,12 +365,12 @@ impl Limits {
                 .find(|r| r.card.id == grade.card_id)
                 .map_or(0, |r| tree.index_of(&r.card));
             for index in tree.with_parents(deck) {
-                match grade.kind {
-                    GRADE_KIND_NEW => {
+                match grade.queue_before {
+                    QUEUE_NEW => {
                         limits[index].new -= 1;
                         limits[index].review -= 1;
                     }
-                    GRADE_KIND_REVIEW | GRADE_KIND_DAY_LEARNING => limits[index].review -= 1,
+                    QUEUE_REVIEW | QUEUE_DAY_LEARN => limits[index].review -= 1,
                     _ => {}
                 }
             }
@@ -476,7 +474,7 @@ fn retrievability(state: &CardScheduleState, due: Option<i64>, ctx: &Today) -> O
     }
     let elapsed_secs = match due {
         Some(due) if state.last_review_secs == 0 => {
-            (ctx.day - due + state.interval_days as i64) * 86_400
+            (ctx.clock.today - due + state.interval_days as i64) * 86_400
         }
         _ => ctx.clock.now_secs - state.last_review_secs,
     };
@@ -496,7 +494,7 @@ fn relative_overdueness(
     fsrs: bool,
     ctx: &Today,
 ) -> f64 {
-    let overdue_days = due.map_or(0, |d| ctx.day - d);
+    let overdue_days = due.map_or(0, |d| ctx.clock.today - d);
     if !fsrs {
         return -(1.0 + (overdue_days as f64 + 0.001) / state.interval_days);
     }
@@ -673,10 +671,6 @@ impl StudyQueue {
             Source::Main => self.main.push_front(card),
             Source::Learning => self.learning.insert(0, card),
         }
-    }
-
-    pub fn push_back(&mut self, card: QueuedCard) {
-        self.main.push_back(card);
     }
 
     /// Put a graded learning card back by due time. When only learning cards are left, it goes

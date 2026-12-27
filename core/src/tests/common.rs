@@ -1,31 +1,70 @@
-//! Shared test fixtures: the global DB serialization lock and DB file cleanup. Every topic file
-//! that drives the SQLite buffer pulls `db_test_guard` (or `no_db_guard`) through the tests module
-//! root so the single DB_TEST_LOCK stays one static.
+//! The database and the clock of the tests.
 
-use std::sync::{Mutex, MutexGuard};
+use crate::db::DB_CONN;
+use crate::*;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
-// The buffer tests all drive the single global DB_CONN, so they run one at a time while cargo runs
-// tests in parallel. Recover from poisoning so one failing test does not cascade.
-static DB_TEST_LOCK: Mutex<()> = Mutex::new(());
-pub fn db_test_guard() -> MutexGuard<'static, ()> {
-    DB_TEST_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+/// Held by every test that uses the database, because the app has only one.
+static DB_LOCK: Mutex<()> = Mutex::new(());
+
+/// Keeps other tests from opening a database while this one checks that there is none.
+pub fn no_database() -> MutexGuard<'static, ()> {
+    // One failing test must not fail the rest.
+    DB_LOCK.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Guard for pure state-machine tests: locks the DB mutex AND clears the global path, so
-/// answer_card skips buffering instead of inheriting a stale DB an earlier test left in DB_CONN.
-/// save_answer failures are fatal, so a stale DB would fail the test.
-pub fn no_db_guard() -> MutexGuard<'static, ()> {
-    let guard = db_test_guard();
-    *crate::db::DB_CONN.lock().unwrap() = None;
-    guard
+/// The file behind [`TestDb`].
+pub fn db_path() -> String {
+    let name = format!("wearos-core-test-{}.db", std::process::id());
+    std::env::temp_dir().join(name).to_string_lossy().into_owned()
 }
 
-/// Remove a test DB plus its WAL sidecars, restoring write perms first (the read-only test
-/// leaves the file unwritable if it panics before its own cleanup).
-pub fn cleanup_db(path: &str) {
-    use std::os::unix::fs::PermissionsExt;
-    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o644));
-    for suffix in ["", "-wal", "-shm"] {
-        let _ = std::fs::remove_file(format!("{path}{suffix}"));
+/// An empty database that only this test sees, removed when the test ends.
+pub struct TestDb {
+    _lock: MutexGuard<'static, ()>,
+}
+
+impl TestDb {
+    pub fn new() -> Self {
+        let db = Self::unopened();
+        init_database(db_path()).unwrap();
+        db
     }
+
+    /// For a test that fills the file before the app opens it.
+    pub fn unopened() -> Self {
+        Self { _lock: no_database() }
+    }
+}
+
+impl Drop for TestDb {
+    fn drop(&mut self) {
+        *DB_CONN.lock().unwrap() = None;
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", db_path()));
+        }
+    }
+}
+
+/// The start of an Anki day, so that a step of any length up to a day still fits into it.
+fn start_of_day() -> Clock {
+    Clock::new(0, 0, 0)
+}
+
+/// The intervals behind Again, Hard, Good and Easy, in seconds.
+pub fn intervals(config: &DeckScheduleConfig, state: &CardScheduleState) -> Vec<f64> {
+    interval_secs_at(config, state, start_of_day(), None)
+}
+
+pub fn labels(config: &DeckScheduleConfig, state: &CardScheduleState, buttons: i32) -> Vec<String> {
+    button_labels_at(config, state, start_of_day(), None, buttons)
+}
+
+/// The card's state after it was answered with `ease`.
+pub fn answered(
+    config: &DeckScheduleConfig,
+    state: &CardScheduleState,
+    ease: i32,
+) -> CardScheduleState {
+    answer(config, state, ease, start_of_day(), None).state
 }

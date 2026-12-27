@@ -1,7 +1,7 @@
 //! Replays weeks of offline review that the real Anki recorded (`scripts/anki-oracle.py`) and
 //! checks that the watch shows the same cards with the same intervals and stores the same schedule.
 
-use super::{cleanup_db, db_test_guard};
+use super::TestDb;
 use crate::day::day_index;
 use crate::pool::inspect::pooled_card;
 use crate::queue::DeckTree;
@@ -277,13 +277,12 @@ fn check_labels(batch: &WearosDueBatch, scenario: &Scenario, tz: i32, diff: &mut
 /// Reviews the same week through the pool and the session, as the app does.
 #[test]
 fn test_anki_oracle_shows_the_same_cards_and_stores_the_same_schedule() {
-    let _guard = db_test_guard();
     let oracle = load();
     let mut diff = Differences::default();
     let mut answers = 0;
     for scenario in &oracle.scenarios {
         let batch = synced(scenario, oracle.tz_offset, &mut diff);
-        let path = open_pool(scenario.seed);
+        let _db = TestDb::new();
         check_labels(&batch, scenario, oracle.tz_offset, &mut diff);
         for (n, review) in scenario.sessions.iter().enumerate() {
             set_test_clock(Some(review.at * 1000));
@@ -293,21 +292,12 @@ fn test_anki_oracle_shows_the_same_cards_and_stores_the_same_schedule() {
             let name = format!("deck {} session {n}", scenario.seed);
             answers += replay(&session, &batch, review, &name, &mut diff);
         }
-        cleanup_db(&path);
     }
     set_test_clock(None);
     let lines: Vec<_> =
         diff.0.iter().map(|(what, (n, first))| format!("{what}: {n}, first: {first}")).collect();
     assert!(answers > 0);
     assert!(lines.is_empty(), "{answers} answers, differences:\n{}", lines.join("\n"));
-}
-
-fn open_pool(seed: u64) -> String {
-    let path = std::env::temp_dir().join(format!("test_wearos_oracle_{seed}.db"));
-    let path = path.to_str().unwrap().to_string();
-    cleanup_db(&path);
-    init_database(path.clone()).unwrap();
-    path
 }
 
 /// Gives the recorded answers in one session. Returns how many there were.

@@ -4,7 +4,7 @@
 //! aren't in the deck's pool, a week further so the watch can go on without it, and the pooled ones
 //! move as the watch grades them.
 
-use crate::day::{AnkiDay, Clock};
+use crate::day::Clock;
 use crate::models::{DueCounts, DueSibling, WearosCard, WearosDueBatch};
 use crate::queue::DeckTree;
 use crate::sched::{
@@ -43,7 +43,7 @@ pub fn labels_show_load_balancer(
         &due,
         tree.easy_days(),
         false,
-        clock.day?,
+        clock,
         utc_offset_secs,
     )?;
     let (mut fits_on, mut fits_off) = (0, 0);
@@ -90,11 +90,11 @@ impl Balancer {
         pooled: &[Due],
         easy_days: HashMap<i64, Vec<f32>>,
         moved: bool,
-        day: AnkiDay,
+        clock: Clock,
         utc_offset_secs: i32,
     ) -> Option<Self> {
         let card = |card_id, note_id, preset_id, due: i64| {
-            let in_days = u32::try_from(due - day.today).ok()?;
+            let in_days = u32::try_from(due - clock.today).ok()?;
             (i64::from(in_days) < BALANCED_DAYS).then_some(DueCard {
                 card_id,
                 note_id,
@@ -118,7 +118,7 @@ impl Balancer {
                 }));
             }
         }
-        let day_ends_at = day.ends_at_secs + i64::from(utc_offset_secs);
+        let day_ends_at = clock.day_ends_at_secs + i64::from(utc_offset_secs);
         Some(Self { days: load_balancer(due, easy_days, day_ends_at)?, moved })
     }
 
