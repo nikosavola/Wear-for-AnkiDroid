@@ -3,12 +3,12 @@
 //!
 //! The vendored files reach into the rest of rslib through `crate::...` paths. This crate provides
 //! exactly those paths. Plain data types (ids, `FsrsMemoryState`, `RevlogReviewKind`,
-//! `PreviewDelays`) are real; everything that would touch a collection, its storage, or the load
-//! balancer only has to type-check, and its bodies are `unreachable!()` because the public API
-//! below never builds a load balancer context or a `Collection`.
+//! `PreviewDelays`) are real; everything that would touch a collection or its storage only has to
+//! type-check, and its bodies are `unreachable!()` because the public API below never builds a
+//! `Collection`. The load balancer gets its cards from [`load_balancer`] instead.
 
 // Upstream code under its own lints and style; our pedantic set would only flag the vendored
-// files and the Collection/load-balancer paths we compile but never call.
+// files and the Collection paths we compile but never call.
 #![allow(
     dead_code,
     unused,
@@ -31,13 +31,9 @@ mod timespan;
 
 pub use card::FsrsMemoryState;
 pub use states::load_balancer::LoadBalancer;
-pub use states::review::{
-    EASE_FACTOR_AGAIN_DELTA, EASE_FACTOR_EASY_DELTA, EASE_FACTOR_HARD_DELTA, INITIAL_EASE_FACTOR,
-    MINIMUM_EASE_FACTOR,
-};
+pub use states::review::INITIAL_EASE_FACTOR;
 pub use states::{
-    CardState, FilteredState, LearnState, NewState, NormalState, PreviewState, RelearnState,
-    ReschedulingFilterState, ReviewState, SchedulingStates,
+    CardState, LearnState, NewState, NormalState, RelearnState, ReviewState, SchedulingStates,
 };
 
 use std::collections::HashMap;

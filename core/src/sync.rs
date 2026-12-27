@@ -16,9 +16,9 @@ use std::io::Read;
 /// helps stay under the DataItem cap on dense decks.
 const ZSTD_LEVEL: i32 = 19;
 
-/// Cap on the decompressed due-batch size. Real batches are a few hundred KB at most, about 20
-/// cards of stripped HTML. zstd trusts the size the frame declares, so a corrupt or hostile payload
-/// could otherwise grow to gigabytes and run the watch out of memory.
+/// Cap on the decompressed due-batch size, far above what the phone's 400 cards take. zstd trusts
+/// the size the frame declares, so a corrupt or hostile payload could otherwise grow to gigabytes
+/// and run the watch out of memory.
 const MAX_DECOMPRESSED_BYTES: u64 = 32 * 1024 * 1024;
 
 #[uniffi::export]
