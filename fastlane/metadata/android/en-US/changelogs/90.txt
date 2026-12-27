@@ -1,0 +1,5 @@
+Set-up now goes step by step, and the app says how your watch is doing.
+Cards, buttons and intervals on the watch match Anki, for FSRS and SM-2.
+Card pictures follow the text size of the watch.
+Sync shows one clear status that you can dismiss.
+Better with large text, tablets and TalkBack.

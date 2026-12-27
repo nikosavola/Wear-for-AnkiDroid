@@ -22,9 +22,9 @@ android {
     // Play requires distinct versionCodes per form factor within one listing (same applicationId
     // as phone/build.gradle.kts). Scheme: versionCode = release * 10 + formFactor (0 = phone, 1 =
     // wear), so bumping "release" together on both sides keeps them numerically ordered and never
-    // collides. Release 4 gives phone 40, wear 41.
-    versionCode = 81
-    versionName = "1.1.4"
+    // collides. Release 9 gives phone 90, wear 91.
+    versionCode = 91
+    versionName = "1.2.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     // The ABIs generateBindings builds. Dependencies bring more, which would install and then
