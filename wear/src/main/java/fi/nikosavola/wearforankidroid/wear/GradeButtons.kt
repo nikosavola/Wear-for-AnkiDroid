@@ -118,7 +118,7 @@ private fun pillAt(dx: Float, dy: Float, radiusDp: Float, sweepDeg: Float, count
 /** Where something next to the Good pill goes, from the center of the screen. */
 @Composable
 internal fun besideGoodPill(card: WearosCard, size: Dp): DpOffset {
-  val grades = remember(card.buttonCount) { gradeSpecs(card) }
+  val grades = remember(card.buttonCount) { gradeSpecs(card.buttonCount) }
   val radiusDp = LocalConfiguration.current.screenWidthDp / 2f
   val fromMiddle = grades.indexOfFirst { it.ease == EASE_GOOD } - (grades.size - 1) / 2f
   val angle = Math.toRadians((fromMiddle * (pillSweepDeg(radiusDp) + GAP_SWEEP_DEG)).toDouble())
@@ -140,7 +140,7 @@ internal fun GradeButtonList(
   onGrade: (ease: Int) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val grades = remember(card.buttonCount) { gradeSpecs(card) }
+  val grades = remember(card.buttonCount) { gradeSpecs(card.buttonCount) }
   val labels = intervalLabels(card, grades)
   val neutral = MaterialTheme.colorScheme.onSurfaceVariant
   val background = MaterialTheme.colorScheme.background
@@ -190,7 +190,7 @@ fun GradeEdgeButtons(
 ) {
   // Stable across recompositions of the same card so the pointerInput gesture isn't re-registered
   // each frame (gradeSpecs depends only on the button count).
-  val grades = remember(card.buttonCount) { gradeSpecs(card) }
+  val grades = remember(card.buttonCount) { gradeSpecs(card.buttonCount) }
   val labels = intervalLabels(card, grades)
   // Neutral color for the uncolored mode; read here (a @Composable context), not inside
   // CurvedScope.
