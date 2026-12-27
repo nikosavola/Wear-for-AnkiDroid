@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker.Result
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.sun.net.httpserver.HttpServer
 import fi.nikosavola.wearforankidroid.synctest.SyncServerRule
 import fi.nikosavola.wearforankidroid.uitest.Journey
 import fi.nikosavola.wearforankidroid.wear.MainActivity
@@ -19,6 +20,8 @@ import fi.nikosavola.wearforankidroid.wear.deckSummariesNow
 import fi.nikosavola.wearforankidroid.wear.pinchActions
 import fi.nikosavola.wearforankidroid.wear.serverDecks
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.InetSocketAddress
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.junit.After
@@ -120,8 +123,10 @@ internal class SyncServerJourneyTest {
     rule.waitUntil(WAIT_MILLIS) { activity.cardCompletedTrigger > before }
   }
 
-  private fun syncInBackground(): Result = runBlocking {
-    TestListenableWorkerBuilder<ServerSyncWorker>(activity).build().doWork()
+  private fun syncInBackground(attemptsBefore: Int = 0): Result = runBlocking {
+    TestListenableWorkerBuilder<ServerSyncWorker>(activity, runAttemptCount = attemptsBefore)
+      .build()
+      .doWork()
   }
 
   private fun dueIn(deck: String): Int? =
@@ -203,6 +208,25 @@ internal class SyncServerJourneyTest {
     server.start()
     assertEquals(Result.success(), syncInBackground())
     assertEquals(listOf(3, 4), gradesOnServer())
+  }
+
+  // What a proxy says while the server behind it restarts.
+  @Test
+  fun `a server that answers with an error is asked again`() {
+    signIn()
+    server.stop()
+    val proxy = HttpServer.create(InetSocketAddress("127.0.0.1", server.port), 0)
+    proxy.createContext("/") { exchange ->
+      exchange.sendResponseHeaders(HttpURLConnection.HTTP_BAD_GATEWAY, -1)
+      exchange.close()
+    }
+    proxy.start()
+    try {
+      assertEquals(Result.retry(), syncInBackground())
+      assertEquals(Result.success(), syncInBackground(attemptsBefore = 5))
+    } finally {
+      proxy.stop(0)
+    }
   }
 
   @Test
