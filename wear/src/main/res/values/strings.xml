@@ -58,6 +58,8 @@
     <string name="sign_in_failed">Couldn\'t sign in. Check the address.</string>
     <string name="sync_reviews_first">Some reviews are waiting for your phone. Sync them first.</string>
     <string name="server_unreachable">Can\'t reach the server.</string>
+    <string name="home_server_unreachable">Can\'t reach the server. If it is at home, allow Nearby devices for this app in the watch\'s settings.</string>
+    <string name="nearby_devices_reason">The watch will ask about nearby devices. It needs that to reach a server at home.</string>
     <string name="server_signed_out">The server signed you out. Sign out here, then in again.</string>
     <string name="server_empty">The server has no cards yet. Sync Anki on your computer or phone with it first.</string>
     <string name="sync_conflict">Can\'t merge with the server. Its copy replaces unsynced reviews.</string>
