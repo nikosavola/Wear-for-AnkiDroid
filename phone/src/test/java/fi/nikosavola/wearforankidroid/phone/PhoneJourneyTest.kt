@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.pm.PackageInfo
 import android.content.pm.PermissionInfo
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import fi.nikosavola.wearforankidroid.uitest.FakeWearable
@@ -36,6 +37,9 @@ class PhoneJourneyTest {
   @get:Rule(order = 1)
   val installed: ExternalResource =
     object : ExternalResource() {
+      // The sync belongs to the process, which the tests share.
+      override fun after() = forgetSync()
+
       override fun before() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
@@ -95,7 +99,7 @@ class PhoneJourneyTest {
     journey.tap(Regex("^Sync"))
     runSync()
 
-    journey.await(Regex("Done: 1 decks"))
+    journey.await(Regex("Done: 1 deck,"))
     assertFalse("/due_batch/2" in link.paths)
   }
 
@@ -113,5 +117,31 @@ class PhoneJourneyTest {
     runSync()
 
     journey.await(Regex("Done: 2 decks"))
+  }
+
+  @Test
+  fun `the set-up is over after the first sync`() {
+    journey.await(Regex("Choose your decks and tap Sync"))
+    journey.await(Regex("other-node is connected"))
+
+    journey.tap(Regex("^Sync"))
+    runSync()
+
+    journey.await(Regex("Connected to other-node"))
+    rule.onNodeWithText("Set up").assertDoesNotExist()
+  }
+
+  @Test
+  fun `a watch that lacks the app or comes into reach is noticed by itself`() {
+    link.hasCompanion = false
+    journey.await(Regex("other-node is connected, but the app there is missing"))
+    journey.await(Regex("Open Play Store on watch"))
+
+    link.nodes = emptyList()
+    journey.await(Regex("None in reach"))
+
+    link.nodes = listOf("other-node")
+    link.hasCompanion = true
+    journey.await(Regex("other-node is connected"))
   }
 }

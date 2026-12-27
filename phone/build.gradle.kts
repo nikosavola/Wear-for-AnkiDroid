@@ -122,6 +122,7 @@ dependencies {
   implementation(libs.compose.material3.adaptive.navigation)
 
   implementation(libs.play.services.wearable)
+  implementation(libs.wear.remote.interactions)
   implementation(libs.androidx.work.runtime)
   implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
   implementation(libs.kotlinx.coroutines.android)

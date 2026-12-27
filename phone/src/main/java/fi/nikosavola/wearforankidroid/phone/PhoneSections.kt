@@ -104,7 +104,6 @@ internal fun BrandHeader(vm: PhoneViewModel, actions: PhoneActions, modifier: Mo
   }
 }
 
-/** Three-dot overflow: sync, sync help, settings, a manual AnkiDroid re-query, permission. */
 @Composable
 internal fun OverflowMenu(vm: PhoneViewModel, actions: PhoneActions) {
   var expanded by remember { mutableStateOf(false) }
@@ -121,43 +120,36 @@ internal fun OverflowMenu(vm: PhoneViewModel, actions: PhoneActions) {
       )
     }
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-      DropdownMenuItem(
-        text = { Text("Sync to watch") },
-        enabled = vm.syncEnabled,
-        onClick = { pick(actions.onSync) },
-      )
-      DropdownMenuItem(
-        text = { Text("How syncing works") },
-        onClick = { pick { vm.openDialog(PhoneDialog.SYNC_HELP) } },
-      )
-      DropdownMenuItem(
-        text = { Text("Settings") },
-        onClick = { pick { vm.openDialog(PhoneDialog.SETTINGS) } },
-      )
-      DropdownMenuItem(
-        text = { Text("Force sync with AnkiDroid") },
-        onClick = { pick(actions.onRefreshDecks) },
-      )
-      DropdownMenuItem(
-        text = { Text("Grant permissions") },
-        onClick = { pick(actions.onRequestCardAccess) },
-      )
-      DropdownMenuItem(
-        text = { Text("About") },
-        onClick = { pick { vm.openDialog(PhoneDialog.ABOUT) } },
-      )
+      if (vm.cardAccess == CardAccess.GRANTED) {
+        DropdownMenuItem(
+          text = { Text("Reload decks") },
+          onClick = { pick(actions.onRefreshDecks) },
+        )
+      }
+      for ((label, dialog) in MENU_DIALOGS) {
+        DropdownMenuItem(text = { Text(label) }, onClick = { pick { vm.openDialog(dialog) } })
+      }
     }
   }
 }
+
+private val MENU_DIALOGS =
+  listOf(
+    "Settings" to PhoneDialog.SETTINGS,
+    "How syncing works" to PhoneDialog.SYNC_HELP,
+    "Connection info" to PhoneDialog.CONNECTION_INFO,
+    "About" to PhoneDialog.ABOUT,
+  )
 
 /** Connection status as a rounded chip (colored dot + message); tapping opens the info dialog. */
 @Composable
 internal fun StatusChip(vm: PhoneViewModel, modifier: Modifier = Modifier) {
   // Roles over fixed colors so every tone tracks the dynamic palette. Tertiary stands in for the
   // success state, which M3 has no role for.
+  val (message, tone) = vm.connection()
   val bg: Color
   val fg: Color
-  when (vm.statusTone) {
+  when (tone) {
     StatusTone.CONNECTED -> {
       bg = MaterialTheme.colorScheme.tertiaryContainer
       fg = MaterialTheme.colorScheme.onTertiaryContainer
@@ -184,7 +176,7 @@ internal fun StatusChip(vm: PhoneViewModel, modifier: Modifier = Modifier) {
       Box(Modifier.size(9.dp).clip(CircleShape).background(fg))
       Spacer(Modifier.width(10.dp))
       Text(
-        text = vm.statusMessage,
+        text = message,
         color = fg,
         style = MaterialTheme.typography.bodyMedium,
         fontWeight = FontWeight.Medium,
@@ -200,62 +192,10 @@ internal fun StatusChip(vm: PhoneViewModel, modifier: Modifier = Modifier) {
   }
 }
 
-/** Explains the AnkiDroid permission and offers the next step that can grant it. */
-@Composable
-internal fun CardAccessCard(
-  vm: PhoneViewModel,
-  actions: PhoneActions,
-  modifier: Modifier = Modifier,
-) {
-  val access = vm.cardAccess
-  if (!access.needsAction()) return
-  val (title, body) =
-    when (access) {
-      CardAccess.ANKIDROID_MISSING ->
-        "AnkiDroid isn't installed" to
-          "This companion syncs cards from AnkiDroid. Install AnkiDroid, then check again."
-      CardAccess.BLOCKED ->
-        "Card access is turned off" to
-          "The companion reads your due cards from AnkiDroid and writes watch reviews back. " +
-            "Android won't ask again, so allow \"AnkiDroid database\" access in app settings."
-      else ->
-        "Allow access to your AnkiDroid cards" to
-          "The companion reads your due cards from AnkiDroid and writes watch reviews back. " +
-            "Without access it can't sync anything to the watch."
-    }
-  Card(
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-    modifier = modifier.fillMaxWidth(),
-  ) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-      Text(body, style = MaterialTheme.typography.bodyMedium)
-      Button(
-        onClick =
-          if (access == CardAccess.BLOCKED) {
-            actions.onOpenAppSettings
-          } else {
-            actions.onRequestCardAccess
-          },
-        shapes = ButtonDefaults.shapes(),
-      ) {
-        Text(
-          when (access) {
-            CardAccess.BLOCKED -> "Open app settings"
-            CardAccess.ANKIDROID_MISSING -> "Check again"
-            else -> "Allow access"
-          },
-        )
-      }
-    }
-  }
-}
-
-/** The "cards due to sync" hero: the due total across selected decks on a primary-colored card. */
+/** The "cards due to sync" hero, when AnkiDroid says how many there are. */
 @Composable
 internal fun DueHeroCard(vm: PhoneViewModel, modifier: Modifier = Modifier) {
-  val cardsDue = vm.cardsDue()
-  val selectedCount = vm.selectedCount()
+  val cardsDue = vm.cardsDue() ?: return
   val onPrimary = MaterialTheme.colorScheme.onPrimary
   Card(
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
@@ -269,14 +209,13 @@ internal fun DueHeroCard(vm: PhoneViewModel, modifier: Modifier = Modifier) {
         color = onPrimary.copy(alpha = 0.9f),
       )
       Text(
-        text = cardsDue?.toString() ?: "—",
+        text = "$cardsDue",
         style = MaterialTheme.typography.displayMedium,
         fontWeight = FontWeight.Bold,
         color = onPrimary,
       )
-      val decks = "$selectedCount selected deck" + if (selectedCount == 1) "" else "s"
       Text(
-        text = if (cardsDue != null) "across $decks" else "$decks · counts unavailable",
+        text = "in ${count(vm.selectedCount(), "chosen deck")}",
         style = MaterialTheme.typography.bodyMedium,
         color = onPrimary.copy(alpha = 0.9f),
       )
@@ -357,33 +296,35 @@ private fun escapeClears(
 @Composable
 @Suppress("MultipleEmitters") // Emits straight into the caller's Column, which owns the spacing.
 internal fun SyncProgress(vm: PhoneViewModel) {
-  val message = vm.syncStatusMessage
-  if (message != null && vm.syncFailed) {
-    SyncFailure(message)
-  } else if (message != null) {
-    Text(
-      text = message,
-      style = MaterialTheme.typography.bodyMedium,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-  }
-  if (vm.progressVisible) {
-    if (vm.progressIndeterminate) {
-      LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
-    } else {
-      LinearWavyProgressIndicator(
-        progress = { vm.progressFraction },
-        modifier = Modifier.fillMaxWidth(),
+  when (val sync = vm.sync) {
+    SyncState.Idle -> {}
+    is SyncState.Running -> {
+      Text(
+        text = sync.step,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
+      if (sync.percent == null) {
+        LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+      } else {
+        LinearWavyProgressIndicator(
+          progress = { sync.percent / 100f },
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
+    }
+    is SyncState.Ended -> {
+      SyncResult(sync.message, failed = sync is SyncState.Failed)
     }
   }
 }
 
 @Composable
-private fun SyncFailure(message: String) {
+private fun SyncResult(message: String, failed: Boolean) {
+  val colors = MaterialTheme.colorScheme
   Surface(
     shape = MaterialTheme.shapes.medium,
-    color = MaterialTheme.colorScheme.errorContainer,
+    color = if (failed) colors.errorContainer else colors.tertiaryContainer,
     modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
   ) {
     Row(
@@ -391,7 +332,11 @@ private fun SyncFailure(message: String) {
       horizontalArrangement = Arrangement.spacedBy(10.dp),
       modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-      Icon(painterResource(R.drawable.ic_error), contentDescription = null, Modifier.size(20.dp))
+      Icon(
+        painterResource(if (failed) R.drawable.ic_error else R.drawable.ic_check),
+        contentDescription = null,
+        Modifier.size(20.dp),
+      )
       Text(message, style = MaterialTheme.typography.bodyMedium)
     }
   }

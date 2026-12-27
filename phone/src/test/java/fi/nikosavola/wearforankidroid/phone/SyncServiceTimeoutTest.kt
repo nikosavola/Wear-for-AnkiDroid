@@ -4,7 +4,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
-import org.junit.Assert.assertEquals
+import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,6 +17,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class SyncServiceTimeoutTest {
+  @After fun tearDown() = forgetSync()
+
   @Test
   fun onTimeout_stopsAndLeavesADismissableNotification() {
     val controller = Robolectric.buildService(SyncService::class.java).create()
@@ -27,7 +29,8 @@ class SyncServiceTimeoutTest {
     assertTrue(shadowOf(service).isStoppedBySelf)
     val manager = service.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     val posted = shadowOf(manager).allNotifications.single()
-    assertEquals("Sync paused", posted.extras.getString(Notification.EXTRA_TEXT))
+    val text = posted.extras.getString(Notification.EXTRA_TEXT).orEmpty()
+    assertTrue(text, text.startsWith("Sync paused."))
     assertFalse(posted.flags and Notification.FLAG_ONGOING_EVENT != 0)
     assertTrue(posted.flags and Notification.FLAG_AUTO_CANCEL != 0)
     assertTrue(posted.timeoutAfter > 0)

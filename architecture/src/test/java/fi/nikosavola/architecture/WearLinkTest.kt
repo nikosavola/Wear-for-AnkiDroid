@@ -27,6 +27,13 @@ class WearLinkTest {
     /** The keys of the values inside the items. */
     val keys = KEY.findAll(sources).map { it.groupValues[1] }.toSet()
 
+    val capabilitiesLookedFor = CAPABILITY.findAll(sources).map { it.value }.toSet()
+
+    val capabilities =
+      CAPABILITY.findAll(File(folder, "src/main/res/values/wear.xml").readText())
+        .map { it.value }
+        .toSet()
+
     val listensTo =
       PREFIX.findAll(File(folder, "src/main/AndroidManifest.xml").readText())
         .map { it.groupValues[1] }
@@ -57,7 +64,14 @@ class WearLinkTest {
     assertEquals(phone.keys - unread, watch.keys - unread)
   }
 
+  @Test
+  fun `each app advertises the capability that the other looks for`() {
+    assertEquals(phone.capabilities, watch.capabilitiesLookedFor)
+    assertEquals(watch.capabilities, phone.capabilitiesLookedFor)
+  }
+
   private companion object {
+    val CAPABILITY = Regex("anki_wear_[a-z]+")
     val PATH =
       Regex(
         "\"(/(?:decks|due_batch|card_image|answers|clear_answers|unplaced_answers|text_scale" +

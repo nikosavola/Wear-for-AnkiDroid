@@ -129,7 +129,7 @@ private fun CompactLayout(vm: PhoneViewModel, actions: PhoneActions) {
       )
     },
     floatingActionButton = {
-      if (vm.syncEnabled || vm.progressVisible) {
+      if (vm.cardAccess == CardAccess.GRANTED && vm.allDecks.isNotEmpty()) {
         SyncFab(vm, actions, expanded = fabExpanded && !imeVisible)
       }
     },
@@ -155,9 +155,11 @@ private fun CompactLayout(vm: PhoneViewModel, actions: PhoneActions) {
             bottom = inner.calculateBottomPadding() + FabClearance,
           ),
       ) {
-        item(key = "status") { StatusChip(vm, Modifier.padding(bottom = 10.dp)) }
-        // Not first: the list keeps its first row in place, so one added above it is out of sight.
-        cardAccessItem(vm, actions)
+        // One row for both, because the list would leave a row that is added above the first one
+        // out of sight.
+        item(key = "status") { ConnectionStatus(vm, actions, Modifier.padding(bottom = 10.dp)) }
+        if (vm.cardAccess != CardAccess.GRANTED) return@LazyColumn
+        if (noDecksItem(vm, actions)) return@LazyColumn
         item(key = "hero") { DueHeroCard(vm, Modifier.padding(bottom = 12.dp)) }
         item(key = "title") { DecksTitle(vm) }
         stickyHeader(key = "search") {
@@ -219,6 +221,11 @@ private fun DeckPane(vm: PhoneViewModel, actions: PhoneActions) {
       modifier = Modifier.widthIn(max = MaxContentWidth).fillMaxSize().testTag(DECK_LIST_TAG),
       contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
     ) {
+      if (vm.cardAccess != CardAccess.GRANTED) {
+        item(key = "waiting") { ListNote("Your decks show here once this app may read them.") }
+        return@LazyColumn
+      }
+      if (noDecksItem(vm, actions)) return@LazyColumn
       item(key = "title") { DecksTitle(vm) }
       stickyHeader(key = "search") {
         SearchBar(
@@ -241,9 +248,8 @@ private fun SupportingPane(vm: PhoneViewModel, actions: PhoneActions) {
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       BrandHeader(vm, actions)
-      CardAccessCard(vm, actions)
-      StatusChip(vm)
-      DueHeroCard(vm)
+      ConnectionStatus(vm, actions)
+      if (vm.cardAccess == CardAccess.GRANTED) DueHeroCard(vm)
       SettingsSummaryCard(vm)
     }
     Column(
@@ -254,7 +260,7 @@ private fun SupportingPane(vm: PhoneViewModel, actions: PhoneActions) {
       Button(
         onClick = actions.onSync,
         shapes = ButtonDefaults.shapes(),
-        enabled = vm.syncEnabled,
+        enabled = vm.canSync && vm.allDecks.isNotEmpty(),
         contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
         modifier = Modifier.fillMaxWidth().testTag(SYNC_FAB_TAG),
       ) {
@@ -274,40 +280,48 @@ private fun SupportingPane(vm: PhoneViewModel, actions: PhoneActions) {
 
 @Composable
 private fun SyncFab(vm: PhoneViewModel, actions: PhoneActions, expanded: Boolean) {
-  val label = if (vm.syncEnabled) vm.syncLabel() else "Syncing…"
+  val label = if (vm.canSync) vm.syncLabel() else "Syncing…"
   ExtendedFloatingActionButton(
-    text = { Text(if (vm.syncEnabled && usesLargeText()) "Sync" else label) },
+    text = { Text(if (vm.canSync && usesLargeText()) "Sync" else label) },
     // The button hides its text from screen readers, so the icon carries the name.
     icon = { Icon(painterResource(R.drawable.ic_sync), contentDescription = label) },
     // FABs have no disabled state, so a tap mid-sync is ignored here.
-    onClick = { if (vm.syncEnabled) actions.onSync() },
+    onClick = { if (vm.canSync) actions.onSync() },
     expanded = expanded,
     modifier = Modifier.testTag(SYNC_FAB_TAG),
   )
 }
 
-private fun LazyListScope.cardAccessItem(vm: PhoneViewModel, actions: PhoneActions) {
-  if (vm.cardAccess.needsAction()) {
-    item(key = "access") { CardAccessCard(vm, actions, Modifier.padding(bottom = 10.dp)) }
-  }
+@Composable
+private fun ConnectionStatus(
+  vm: PhoneViewModel,
+  actions: PhoneActions,
+  modifier: Modifier = Modifier,
+) {
+  if (vm.needsSetup()) SetupCard(vm, actions, modifier) else StatusChip(vm, modifier)
 }
 
-internal fun CardAccess.needsAction() =
-  this == CardAccess.DENIED || this == CardAccess.BLOCKED || this == CardAccess.ANKIDROID_MISSING
+/** Says why the list is empty, if it is, and returns whether it is. */
+private fun LazyListScope.noDecksItem(vm: PhoneViewModel, actions: PhoneActions): Boolean {
+  if (vm.allDecks.isNotEmpty()) return false
+  val reason = vm.noDecksReason ?: return true
+  item(key = "no-decks") {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      ListNote(reason)
+      Button(actions.onRefreshDecks, shapes = ButtonDefaults.shapes()) { Text("Try again") }
+    }
+  }
+  return true
+}
+
+@Composable
+private fun ListNote(text: String) = Text(text, Modifier.fillMaxWidth().padding(top = 8.dp))
 
 private fun LazyListScope.deckItems(vm: PhoneViewModel, actions: PhoneActions) {
   val filtered = vm.filteredDecks()
   if (filtered.isEmpty()) {
     item(key = "empty") {
-      Text(
-        text =
-          if (vm.deckFilter.isBlank()) {
-            "No decks found."
-          } else {
-            "No decks match \"${vm.deckFilter.trim()}\"."
-          },
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-      )
+      ListNote("No decks match \"${vm.deckFilter.trim()}\".")
     }
     return
   }

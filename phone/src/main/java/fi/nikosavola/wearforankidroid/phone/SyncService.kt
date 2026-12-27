@@ -11,7 +11,7 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
-import java.util.concurrent.atomic.AtomicBoolean
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,13 +19,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
  * Foreground service for the *user-initiated* sync that pushes the selected decks to the watch.
  * Runs independently of the Activity (survives backgrounding) and reports progress both as a
- * notification and via a local broadcast the Activity listens to. The recurring background sync
- * lives in [AutoSyncWorker] instead; both share the actual work in [DeckSync].
+ * notification and in [state], which the screen shows. The recurring background sync lives in
+ * [AutoSyncWorker] instead; both share the actual work in [DeckSync].
  */
 class SyncService : Service() {
   companion object {
@@ -33,16 +35,22 @@ class SyncService : Service() {
     private const val CHANNEL_ID = "sync"
     private const val NOTIF_ID = 1001
 
-    // Local broadcast the Activity uses to mirror progress in-app while it's alive.
-    const val ACTION_PROGRESS = "fi.nikosavola.wearforankidroid.SYNC_PROGRESS"
-    const val EXTRA_TEXT = "text"
-    const val EXTRA_PERCENT = "percent"
-    const val EXTRA_DONE = "done"
-    const val EXTRA_ERROR = "error"
+    /** The running sync or how the last one ended, until [dismissResult]. */
+    val state: StateFlow<SyncState>
+      field = MutableStateFlow<SyncState>(SyncState.Idle)
 
-    // One sync at a time; a second start while running is ignored.
-    private val running = AtomicBoolean(false)
+    /** Forgets [result] unless another sync has started since. */
+    fun dismissResult(result: SyncState.Ended) {
+      state.compareAndSet(result, SyncState.Idle)
+    }
 
+    /** Asks the system to start the sync. */
+    fun start(context: Context) {
+      state.value = SyncState.Running(STARTING)
+      ContextCompat.startForegroundService(context, Intent(context, SyncService::class.java))
+    }
+
+    private const val STARTING = "Starting sync…"
     private const val SUCCESS_TIMEOUT_MS = 10 * 60 * 1000L
     private const val FAILURE_TIMEOUT_MS = 60 * 60 * 1000L
 
@@ -66,9 +74,9 @@ class SyncService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     // Must call startForeground within a few seconds of start; post the notification first.
     createChannel()
-    startForegroundCompat(buildNotification("Starting sync…", 0, indeterminate = true))
+    startForegroundCompat(buildNotification(STARTING, 0, indeterminate = true))
 
-    if (!running.compareAndSet(false, true)) {
+    if (syncJob?.isActive == true) {
       Log.d(TAG, "Sync already running; ignoring extra start.")
       return START_NOT_STICKY
     }
@@ -81,9 +89,8 @@ class SyncService : Service() {
         throw e
       } catch (e: Exception) {
         Log.e(TAG, "Sync failed: ${e.message}", e)
-        finish("Sync failed: ${e.message}", "Sync failed", error = true)
+        finish(SyncState.Failed("Sync failed. Check that your watch is connected and try again."))
       } finally {
-        running.set(false)
         stopSelf()
       }
     }
@@ -97,61 +104,44 @@ class SyncService : Service() {
   override fun onTimeout(startId: Int, fgsType: Int) {
     Log.w(TAG, "dataSync time limit reached; stopping sync.")
     syncJob?.cancel()
-    finish(
-      "Sync paused: Android's background time limit was reached. Try again later.",
-      "Sync paused",
-      error = true,
-    )
-    running.set(false)
+    finish(SyncState.Failed("Sync paused. Android limits how long it may run, so try again later."))
     stopSelf()
   }
 
   private suspend fun runSync() {
-    // The actual push lives in DeckSync (shared with the background AutoSyncWorker); this service
-    // just surfaces its progress as a notification + in-app broadcast.
     val summary = DeckSync.run(applicationContext) { text, percent -> progress(text, percent) }
-    val summaryText = summary?.message() ?: "Nothing to sync. AnkiDroid is not reachable."
+    val isWaiting = watchState(applicationContext) == WatchState.OutOfReach
     currentCoroutineContext().ensureActive()
-    finish(summaryText, summaryText, error = false)
-    Log.i(TAG, summaryText)
+    finish(
+      summary?.let { SyncState.Done(it.message(isWaiting)) }
+        ?: SyncState.Failed("Couldn't read AnkiDroid. Open it once, then sync again."),
+    )
   }
 
   /**
    * Drop the foreground state first, then post the result as an ordinary notification: the timeout
    * and auto-cancel only apply once it is no longer the service's foreground notification.
    */
-  private fun finish(inAppText: String, notificationText: String, error: Boolean) {
-    publish(inAppText, if (error) 0 else 100, done = true, error = error)
+  private fun finish(result: SyncState.Ended) {
+    state.value = result
+    Log.i(TAG, result.message)
     ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
     notify(
       buildNotification(
-        notificationText,
+        result.message,
         100,
         indeterminate = false,
         ongoing = false,
-        timeoutMs = if (error) FAILURE_TIMEOUT_MS else SUCCESS_TIMEOUT_MS,
+        timeoutMs = if (result is SyncState.Failed) FAILURE_TIMEOUT_MS else SUCCESS_TIMEOUT_MS,
       ),
     )
   }
 
-  /** Update both the notification and the in-app broadcast for a mid-sync step. */
   private fun progress(text: String, percent: Int) {
     // A step finishing after onTimeout must not re-post an ongoing notification nobody clears.
     if (syncJob?.isActive != true) return
     notify(buildNotification(text, percent, indeterminate = false, ongoing = true))
-    publish(text, percent, done = false, error = false)
-  }
-
-  private fun publish(text: String, percent: Int, done: Boolean, error: Boolean) {
-    sendBroadcast(
-      Intent(ACTION_PROGRESS).apply {
-        setPackage(packageName)
-        putExtra(EXTRA_TEXT, text)
-        putExtra(EXTRA_PERCENT, percent)
-        putExtra(EXTRA_DONE, done)
-        putExtra(EXTRA_ERROR, error)
-      },
-    )
+    state.value = SyncState.Running(text, percent)
   }
 
   private fun buildNotification(
