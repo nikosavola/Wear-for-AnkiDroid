@@ -11,5 +11,5 @@ mod session;
 mod sync;
 mod tile;
 
-pub use common::{cleanup_db, db_test_guard, no_db_guard};
+pub use common::{TestDb, answered, db_path, intervals, labels, no_database};
 pub use sched::{assert_secs, fsrs_deck_options, review_state, sm2_deck_config};

@@ -18,11 +18,9 @@
 //! FSRS is a collection-wide switch that the deck config doesn't carry, so the phone works it out
 //! from the cards and sends it along. An empty weight list means FSRS's default weights, as in Anki.
 //!
-//! What the watch cannot reproduce: Anki's load balancer (when enabled it picks a less busy day
-//! inside the fuzz window from other cards' due dates, so day+ labels can be a day or two off), and
-//! a memory state Anki would rebuild from the revlog for a card that has none. Without a fuzz seed
-//! (older phone build) intervals stay unfuzzed. `tests/anki_oracle.rs` compares all of this with
-//! recorded sessions of the real Anki.
+//! What the watch cannot reproduce is a memory state Anki would rebuild from the revlog for a card
+//! that has none. Without a fuzz seed (older phone build) intervals stay unfuzzed.
+//! `tests/anki_oracle.rs` compares all of this with recorded sessions of the real Anki.
 
 use crate::day::Clock;
 use crate::models::CoreError;
@@ -409,19 +407,20 @@ pub fn format_interval_label(seconds: f64) -> String {
 
 /// Per-grade intervals, in seconds, ordered Again, Hard, Good, Easy.
 ///
-/// This is the semantic form: the session uses it to decide whether a grade is a learning step,
-/// and [`preview_labels`] formats it for display. Like rslib's `describe_next_states`, each value
-/// is the chosen state's interval: seconds for a learning step, whole days otherwise.
+/// Like rslib's `describe_next_states`, each value is the chosen state's interval: seconds for a
+/// learning step, whole days otherwise.
 #[uniffi::export]
 pub fn preview_interval_secs(
     config: &DeckScheduleConfig,
     state: &CardScheduleState,
-    now_unix_ms: i64,
+    now_ms: i64,
+    utc_offset_secs: i32,
+    rollover_hour: i32,
 ) -> Vec<f64> {
-    interval_secs_at(config, state, Clock::without_zone(now_unix_ms), None)
+    interval_secs_at(config, state, Clock::new(now_ms, utc_offset_secs, rollover_hour), None)
 }
 
-/// [`preview_interval_secs`] for a caller that knows the Anki day.
+/// [`preview_interval_secs`] with Anki's load balancer.
 pub fn interval_secs_at(
     config: &DeckScheduleConfig,
     state: &CardScheduleState,
@@ -444,33 +443,8 @@ fn choices(
     [next.again, next.hard, next.good, next.easy]
 }
 
-/// The previews as display labels in ease order (Again, Hard, Good, Easy).
-#[uniffi::export]
-pub fn preview_labels(
-    config: &DeckScheduleConfig,
-    state: &CardScheduleState,
-    now_unix_ms: i64,
-) -> Vec<String> {
-    preview_labels_for_buttons(config, state, now_unix_ms, 4)
-}
-
-/// The previews as display labels in the order of the card's own buttons.
-///
-/// This is the shape AnkiDroid ships and the watch UI renders against: one label per button, so a
-/// 3-button card (Again/Good/Easy, no Hard) gets three. Computed previews are always four values in
-/// ease order, so a card whose previews were recomputed would otherwise hand the UI a different
-/// shape than a card still carrying AnkiDroid's labels.
-#[uniffi::export]
-pub fn preview_labels_for_buttons(
-    config: &DeckScheduleConfig,
-    state: &CardScheduleState,
-    now_unix_ms: i64,
-    button_count: i32,
-) -> Vec<String> {
-    button_labels_at(config, state, Clock::without_zone(now_unix_ms), None, button_count)
-}
-
-/// [`preview_labels_for_buttons`] for a caller that knows the Anki day.
+/// The intervals as Anki's buttons show them, one for each button the card has: a 3-button card has
+/// no Hard.
 pub fn button_labels_at(
     config: &DeckScheduleConfig,
     state: &CardScheduleState,
@@ -540,20 +514,6 @@ fn for_buttons([again, hard, good, easy]: [String; 4], button_count: i32) -> Vec
     }
 }
 
-/// The card's scheduler state after answering with `ease`, as Anki would store it.
-///
-/// The session applies this to a card it is about to requeue so the requeued copy carries previews
-/// for the state the card is actually in, instead of the labels fetched before the grade.
-#[uniffi::export]
-pub fn advance_state(
-    config: &DeckScheduleConfig,
-    state: &CardScheduleState,
-    ease: i32,
-    now_unix_ms: i64,
-) -> CardScheduleState {
-    answer(config, state, ease, Clock::without_zone(now_unix_ms), None).state
-}
-
 /// When a graded card comes back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NextDue {
@@ -600,9 +560,9 @@ pub fn answer(
             NextDue::InDays(i64::from(days))
         }
     };
-    advanced.due_day = match (due, clock.day) {
-        (NextDue::InDays(days), Some(day)) => Some(day.today + days),
-        _ => None,
+    advanced.due_day = match due {
+        NextDue::InDays(days) => Some(clock.today + days),
+        NextDue::AtSecs(_) | NextDue::Never => None,
     };
     // The card was just reviewed, so no time has elapsed on the requeued copy, and Anki's next fuzz
     // seed counts the extra rep.
@@ -720,10 +680,10 @@ fn current_card_state(
             memory_state,
         }
     };
-    let elapsed_days = match (state.due_day, clock.day) {
-        (Some(due), Some(day)) => interval + u32::try_from(day.today - due).unwrap_or(0),
-        _ => (elapsed_days(state) as u32).max(interval),
-    };
+    let elapsed_days = state.due_day.map_or_else(
+        || (elapsed_days(state) as u32).max(interval),
+        |due| interval + u32::try_from(clock.today - due).unwrap_or(0),
+    );
     let lapses = non_negative(state.lapses);
     match card_kind(state) {
         CardKind::New => NewState { position: 0 }.into(),
@@ -931,13 +891,13 @@ fn elapsed_days(state: &CardScheduleState) -> i64 {
 /// Anki looks the last review up in its log when the card doesn't carry the time, as cards last
 /// reviewed in an older version don't. A review card was then reviewed one interval before it is due.
 fn days_since_review(state: &CardScheduleState, clock: Clock) -> u32 {
-    let days = match (state.due_day, clock.day) {
+    let days = match state.due_day {
         // The state's own count is from when the queue was built, maybe yesterday.
-        (_, Some(day)) if state.last_review_secs > 0 => {
-            (day.ends_at_secs - state.last_review_secs) / 86_400
+        _ if state.last_review_secs > 0 => {
+            (clock.day_ends_at_secs - state.last_review_secs) / 86_400
         }
-        (Some(due), Some(day)) if state.queue == QUEUE_REVIEW => {
-            day.today - due + state.interval_days.round() as i64
+        Some(due) if state.queue == QUEUE_REVIEW => {
+            clock.today - due + state.interval_days.round() as i64
         }
         _ => elapsed_days(state),
     };

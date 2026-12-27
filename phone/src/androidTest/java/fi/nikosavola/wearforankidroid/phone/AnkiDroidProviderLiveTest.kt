@@ -4,14 +4,18 @@ import android.content.Context
 import android.util.Log
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.util.TimeZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import uniffi.wearos_core.CardScheduleState
+import uniffi.wearos_core.DeckScheduleConfig
 import uniffi.wearos_core.WearosAnswer
 import uniffi.wearos_core.WearosDueBatch
+import uniffi.wearos_core.defaultRolloverHour
 import uniffi.wearos_core.formatIntervalLabel
 import uniffi.wearos_core.previewIntervalSecs
 
@@ -157,7 +161,7 @@ class AnkiDroidProviderLiveTest {
       val config = batch.scheduleConfig ?: error("no schedule config for deck $deckId")
       val state = card.state ?: error("card ${card.id} carries no scheduler state")
 
-      val recomputed = previewIntervalSecs(config, state, System.currentTimeMillis())
+      val recomputed = intervalSecs(config, state)
       assertEquals(
         "AnkiDroid ships one label per button",
         recomputed.size,
@@ -437,7 +441,7 @@ class AnkiDroidProviderLiveTest {
     batch.cards.forEach { card ->
       val state = card.state
       if (state == null || card.nextReviewTimes.isEmpty()) return@forEach
-      val recomputed = previewIntervalSecs(config, state, System.currentTimeMillis())
+      val recomputed = intervalSecs(config, state)
       card.nextReviewTimes.forEachIndexed { index, shipped ->
         if (index >= recomputed.size) return@forEachIndexed
         if (parseLabelToSeconds(shipped) == null) return@forEachIndexed
@@ -503,7 +507,7 @@ class AnkiDroidProviderLiveTest {
             ?: error("card for the test note is missing at stage '$stage'")
         val config = batch.scheduleConfig ?: error("no schedule config for deck $deckId")
         val state = card.state ?: error("card ${card.id} carries no scheduler state")
-        val recomputed = previewIntervalSecs(config, state, System.currentTimeMillis())
+        val recomputed = intervalSecs(config, state)
 
         card.nextReviewTimes.forEachIndexed { button, shipped ->
           if (button >= recomputed.size) return@forEachIndexed
@@ -562,7 +566,7 @@ class AnkiDroidProviderLiveTest {
         "ease=${reviewState.easeFactor} elapsed=${reviewState.elapsedDays} " +
         "stability=${reviewState.stability} difficulty=${reviewState.difficulty}",
     )
-    val reviewed = previewIntervalSecs(config!!, reviewState, System.currentTimeMillis())
+    val reviewed = intervalSecs(config!!, reviewState)
     // Report every button before failing, so one mismatch doesn't hide the rest.
     fixture.nextReviewTimes.forEachIndexed { button, shipped ->
       Log.i(
@@ -591,7 +595,7 @@ class AnkiDroidProviderLiveTest {
         "lapsed state: queue=${lapsedState.queue} type=${lapsedState.cardType} " +
           "interval=${lapsedState.intervalDays} ease=${lapsedState.easeFactor}",
       )
-      val relearned = previewIntervalSecs(config, lapsedState, System.currentTimeMillis())
+      val relearned = intervalSecs(config, lapsedState)
       lapsedCard.nextReviewTimes.forEachIndexed { button, shipped ->
         Log.i(
           TAG,
@@ -662,5 +666,12 @@ class AnkiDroidProviderLiveTest {
       "write-back did not apply the test answer (settled: $settled)",
       settled.contains(answer.id),
     )
+  }
+
+  /** The watch's own intervals for the card's buttons right now. */
+  private fun intervalSecs(config: DeckScheduleConfig, state: CardScheduleState): List<Double> {
+    val now = System.currentTimeMillis()
+    val offsetSecs = TimeZone.getDefault().getOffset(now) / 1000
+    return previewIntervalSecs(config, state, now, offsetSecs, defaultRolloverHour())
   }
 }

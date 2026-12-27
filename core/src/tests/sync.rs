@@ -18,10 +18,6 @@ fn test_serialization_due_batch() {
             "4d".to_string(),
             "7d".to_string(),
         ],
-        due_day: None,
-        due_at_secs: None,
-        state: None,
-        queued_day: None,
         ..Default::default()
     };
     let batch = WearosDueBatch {
@@ -29,9 +25,6 @@ fn test_serialization_due_batch() {
         deck_name: "Test Deck".to_string(),
         cards: vec![card],
         rollover_hour: 4,
-        fetched_at_ms: 0,
-        schedule_config: None,
-        queue_day: None,
         ..Default::default()
     };
 
@@ -54,10 +47,6 @@ fn card_with_front(front: &str) -> WearosCard {
         back: "A".to_string(),
         button_count: 4,
         next_review_times: vec!["1m".to_string()],
-        due_day: None,
-        due_at_secs: None,
-        state: None,
-        queued_day: None,
         ..Default::default()
     }
 }
@@ -72,9 +61,6 @@ fn test_due_batch_is_zstd_framed_and_smaller() {
         deck_name: "D".to_string(),
         cards: vec![card_with_front(&front)],
         rollover_hour: 4,
-        fetched_at_ms: 0,
-        schedule_config: None,
-        queue_day: None,
         ..Default::default()
     };
     let bytes = serialize_due_batch(batch).unwrap();
@@ -94,9 +80,6 @@ fn test_due_batch_round_trips_via_zstd_proto() {
         deck_name: "文法".to_string(),
         cards: vec![card_with_front("<b>Q</b>"), card_with_front("Q2")],
         rollover_hour: 4,
-        fetched_at_ms: 0,
-        schedule_config: None,
-        queue_day: None,
         ..Default::default()
     };
     let restored = deserialize_due_batch(serialize_due_batch(batch).unwrap()).unwrap();
@@ -206,10 +189,7 @@ fn test_due_batch_round_trips_schedule_config_and_card_state() {
         back: "A".to_string(),
         button_count: 4,
         next_review_times: vec!["1m".to_string()],
-        due_day: None,
-        due_at_secs: None,
         state: Some(review_state()),
-        queued_day: None,
         ..Default::default()
     };
     let batch = WearosDueBatch {
@@ -217,9 +197,7 @@ fn test_due_batch_round_trips_schedule_config_and_card_state() {
         deck_name: "D".to_string(),
         cards: vec![card],
         rollover_hour: 4,
-        fetched_at_ms: 0,
         schedule_config: Some(config),
-        queue_day: None,
         ..Default::default()
     };
 
@@ -248,16 +226,9 @@ fn test_due_batch_without_scheduler_data_decodes_as_none() {
             back: "A".to_string(),
             button_count: 4,
             next_review_times: vec!["1m".to_string()],
-            due_day: None,
-            due_at_secs: None,
-            state: None,
-            queued_day: None,
             ..Default::default()
         }],
         rollover_hour: 4,
-        fetched_at_ms: 0,
-        schedule_config: None,
-        queue_day: None,
         ..Default::default()
     };
 
@@ -281,7 +252,6 @@ fn test_due_batch_round_trips_new_pool_fields() {
         due_day: Some(20_733),
         due_at_secs: Some(1_791_331_200),
         state: Some(CardScheduleState { last_review_secs: 1_700_000_000, ..Default::default() }),
-        queued_day: None,
         ..Default::default()
     };
     let batch = WearosDueBatch {
@@ -295,7 +265,6 @@ fn test_due_batch_round_trips_new_pool_fields() {
         }),
         rollover_hour: 5,
         fetched_at_ms: 1_791_331_200_000,
-        queue_day: None,
         ..Default::default()
     };
 
@@ -321,10 +290,7 @@ fn test_zero_limits_and_midnight_rollover_survive_the_wire() {
         back: "A".to_string(),
         button_count: 4,
         next_review_times: vec!["1m".to_string()],
-        due_day: None,
-        due_at_secs: None,
         state: Some(CardScheduleState { last_review_secs: 0, ..Default::default() }),
-        queued_day: None,
         ..Default::default()
     };
     let batch = WearosDueBatch {
@@ -337,8 +303,6 @@ fn test_zero_limits_and_midnight_rollover_survive_the_wire() {
             ..Default::default()
         }),
         rollover_hour: 0,
-        fetched_at_ms: 0,
-        queue_day: None,
         ..Default::default()
     };
 

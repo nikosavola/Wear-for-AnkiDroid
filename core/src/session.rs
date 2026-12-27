@@ -1,47 +1,38 @@
-//! In-progress review session.
+//! In-progress review session over a pooled deck.
 //!
-//! The queue follows Anki, not a one-shot list. Grading a card whose button lands on a learning step
-//! (a sub-day interval like "1m" or "10m") sends it back into the session, so a lapse is relearned
-//! before the deck is finished. Cards whose chosen interval is a day or more graduate and leave.
+//! The queue follows Anki, not a one-shot list. A grade that lands on a learning step puts the card
+//! back into the session, so a lapse is relearned before the deck is finished. A card that waits a
+//! day or more leaves.
 //!
-//! This is an offline-first approximation. Every grade is buffered and later written back to
-//! AnkiDroid, which owns the real SM-2 or FSRS schedule. When the phone shipped the deck's
-//! scheduling config, a requeued card's state is advanced and its interval previews are recomputed
-//! locally (see `sched`), so the card shows the numbers for its actual state, not the ones fetched
-//! before the grade. Without that config the labels stay as fetched, and a per-card cap still forces
-//! graduation so the session always ends.
+//! This works offline. Every grade is buffered and later written back to AnkiDroid, which owns the
+//! real schedule. Until then the watch schedules the card itself with the deck's options (see
+//! `sched`) and keeps it in the pool, so it comes back on the right day without the phone.
 
 use crate::balance::Balancer;
 use crate::day::{Clock, day_index};
-use crate::db::{
-    MAX_COUNTED_ANSWER_MS, get_db_connection, is_answer_buffered, remove_buffered_answers,
-    save_answer,
-};
-use crate::models::{CoreError, Subdeck, WearosAnswer, WearosCard, WearosDueBatch};
+use crate::db::{MAX_COUNTED_ANSWER_MS, is_answer_buffered};
+use crate::models::{CoreError, Subdeck, WearosAnswer, WearosCard};
 use crate::pool::{
-    GRADE_KIND_DAY_LEARNING, GRADE_KIND_LEARNING, GRADE_KIND_NEW, GRADE_KIND_REVIEW, LoggedGrade,
-    PoolUndo, StudyDay, pool_apply_grade, pool_study_queue, pool_undo_grade,
+    LoggedGrade, PoolUndo, StudyDay, pool_apply_grade, pool_study_queue, pool_undo_grade,
 };
 use crate::queue::{DeckTree, QueuedCard, Source, StudyQueue, buried_siblings};
 use crate::sched::{
-    DeckScheduleConfig, LEARN_AHEAD_SECS, NextDue, QUEUE_DAY_LEARN, QUEUE_NEW, QUEUE_REVIEW,
-    SECS_PER_DAY, answer, button_labels_at, preview_interval_secs,
+    DeckScheduleConfig, LEARN_AHEAD_SECS, NextDue, QUEUE_LEARN, answer, button_labels_at,
 };
 use crate::util::unix_millis;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard};
 
 /// Process-lifetime sequence appended to every answer id. `unix_millis` alone collides when two
 /// grades land in the same millisecond or the watch's clock steps backward, which happens often
 /// after resyncs. A colliding id would `INSERT OR REPLACE` an earlier buffered review away.
 static ANSWER_SEQ: AtomicU64 = AtomicU64::new(0);
 
-/// Force a card to graduate after this many learning-step reappearances (excluding Again, which the
-/// user is actively failing and may repeat freely).
+/// How often a card without scheduling data comes back before it leaves the session, not counting
+/// Again, which may repeat freely.
 ///
-/// Anki has no such cap: a card stays in learning until the user answers it out of the ladder. This
-/// one bounds a session that has no step list or card state to follow, or that isn't backed by the
-/// pool ([`ReviewSession::requeue_cap`]).
+/// Anki has no such cap. Its cards walk down a list of steps, while these repeat the interval on the
+/// label the phone sent.
 const MAX_LEARN_REQUEUES: u32 = 3;
 
 /// End-of-session tally shown on the finished screen.
@@ -58,43 +49,30 @@ pub struct SessionSummary {
     pub total_time_ms: i64,
 }
 
-/// What a pool-backed session needs to reschedule grades offline: the day boundary the pool was
-/// built with. Present only for [`ReviewSession::from_pool`]. A batch-built session leaves it None
-/// and uses the shipped labels.
-struct PoolContext {
-    utc_offset_secs: i32,
-    rollover_hour: i32,
-}
-
-/// A graded card as the pool stored it, and how to take that back.
-struct PoolGrade {
-    card: WearosCard,
-    /// Whether the card's return follows the deck's steps, or is a guess without its config.
-    scheduled: bool,
-    clock: Clock,
-    undo: PoolUndo,
-}
-
 /// One graded review, kept so undo can reverse it (LIFO) and the summary can aggregate.
 struct GradeEvent {
     answer: WearosAnswer,
-    /// The queue entry as it was at the front when graded, to push back on undo (restores the
-    /// pre-grade `learn_requeues`), and the list it came from.
+    /// The card as it was at the front when graded, and the list it came from.
     front_before: QueuedCard,
     source: Source,
     /// The queue's learning cutoff to go back to on undo.
     cutoff_before: i64,
     /// Whether the card is still among the cards left to review, or left the session.
     requeued: bool,
-    /// What this grade replaced in the pool, when grading in pool mode.
-    pool_undo: Option<PoolUndo>,
+    /// What this grade replaced in the pool.
+    pool_undo: PoolUndo,
 }
 
-/// "3/12": learning cards that come due during the session raise the total.
-#[derive(Clone, Copy)]
-struct Progress {
+struct State {
+    queue: StudyQueue,
+    /// `None` when the collection has Anki's load balancer off.
+    balancer: Option<Balancer>,
+    /// "3/12": learning cards that come due during the session raise the total.
     done: usize,
     total: usize,
+    /// Every grade so far, newest last.
+    history: Vec<GradeEvent>,
+    is_revealed: bool,
 }
 
 #[derive(uniffi::Object)]
@@ -103,53 +81,46 @@ pub struct ReviewSession {
     /// The deck being reviewed, stamped onto each answer so the phone can select the right deck at
     /// write-back time even when a buffer spans several decks reviewed offline.
     deck_id: i64,
-    /// Number of distinct due cards the session started with; the denominator of the progress string.
+    /// Number of distinct due cards the session started with.
     initial_total: usize,
-    /// The deck's scheduling config, when the phone shipped it: drives the local recompute of a
-    /// requeued card's previews. `None` leaves the fetched labels alone.
+    /// The deck's options. Without them the labels the phone sent decide when a card comes back.
     schedule_config: Option<DeckScheduleConfig>,
     /// The decks below this one, whose cards follow their own options.
     subdecks: Vec<Subdeck>,
-    first_day: Option<i64>,
-    /// Anki's "next day starts at" hour from the batch, so a reopened deck keeps the same day
-    /// boundary the phone used.
     rollover_hour: i32,
-    /// When the phone fetched the batch, epoch ms; 0 = unknown. Carried so a persisted session keeps
-    /// the pool's age.
-    fetched_at_ms: i64,
-    /// Set for a pool-backed session ([`ReviewSession::from_pool`]): grades then reschedule the card
-    /// in the pool too, not just in the buffer.
-    pool: Option<PoolContext>,
-    balancer: Mutex<Option<Balancer>>,
-    queue: Mutex<StudyQueue>,
-    is_revealed: Mutex<bool>,
-    progress: Mutex<Progress>,
-    /// Every grade so far, newest last. Backs undo and the end-of-session summary.
-    history: Mutex<Vec<GradeEvent>>,
-    /// Serializes `answer_card` and `undo_last_answer`. Each touches `queue`, `history` and
-    /// `progress` under separate locks, so without this a grade and undo double-tap could interleave
-    /// and pop the wrong tail entry. Always acquired first and released last.
+    utc_offset_secs: i32,
+    /// Not held during database work, because the UI reads it on the main thread.
+    state: Mutex<State>,
+    /// Lets one grade or undo finish before the next starts. Always taken before `state`.
     op_lock: Mutex<()>,
 }
 
 #[uniffi::export]
 impl ReviewSession {
-    #[uniffi::constructor]
-    pub fn new(batch: WearosDueBatch) -> Self {
-        let now_secs = (unix_millis() / 1_000) as i64;
-        let queue = StudyQueue::new(Vec::new(), batch.cards, now_secs);
-        Self::with_queue(WearosDueBatch { cards: Vec::new(), ..batch }, queue, None, None)
-    }
-
-    /// Build a session for a deck the watch has pooled, queuing today's cards. Unlike [`Self::new`],
-    /// grading also reschedules the card in the pool (new due day / learning due time) so it comes
-    /// back on the right day without the phone, and undo reverses that.
+    /// Start reviewing today's cards of a deck the watch has pooled.
     #[uniffi::constructor]
     pub fn from_pool(deck_id: i64, now_ms: i64, utc_offset_secs: i32) -> Result<Self, CoreError> {
         let StudyDay { batch, queue, balancer } =
             pool_study_queue(deck_id, now_ms, utc_offset_secs)?;
-        let pool = PoolContext { utc_offset_secs, rollover_hour: batch.rollover_hour };
-        Ok(Self::with_queue(batch, queue, Some(pool), balancer))
+        let total = queue.len();
+        Ok(Self {
+            deck_name: batch.deck_name,
+            deck_id,
+            initial_total: total,
+            schedule_config: batch.schedule_config,
+            subdecks: batch.subdecks,
+            rollover_hour: batch.rollover_hour,
+            utc_offset_secs,
+            state: Mutex::new(State {
+                queue,
+                balancer,
+                done: 0,
+                total,
+                history: Vec::new(),
+                is_revealed: false,
+            }),
+            op_lock: Mutex::new(()),
+        })
     }
 
     pub fn get_deck_name(&self) -> String {
@@ -162,156 +133,103 @@ impl ReviewSession {
     }
 
     pub fn is_revealed(&self) -> bool {
-        *self.is_revealed.lock().unwrap()
+        self.state().is_revealed
     }
 
     pub fn get_current_card(&self) -> Option<WearosCard> {
-        let card = self.queue.lock().unwrap().iter().next().map(|qc| qc.card.clone())?;
-        Some(self.with_current_labels(card))
+        let state = self.state();
+        let card = state.queue.iter().next()?.card.clone();
+        Some(self.with_current_labels(card, state.balancer.as_ref()))
     }
 
     /// Ids of up to `count` cards queued after the current one, so the watch can warm their images.
     pub fn upcoming_card_ids(&self, count: u32) -> Vec<i64> {
-        self.queue
-            .lock()
-            .unwrap()
-            .iter()
-            .skip(1)
-            .take(count as usize)
-            .map(|qc| qc.card.id)
-            .collect()
+        self.state().queue.iter().skip(1).take(count as usize).map(|c| c.card.id).collect()
     }
 
     /// The cards queued after the current one, so the watch can pre-parse their HTML off the main
     /// thread instead of on the frame that shows them.
     pub fn upcoming_cards(&self, count: u32) -> Vec<WearosCard> {
-        self.queue
-            .lock()
-            .unwrap()
-            .iter()
-            .skip(1)
-            .take(count as usize)
-            .map(|qc| qc.card.clone())
-            .collect()
-    }
-
-    /// The cards still to review, front first (requeued learning cards included with their refreshed
-    /// previews/state). The watch persists this so a reopened deck resumes where the user left off.
-    pub fn remaining_batch(&self) -> WearosDueBatch {
-        let _op = self.op_lock.lock().unwrap();
-        let cards = self.queue.lock().unwrap().iter().map(|qc| qc.card.clone()).collect();
-        WearosDueBatch {
-            deck_id: self.deck_id,
-            deck_name: self.deck_name.clone(),
-            cards,
-            schedule_config: self.schedule_config.clone(),
-            rollover_hour: self.rollover_hour,
-            fetched_at_ms: self.fetched_at_ms,
-            queue_day: None,
-            subdecks: self.subdecks.clone(),
-            first_day: self.first_day,
-            due_counts: Vec::new(),
-            due_siblings: Vec::new(),
-        }
+        self.state().queue.iter().skip(1).take(count as usize).map(|c| c.card.clone()).collect()
     }
 
     pub fn reveal_answer(&self) {
-        *self.is_revealed.lock().unwrap() = true;
+        self.state().is_revealed = true;
     }
 
-    pub fn answer_card(
-        &self,
-        ease: i32,
-        time_taken_ms: i64,
-    ) -> Result<Option<WearosAnswer>, CoreError> {
+    /// Grade the current card: buffer the answer for the phone, reschedule the card in the pool and
+    /// go on to the next. When the grade can't be stored, the card stays where it is, so the user
+    /// can grade it again instead of the review silently never syncing.
+    pub fn answer_card(&self, ease: i32, time_taken_ms: i64) -> Result<(), CoreError> {
         let _op = self.op_lock.lock().unwrap();
-        let (mut cutoff_before, popped) = {
-            let mut queue = self.queue.lock().unwrap();
-            (queue.cutoff(), queue.pop_front())
-        };
-        let Some((source, front)) = popped else {
+        let Some(front) = self.state().queue.iter().next().cloned() else {
             return Err(CoreError::StateError {
                 error_message: "Session is already finished.".to_string(),
             });
         };
-
-        let card = &front.card;
         let seq = ANSWER_SEQ.fetch_add(1, Ordering::Relaxed);
-        let id = format!("{}_{}_{}_{}", card.id, card.ord, unix_millis(), seq);
         let answer = WearosAnswer {
-            id,
-            note_id: card.note_id,
-            ord: card.ord,
+            id: format!("{}_{}_{}_{}", front.card.id, front.card.ord, unix_millis(), seq),
+            note_id: front.card.note_id,
+            ord: front.card.ord,
             ease,
             time_taken_ms,
             deck_id: self.deck_id,
         };
-
-        // A grade that can't be stored must fail loudly: the card goes back to the front, so the user
-        // grades it again instead of the review silently never syncing.
-        let stored = match &self.pool {
-            Some(pool) => self.reschedule_in_pool(card, ease, pool, &answer).map(Some),
-            None if get_db_connection().is_ok() => save_answer(answer.clone()).map(|()| None),
-            None => Ok(None),
+        let clock = self.clock();
+        let graded = self.graded(&front.card, ease, clock);
+        let stored = LoggedGrade {
+            day: clock.today,
+            queue_before: graded.queue_before,
+            buries: self.config_of(&front.card).map_or(0, buried_siblings),
         };
-        let pool_grade = match stored {
-            Ok(pool_grade) => pool_grade,
-            Err(e) => {
-                self.queue.lock().unwrap().push_front(source, front);
-                return Err(e);
-            }
+        let pool_undo = pool_apply_grade(&graded.card, self.deck_id, &stored, &answer)
+            .inspect_err(|_| self.take_back(front.card.id))?;
+        let next_day = self.next_day(clock);
+
+        let mut state = self.state();
+        let cutoff = state.queue.cutoff();
+        let Some((source, front_before)) = state.queue.pop_front() else { return Ok(()) };
+        let requeued = requeue(&mut state.queue, &front_before, ease, &graded, clock);
+        let cutoff_before = if let Some(StudyDay { queue, balancer, .. }) = next_day {
+            state.queue = queue;
+            state.balancer = balancer;
+            clock.now_secs
+        } else {
+            state.queue.set_cutoff(clock.now_secs);
+            cutoff
         };
-
-        let requeued = pool_grade.as_ref().map_or_else(
-            || self.requeue_in_batch(&front, ease),
-            |grade| self.requeue_from_pool(&front, ease, grade),
-        );
-        if let (Some(grade), Some(pool)) = (&pool_grade, &self.pool) {
-            cutoff_before = self.move_cutoff(cutoff_before, grade.clock, pool);
-        }
-        self.count_answered(requeued);
-
-        self.history.lock().unwrap().push(GradeEvent {
-            answer: answer.clone(),
-            front_before: front,
+        state.done += usize::from(!requeued);
+        state.total = state.total.max(state.done + state.queue.len());
+        state.history.push(GradeEvent {
+            answer,
+            front_before,
             source,
             cutoff_before,
             requeued,
-            pool_undo: pool_grade.map(|g| g.undo),
+            pool_undo,
         });
-
-        *self.is_revealed.lock().unwrap() = false;
-        Ok(Some(answer))
+        state.is_revealed = false;
+        drop(state);
+        Ok(())
     }
 }
 
 /// Session-internal helpers, kept out of the `#[uniffi::export]` impl so the macro never tries to
-/// lift/lower the private types (`QueuedCard`, `PoolContext`, `PoolGradeOutcome`) they traffic in.
+/// lift/lower the private types they traffic in.
 impl ReviewSession {
-    fn with_queue(
-        batch: WearosDueBatch,
-        queue: StudyQueue,
-        pool: Option<PoolContext>,
-        balancer: Option<Balancer>,
-    ) -> Self {
-        let total = queue.len();
-        Self {
-            deck_name: batch.deck_name,
-            deck_id: batch.deck_id,
-            schedule_config: batch.schedule_config,
-            subdecks: batch.subdecks,
-            first_day: batch.first_day,
-            rollover_hour: batch.rollover_hour,
-            fetched_at_ms: batch.fetched_at_ms,
-            pool,
-            balancer: Mutex::new(balancer),
-            initial_total: total,
-            queue: Mutex::new(queue),
-            is_revealed: Mutex::new(false),
-            progress: Mutex::new(Progress { done: 0, total }),
-            history: Mutex::new(Vec::new()),
-            op_lock: Mutex::new(()),
-        }
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap()
+    }
+
+    /// The cards done and all of today's, those that came back included.
+    fn progress(&self) -> (usize, usize) {
+        let state = self.state();
+        (state.done, state.total)
+    }
+
+    fn clock(&self) -> Clock {
+        Clock::new(unix_millis() as i64, self.utc_offset_secs, self.rollover_hour)
     }
 
     /// The options the card is scheduled with: those of the deck it is in.
@@ -320,181 +238,105 @@ impl ReviewSession {
     }
 
     /// The card with its interval labels as the load balancer places it now that others have moved.
-    fn with_current_labels(&self, card: WearosCard) -> WearosCard {
-        let (Some(pool), Some(config), Some(state)) =
-            (&self.pool, self.config_of(&card), card.state.as_ref())
+    fn with_current_labels(&self, card: WearosCard, balancer: Option<&Balancer>) -> WearosCard {
+        let (Some(balancer), Some(config), Some(state)) =
+            (balancer.filter(|b| b.has_moved()), self.config_of(&card), card.state.as_ref())
         else {
             return card;
         };
-        let clock = Clock::new(unix_millis() as i64, pool.utc_offset_secs, pool.rollover_hour);
-        let labels = self.balancer.lock().unwrap().as_ref().filter(|b| b.has_moved()).map(|b| {
-            let balancing = b.for_card(config, state, card.note_id);
-            button_labels_at(config, state, clock, Some(balancing), card.button_count)
-        });
-        match labels {
-            Some(next_review_times) => WearosCard { next_review_times, ..card },
-            None => card,
-        }
-    }
-    /// Put a card graded outside the pool at the back, or let it graduate. Returns whether it is
-    /// still in the session.
-    ///
-    /// Again is always a relearn step and may repeat freely; other buttons requeue only while the
-    /// chosen interval is a learning step and the per-card cap hasn't been hit.
-    fn requeue_in_batch(&self, front: &QueuedCard, ease: i32) -> bool {
-        let is_again = ease == 1;
-        let requeue = is_again
-            || (self.is_learning_step(&front.card, ease)
-                && front.learn_requeues < self.requeue_cap());
-        if requeue {
-            self.queue.lock().unwrap().push_back(QueuedCard {
-                card: self.refresh_previews(&front.card, ease),
-                learn_requeues: front.learn_requeues + u32::from(!is_again),
-                show_at: front.show_at,
-            });
-        }
-        requeue
+        let balancing = balancer.for_card(config, state, card.note_id);
+        let next_review_times =
+            button_labels_at(config, state, self.clock(), Some(balancing), card.button_count);
+        WearosCard { next_review_times, ..card }
     }
 
-    /// Put a card graded in the pool back when it is due again before the day ends. Returns whether
-    /// it is still among the cards to review now, inside the learn-ahead window.
-    fn requeue_from_pool(&self, front: &QueuedCard, ease: i32, grade: &PoolGrade) -> bool {
-        let Some(show_at) = grade.card.due_at_secs else { return false };
-        let day_ends_at = grade.clock.now_secs + i64::from(grade.clock.secs_until_rollover());
-        let capped = !grade.scheduled && front.learn_requeues >= MAX_LEARN_REQUEUES;
-        if show_at >= day_ends_at || capped {
-            return false;
-        }
-        self.queue.lock().unwrap().requeue(QueuedCard {
-            card: grade.card.clone(),
-            learn_requeues: front.learn_requeues + u32::from(ease != 1),
-            show_at,
-        });
-        show_at <= grade.clock.now_secs + LEARN_AHEAD_SECS
-    }
-
-    /// Let the learning cards that came due in, or start the new day's queue once the day has
-    /// changed. Returns the cutoff an undo goes back to.
-    fn move_cutoff(&self, before: i64, clock: Clock, pool: &PoolContext) -> i64 {
-        let day_of = |secs: i64| day_index(secs * 1_000, pool.utc_offset_secs, pool.rollover_hour);
-        if day_of(before) != day_of(clock.now_secs)
-            && let Ok(StudyDay { queue, balancer, .. }) =
-                pool_study_queue(self.deck_id, clock.now_secs * 1_000, pool.utc_offset_secs)
-        {
-            *self.queue.lock().unwrap() = queue;
-            *self.balancer.lock().unwrap() = balancer;
-            return clock.now_secs;
-        }
-        self.queue.lock().unwrap().set_cutoff(clock.now_secs);
-        before
-    }
-
-    fn count_answered(&self, requeued: bool) {
-        let left = self.queue.lock().unwrap().len();
-        let mut progress = self.progress.lock().unwrap();
-        progress.done += usize::from(!requeued);
-        progress.total = progress.total.max(progress.done + left);
-    }
-
-    /// Reschedule one graded card in the pool and log the grade.
-    fn reschedule_in_pool(
-        &self,
-        card: &WearosCard,
-        ease: i32,
-        pool: &PoolContext,
-        answer: &WearosAnswer,
-    ) -> Result<PoolGrade, CoreError> {
-        let now_ms = unix_millis() as i64;
-        let clock = Clock::new(now_ms, pool.utc_offset_secs, pool.rollover_hour);
-        let today = day_index(now_ms, pool.utc_offset_secs, pool.rollover_hour);
-        let scheduled = self.scheduled(card, ease, clock);
-        let is_scheduled = scheduled.is_some();
-        let graded = scheduled.unwrap_or_else(|| guessed(card, ease, clock));
-        let (due_day, due_at_secs) = match graded.due {
-            NextDue::AtSecs(at) => (None, Some(at)),
-            NextDue::InDays(days) => (Some(today + days), None),
-            NextDue::Never => (None, None),
+    /// The card after this grade, as Anki schedules it from the deck's options and the card's state,
+    /// or as its labels suggest when the phone sent neither.
+    fn graded(&self, card: &WearosCard, ease: i32, clock: Clock) -> GradedCard {
+        let (Some(config), Some(before)) = (self.config_of(card), card.state.as_ref()) else {
+            return guessed(card, ease, clock);
         };
-        let card = WearosCard { due_day, due_at_secs, ..graded.card };
-        let grade = LoggedGrade {
-            day: today,
-            kind: grade_kind_before(graded.queue_before),
-            buries: self.config_of(&card).map_or(0, buried_siblings),
-        };
-        let undo = pool_apply_grade(&card, self.deck_id, &grade, answer).inspect_err(|_| {
-            if let Some(balancer) = self.balancer.lock().unwrap().as_mut() {
-                balancer.undone(card.id);
-            }
-        })?;
-        Ok(PoolGrade { card, scheduled: is_scheduled, clock, undo })
-    }
-
-    /// The card after this grade, as Anki schedules it from the deck's options and the card's state.
-    /// `None` when either is missing (older phone, mock cards).
-    fn scheduled(&self, card: &WearosCard, ease: i32, clock: Clock) -> Option<GradedCard> {
-        let (config, state) = (self.config_of(card)?, card.state.as_ref()?);
-        let mut balancer = self.balancer.lock().unwrap();
-        let balancing = balancer.as_ref().map(|b| b.for_card(config, state, card.note_id));
-        let answered = answer(config, state, ease, clock, balancing);
+        let mut state = self.state();
+        let balancer = &mut state.balancer;
+        let balancing = balancer.as_ref().map(|b| b.for_card(config, before, card.note_id));
+        let answered = answer(config, before, ease, clock, balancing);
         if let Some(balancer) = balancer.as_mut() {
             balancer.answered(card.id, card.note_id, config, &answered.state);
         }
         let balancing =
             balancer.as_ref().map(|b| b.for_card(config, &answered.state, card.note_id));
         let labels = button_labels_at(config, &answered.state, clock, balancing, card.button_count);
-        drop(balancer);
-        Some(GradedCard {
-            card: WearosCard {
-                next_review_times: labels,
-                state: Some(answered.state),
-                ..card.clone()
-            },
-            due: answered.due,
-            queue_before: Some(state.queue),
-        })
+        drop(state);
+        let card =
+            WearosCard { next_review_times: labels, state: Some(answered.state), ..card.clone() };
+        GradedCard::new(card, answered.due, true, before.queue, clock)
     }
 
-    /// How many learning-step reappearances this session tolerates before forcing graduation.
-    ///
-    /// With the deck's step list, walking the ladder with Good graduates the card at the last step
-    /// before this bound. The bound is the step count plus one, so a card repeating a single step
-    /// (Hard) still terminates.
-    fn requeue_cap(&self) -> u32 {
-        self.schedule_config.as_ref().map_or(MAX_LEARN_REQUEUES, |c| c.learn_steps.len() as u32 + 1)
-    }
-
-    /// Whether the chosen button lands on a learning step, so the card should reappear this session
-    /// rather than graduate out.
-    ///
-    /// Prefers the interval we compute from the deck's own config, which is the value Anki would
-    /// schedule; falls back to reading the shipped label's unit (seconds/minutes/hours) when the
-    /// phone sent no config or the card carries no state (older builds, mock cards). With neither,
-    /// only Again reappears.
-    fn is_learning_step(&self, card: &WearosCard, ease: i32) -> bool {
-        if let (Some(config), Some(state)) = (self.config_of(card), &card.state) {
-            // The computed previews are always in ease order (Again/Hard/Good/Easy), unlike the
-            // shipped label list, which drops Hard for 3-button cards.
-            let secs = preview_interval_secs(config, state, unix_millis() as i64);
-            return secs.get(ease_slot(ease)).is_some_and(|secs| *secs < SECS_PER_DAY);
+    /// Forget where the load balancer put a card, when its grade wasn't stored or was undone.
+    fn take_back(&self, card_id: i64) {
+        if let Some(balancer) = self.state().balancer.as_mut() {
+            balancer.undone(card_id);
         }
-        interval_label(card, ease).map_or(ease == 1, label_is_subday)
     }
 
-    /// The card as it will be after this grade, with its interval previews recomputed from the
-    /// deck's own scheduling config. Falls back to the card untouched when the phone shipped no
-    /// config or no per-card state (older builds, mock cards), leaving AnkiDroid's labels in place.
-    fn refresh_previews(&self, card: &WearosCard, ease: i32) -> WearosCard {
-        // unix_millis() is u128 for the answer id; the scheduler takes i64 milliseconds.
-        let clock = Clock::without_zone(unix_millis() as i64);
-        self.scheduled(card, ease, clock).map_or_else(|| card.clone(), |graded| graded.card)
+    /// The new day's queue, when the day has changed since the last answer.
+    fn next_day(&self, clock: Clock) -> Option<StudyDay> {
+        let before_ms = self.state().queue.cutoff() * 1_000;
+        let is_same_day =
+            day_index(before_ms, self.utc_offset_secs, self.rollover_hour) == clock.today;
+        if is_same_day {
+            return None;
+        }
+        pool_study_queue(self.deck_id, clock.now_secs * 1_000, self.utc_offset_secs).ok()
     }
 }
 
-/// A card after a grade and when it comes back.
+/// Put a graded card back when it is due again before the day ends. Returns whether it is still
+/// among the cards to review now, inside the learn-ahead window.
+fn requeue(
+    queue: &mut StudyQueue,
+    front: &QueuedCard,
+    ease: i32,
+    graded: &GradedCard,
+    clock: Clock,
+) -> bool {
+    let Some(show_at) = graded.card.due_at_secs else { return false };
+    let capped = !graded.follows_options && front.learn_requeues >= MAX_LEARN_REQUEUES;
+    if show_at >= clock.day_ends_at_secs || capped {
+        return false;
+    }
+    queue.requeue(QueuedCard {
+        card: graded.card.clone(),
+        learn_requeues: front.learn_requeues + u32::from(ease != 1),
+        show_at,
+    });
+    show_at <= clock.now_secs + LEARN_AHEAD_SECS
+}
+
+/// A card after a grade, due when it comes back.
 struct GradedCard {
     card: WearosCard,
-    due: NextDue,
-    queue_before: Option<i32>,
+    /// Whether its return follows the deck's options, or is a guess without them.
+    follows_options: bool,
+    /// The queue the grade took it from.
+    queue_before: i32,
+}
+
+impl GradedCard {
+    fn new(
+        card: WearosCard,
+        due: NextDue,
+        follows_options: bool,
+        queue_before: i32,
+        clock: Clock,
+    ) -> Self {
+        let (due_day, due_at_secs) = match due {
+            NextDue::AtSecs(at) => (None, Some(at)),
+            NextDue::InDays(days) => (Some(clock.today + days), None),
+            NextDue::Never => (None, None),
+        };
+        Self { card: WearosCard { due_day, due_at_secs, ..card }, follows_options, queue_before }
+    }
 }
 
 /// Without the deck's options, the shipped label's unit tells a learning step from a longer wait,
@@ -504,99 +346,75 @@ fn guessed(card: &WearosCard, ease: i32, clock: Clock) -> GradedCard {
     let is_step = interval_label(card, ease).map_or(ease == 1, label_is_subday);
     let due =
         if is_step { NextDue::AtSecs(clock.now_secs + STEP_SECS) } else { NextDue::InDays(1) };
-    GradedCard { card: card.clone(), due, queue_before: card.state.as_ref().map(|s| s.queue) }
-}
-
-/// The button slot a grade reads off the preview list (Again/Hard/Good/Easy, in that order).
-fn ease_slot(ease: i32) -> usize {
-    usize::try_from(ease - 1).unwrap_or(0).min(3)
+    let queue_before = card.state.as_ref().map_or(QUEUE_LEARN, |s| s.queue);
+    GradedCard::new(card.clone(), due, false, queue_before, clock)
 }
 
 #[uniffi::export]
 impl ReviewSession {
     /// Whether there's a graded review to step back to.
     pub fn can_undo(&self) -> bool {
-        self.history.lock().unwrap().last().is_some_and(|event| still_ours(&event.answer.id))
+        let last = self.state().history.last().map(|event| event.answer.id.clone());
+        last.is_some_and(|id| still_ours(&id))
     }
 
-    /// Undo the most recent grade: reverse its queue effect (pull the requeued copy back off the tail
-    /// or un-graduate), restore the card to the front un-revealed, and drop its buffered answer so it
-    /// never reaches the phone. Returns the card that is current again, or `None` if nothing to undo.
+    /// Undo the most recent grade: put the card back to the front un-revealed, as it was, and drop
+    /// its buffered answer so it never reaches the phone. Returns the card that is current again, or
+    /// `None` if there is nothing to undo.
     pub fn undo_last_answer(&self) -> Result<Option<WearosCard>, CoreError> {
         let _op = self.op_lock.lock().unwrap();
         if !self.can_undo() {
             return Ok(None);
         }
-        let popped = self.history.lock().unwrap().pop();
-        let Some(event) = popped else {
-            return Ok(None);
-        };
-
+        let Some(event) = self.state().history.pop() else { return Ok(None) };
         // An answer that is still buffered may sync and reschedule the card, so an undo that didn't
-        // take must not look like it did: the event goes back on history.
-        let undone = match &event.pool_undo {
-            Some(undo) => pool_undo_grade(undo),
-            None if get_db_connection().is_ok() => {
-                remove_buffered_answers(vec![event.answer.id.clone()])
-            }
-            None => Ok(()),
-        };
-        if let Err(e) = undone {
-            self.history.lock().unwrap().push(event);
+        // take must not look like it did.
+        if let Err(e) = pool_undo_grade(&event.pool_undo) {
+            self.state().history.push(event);
             return Err(e);
         }
-        if let Some(balancer) = self.balancer.lock().unwrap().as_mut() {
-            balancer.undone(event.front_before.card.id);
-        }
 
-        {
-            let mut queue = self.queue.lock().unwrap();
-            queue.remove(event.front_before.card.id);
-            queue.set_cutoff(event.cutoff_before);
-            queue.push_front(event.source, event.front_before);
-        }
+        self.take_back(event.front_before.card.id);
+        let mut state = self.state();
+        state.queue.remove(event.front_before.card.id);
+        state.queue.set_cutoff(event.cutoff_before);
+        state.queue.push_front(event.source, event.front_before);
         if !event.requeued {
-            let mut progress = self.progress.lock().unwrap();
-            progress.done = progress.done.saturating_sub(1);
+            state.done = state.done.saturating_sub(1);
         }
-
-        *self.is_revealed.lock().unwrap() = false;
+        state.is_revealed = false;
+        drop(state);
         Ok(self.get_current_card())
     }
 
     /// Progress as done-of-total. Because relearning cards stay in the queue, this only reaches N/N
     /// once every lapse has actually been relearned out of the session.
     pub fn get_progress_string(&self) -> String {
-        let progress = *self.progress.lock().unwrap();
-        format!("{}/{}", progress.done, progress.total)
+        let (done, total) = self.progress();
+        format!("{done}/{total}")
     }
 
     /// Done-of-total as a fraction in [0.0, 1.0], for the watch's circular progress ring
     /// (get_progress_string gives the matching "N/M" label). 0.0 when the session started empty.
     pub fn get_progress_fraction(&self) -> f32 {
-        let progress = self.progress.lock().unwrap();
-        if progress.total == 0 {
-            return 0.0;
-        }
-        progress.done as f32 / progress.total as f32
+        let (done, total) = self.progress();
+        if total == 0 { 0.0 } else { done as f32 / total as f32 }
     }
 
     /// Tally of every review graded so far this session (after undo, reflects the current state).
     pub fn get_summary(&self) -> SessionSummary {
         let mut s =
             SessionSummary { total: 0, again: 0, hard: 0, good: 0, easy: 0, total_time_ms: 0 };
-        let history = self.history.lock().unwrap();
-        s.total = history.len() as i32;
-        for e in history.iter() {
-            match e.answer.ease {
+        for GradeEvent { answer, .. } in &self.state().history {
+            s.total += 1;
+            match answer.ease {
                 1 => s.again += 1,
                 2 => s.hard += 1,
                 3 => s.good += 1,
                 _ => s.easy += 1, // ease 4 (and any out-of-range) counts as Easy
             }
-            s.total_time_ms += e.answer.time_taken_ms.min(MAX_COUNTED_ANSWER_MS);
+            s.total_time_ms += answer.time_taken_ms.min(MAX_COUNTED_ANSWER_MS);
         }
-        drop(history); // release the lock before returning (clippy::significant_drop_tightening)
         s
     }
 }
@@ -628,16 +446,6 @@ fn interval_label(card: &WearosCard, ease: i32) -> Option<&str> {
     card.next_review_times.get(idx).map(String::as_str)
 }
 
-/// Which queue a grade took the card from, for the pool's daily limits.
-const fn grade_kind_before(queue: Option<i32>) -> i64 {
-    match queue {
-        Some(QUEUE_NEW) => GRADE_KIND_NEW,
-        Some(QUEUE_REVIEW) => GRADE_KIND_REVIEW,
-        Some(QUEUE_DAY_LEARN) => GRADE_KIND_DAY_LEARNING,
-        _ => GRADE_KIND_LEARNING,
-    }
-}
-
 /// True for sub-day interval units (seconds/minutes/hours), false for day/month/year. Labels look
 /// like "45s", "1m", "1.5h", "4d", "3.2mo", "1y"; note "m" is minutes but "mo" is months.
 fn label_is_subday(label: &str) -> bool {
@@ -650,19 +458,17 @@ fn label_is_subday(label: &str) -> bool {
 impl ReviewSession {
     /// Bring a queued card to the front; false when it isn't shown today.
     pub fn show(&self, card_id: i64) -> bool {
-        self.queue.lock().unwrap().show(card_id)
+        self.state().queue.show(card_id)
     }
 
     /// The exact intervals behind the current card's buttons.
     pub fn button_secs(&self) -> Vec<f64> {
         let card = self.get_current_card().unwrap();
         let (config, state) = (self.config_of(&card).unwrap(), card.state.as_ref().unwrap());
-        let pool = self.pool.as_ref().unwrap();
-        let clock = Clock::new(unix_millis() as i64, pool.utc_offset_secs, pool.rollover_hour);
-        let balancer = self.balancer.lock().unwrap();
-        let balancing = balancer.as_ref().map(|b| b.for_card(config, state, card.note_id));
-        let secs = crate::sched::interval_secs_at(config, state, clock, balancing);
-        drop(balancer);
+        let session = self.state();
+        let balancing = session.balancer.as_ref().map(|b| b.for_card(config, state, card.note_id));
+        let secs = crate::sched::interval_secs_at(config, state, self.clock(), balancing);
+        drop(session);
         secs
     }
 }

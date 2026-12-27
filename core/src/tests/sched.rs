@@ -1,5 +1,6 @@
 //! Offline interval previews: deck-config parsing, the learning ladder, FSRS-6 and SM-2 math.
 
+use super::{answered, intervals, labels};
 use crate::*;
 
 // ---- Offline interval previews (sched.rs) ----
@@ -80,7 +81,7 @@ fn assert_fsrs_stability(
     ease: i32,
     expected: f64,
 ) {
-    let actual = advance_state(config, state, ease, 0).stability;
+    let actual = answered(config, state, ease).stability;
     assert!((actual - expected).abs() < 1e-4, "ease {ease}: got {actual}, want {expected}");
 }
 
@@ -96,9 +97,6 @@ fn tiny_stability_review_state() -> CardScheduleState {
         difficulty: 9.4,
         elapsed_days: 8.0,
         last_review_secs: 0,
-        fuzz_seed: None,
-        fsrs_retention: None,
-        fsrs_decay: None,
         ..Default::default()
     }
 }
@@ -119,9 +117,6 @@ pub fn review_state() -> CardScheduleState {
         difficulty: 5.0,
         elapsed_days: 10.0,
         last_review_secs: 0,
-        fuzz_seed: None,
-        fsrs_retention: None,
-        fsrs_decay: None,
         ..Default::default()
     }
 }
@@ -219,7 +214,7 @@ fn test_previews_walk_the_learning_ladder() {
     // Good moves to the second step, and Easy graduates with the FSRS interval (15d for the
     // stock weights) rather than the SM-2 easy interval.
     assert_eq!(
-        preview_labels(&config, &new_card, 0),
+        labels(&config, &new_card, 4),
         vec!["<1m", "<6m", "<10m", "15d"],
         "FSRS replaces the configured easy interval when the deck has weights"
     );
@@ -227,7 +222,7 @@ fn test_previews_walk_the_learning_ladder() {
     // The same card after Good advanced it to the second step: Hard now repeats that step and
     // Good graduates, so its previews differ from the ones shipped with the batch.
     let second_step = CardScheduleState { queue: 1, learning_step: 1, ..Default::default() };
-    let secs = preview_interval_secs(&config, &second_step, 0);
+    let secs = intervals(&config, &second_step);
     assert_secs(secs[0], 60.0, "Again returns to the first step");
     assert_secs(secs[1], 600.0, "Hard repeats the current step");
     assert_secs(
@@ -244,20 +239,20 @@ fn test_hard_on_the_first_step_averages_the_first_two_steps() {
     // steps, so it lands between Again and Good rather than repeating Again's delay.
     let config = sm2_deck_config();
     let first_step = CardScheduleState { queue: 1, learning_step: 0, ..Default::default() };
-    let secs = preview_interval_secs(&config, &first_step, 0);
+    let secs = intervals(&config, &first_step);
     assert_secs(secs[0], 60.0, "Again is the first step");
     assert_secs(secs[1], 330.0, "Hard is (1m + 10m) / 2");
 
     // On any later step it repeats that step instead.
     let second_step = CardScheduleState { queue: 1, learning_step: 1, ..Default::default() };
-    let later = preview_interval_secs(&config, &second_step, 0);
+    let later = intervals(&config, &second_step);
     assert_secs(later[1], 600.0, "Hard repeats the second step");
 }
 
 #[test]
 fn test_review_previews_use_fsrs_when_weights_present() {
     let config = parse_deck_schedule_config(fsrs_deck_options()).unwrap();
-    let secs = preview_interval_secs(&config, &review_state(), 1_700_000_000_000);
+    let secs = intervals(&config, &review_state());
 
     // FSRS-6 for S=10, D=5, elapsed 10d at 0.9 retention, fuzz off, so these are exact:
     // Hard 16d, Good 34d, Easy 81d.
@@ -269,27 +264,12 @@ fn test_review_previews_use_fsrs_when_weights_present() {
 }
 
 #[test]
-fn test_fsrs6_weights_enable_fsrs_and_schedule_review_cards() {
-    // A real FSRS-6 deck stores 21 weights; before this they were refused and every passing
-    // button showed the 1d fallback.
-    let config = parse_deck_schedule_config(fsrs6_deck_options()).unwrap();
-    assert!(config.fsrs_enabled(), "21 FSRS-6 weights must enable FSRS");
-    assert_eq!(config.fsrs_weights.len(), 21);
-
-    let secs = preview_interval_secs(&config, &review_state(), 0);
-    let days = |i: usize| (secs[i] / 86_400.0).round() as i64;
-    assert_eq!(days(1), 23, "Hard");
-    assert_eq!(days(2), 32, "Good");
-    assert_eq!(days(3), 51, "Easy");
-}
-
-#[test]
 fn test_fsrs_review_intervals_apply_ankis_floors() {
     // rslib's passing_fsrs_review_intervals floors each button so a longer-than-current FSRS
     // interval cannot round back below the card's own interval; on a tiny-stability card that
     // lifts every passing button to strict days, not a flat 1d.
     let config = parse_deck_schedule_config(fsrs_floors_deck_options()).unwrap();
-    let secs = preview_interval_secs(&config, &tiny_stability_review_state(), 0);
+    let secs = intervals(&config, &tiny_stability_review_state());
 
     assert_secs(secs[1], 86_400.0, "Hard is floored to one day");
     assert_secs(secs[2], 172_800.0, "Good is floored one day above Hard");
@@ -298,10 +278,10 @@ fn test_fsrs_review_intervals_apply_ankis_floors() {
 }
 
 #[test]
-fn test_advance_state_uses_the_floored_fsrs_interval() {
+fn test_answering_uses_the_floored_fsrs_interval() {
     // The grading path must land on the same interval as the preview, not the raw FSRS value.
     let config = parse_deck_schedule_config(fsrs_floors_deck_options()).unwrap();
-    let next = advance_state(&config, &tiny_stability_review_state(), 3, 0);
+    let next = answered(&config, &tiny_stability_review_state(), 3);
     assert!(
         (next.interval_days - 2.0).abs() < f64::EPSILON,
         "Good lands on the preview's 2d, got {}",
@@ -322,11 +302,11 @@ fn test_fsrs_easy_graduation_is_floored_above_good() {
         elapsed_days: 1.0,
         ..Default::default()
     };
-    let secs = preview_interval_secs(&config, &learning, 0);
+    let secs = intervals(&config, &learning);
 
     // Good graduates only from the last step, so read its graduation value from there.
     let last_step = CardScheduleState { learning_step: 1, ..learning };
-    let good_graduation = preview_interval_secs(&config, &last_step, 0)[2];
+    let good_graduation = intervals(&config, &last_step)[2];
     assert!(
         secs[3] >= good_graduation + 86_400.0,
         "Easy graduation ({}) must be at least Good graduation ({good_graduation}) plus a day",
@@ -350,12 +330,9 @@ fn test_fsrs_floors_do_not_raise_a_shrinking_interval() {
         difficulty: 5.0,
         elapsed_days: 1.0,
         last_review_secs: 0,
-        fuzz_seed: None,
-        fsrs_retention: None,
-        fsrs_decay: None,
         ..Default::default()
     };
-    let secs = preview_interval_secs(&config, &state, 0);
+    let secs = intervals(&config, &state);
     let days = |i: usize| (secs[i] / 86_400.0).round() as i64;
     assert!(days(1) < 30 && days(2) < 30 && days(3) < 30, "shrinking intervals stay shrunk");
 }
@@ -383,12 +360,10 @@ fn test_fsrs_previews_fall_back_to_default_weights_without_deck_weights() {
         difficulty: 2.111,
         elapsed_days: 3.0,
         last_review_secs: 0,
-        fuzz_seed: None,
         fsrs_retention: Some(0.9),
-        fsrs_decay: None,
         ..Default::default()
     };
-    let secs = preview_interval_secs(&config, &state, 0);
+    let secs = intervals(&config, &state);
     let ours_days = |i: usize| secs[i] / 86_400.0;
     // rslib fuzz_delta: the whole days Anki may move an interval either way.
     let fuzz_delta = |d: f64| {
@@ -424,11 +399,11 @@ fn test_deck_flag_schedules_new_cards_with_fsrs_too() {
     assert!(!config.fsrs_enabled());
     let new_card = CardScheduleState { queue: 0, card_type: 0, ..Default::default() };
 
-    let secs = preview_interval_secs(&config, &new_card, 0);
+    let secs = intervals(&config, &new_card);
     assert_secs(secs[3], 4.0 * 86_400.0, "no flag: Easy is the deck's easy interval");
 
     config.fsrs_cards_in_deck = true;
-    let secs = preview_interval_secs(&config, &new_card, 0);
+    let secs = intervals(&config, &new_card);
     // py-fsrs 6 reference: FSRS's initial Easy stability is 8.2956 days at the default 0.9
     // retention, and rslib rounds day-scale intervals to whole days.
     assert_secs(secs[3], 8.0 * 86_400.0, "flagged deck: Easy is FSRS's initial interval");
@@ -445,7 +420,7 @@ fn test_fsrs_initial_state_matches_reference() {
     assert_fsrs_stability(&config, &new_card, 3, 2.3065);
     assert_fsrs_stability(&config, &new_card, 4, 8.2956);
 
-    let difficulty = |ease: i32| advance_state(&config, &new_card, ease, 0).difficulty;
+    let difficulty = |ease: i32| answered(&config, &new_card, ease).difficulty;
     // Anki stores the difficulty with three decimals.
     assert!((difficulty(1) - 6.413).abs() < 1e-4);
     assert!((difficulty(2) - 5.112).abs() < 1e-4);
@@ -463,7 +438,7 @@ fn test_fsrs_review_after_ten_days_matches_reference() {
     assert_fsrs_stability(&config, &state, 3, 32.026_729);
     assert_fsrs_stability(&config, &state, 4, 51.253_862);
 
-    let secs = preview_interval_secs(&config, &state, 0);
+    let secs = intervals(&config, &state);
     let days = |i: usize| (secs[i] / 86_400.0).round() as i64;
     assert_eq!(days(1), 23, "Hard");
     assert_eq!(days(2), 32, "Good");
@@ -479,7 +454,7 @@ fn test_fsrs_review_after_thirteen_days_matches_reference() {
     assert_fsrs_stability(&config, &state, 3, 36.416_629);
     assert_fsrs_stability(&config, &state, 4, 59.475_705);
 
-    let secs = preview_interval_secs(&config, &state, 0);
+    let secs = intervals(&config, &state);
     let days = |i: usize| (secs[i] / 86_400.0).round() as i64;
     assert_eq!(days(1), 26, "Hard");
     assert_eq!(days(2), 36, "Good");
@@ -513,7 +488,7 @@ fn test_fsrs_next_interval_tracks_desired_retention() {
             elapsed_days: 0.0,
             ..Default::default()
         };
-        (preview_interval_secs(&config, &learning, 0)[2] / 86_400.0).round() as i64
+        (intervals(&config, &learning)[2] / 86_400.0).round() as i64
     };
     assert_eq!(graduated_good_days(0.9), 10);
     assert_eq!(graduated_good_days(0.85), 19);
@@ -528,7 +503,7 @@ fn test_fsrs_filled_fsrs5_weights_match_reference() {
     let state = review_state();
     assert_fsrs_stability(&config, &state, 3, 32.954_264);
     assert_eq!(
-        (preview_interval_secs(&config, &state, 0)[2] / 86_400.0).round() as i64,
+        (intervals(&config, &state)[2] / 86_400.0).round() as i64,
         33,
         "Good graduates to the filled FSRS-5 interval"
     );
@@ -552,19 +527,8 @@ fn test_fsrs_unsupported_weight_count_leaves_fsrs_off() {
 }
 
 #[test]
-fn test_previews_are_unchanged_by_computing_fsrs_once_per_card() {
-    // Computing all four ratings in one `next_states` call must give byte-for-byte the same
-    // previews as the previous per-grade computation. These values were recorded from the
-    // pre-refactor build and are exact, not rounded.
+fn test_fsrs_graduates_a_card_from_its_only_step() {
     let config = parse_deck_schedule_config(fsrs_options_with(&W21, 0.9)).unwrap();
-
-    // Review card: Again the relearn step, then Hard 23d, Good 32d, Easy 51d.
-    assert_eq!(
-        preview_interval_secs(&config, &review_state(), 0),
-        vec![600.0, 1_987_200.0, 2_764_800.0, 4_406_400.0],
-    );
-
-    // Learning card on its only step: Again 1m, Hard 1m30s, Good graduates 1d, Easy 2d.
     let learning = CardScheduleState {
         queue: 1,
         card_type: 1,
@@ -574,15 +538,16 @@ fn test_previews_are_unchanged_by_computing_fsrs_once_per_card() {
         elapsed_days: 1.0,
         ..Default::default()
     };
-    assert_eq!(preview_interval_secs(&config, &learning, 0), vec![60.0, 90.0, 86_400.0, 172_800.0],);
+    // Again 1m, Hard 1m30s, Good graduates 1d, Easy 2d.
+    assert_eq!(intervals(&config, &learning), [60.0, 90.0, 86_400.0, 172_800.0]);
 }
 
 #[test]
-fn test_advance_state_clears_elapsed_days_after_a_grade() {
+fn test_answering_clears_elapsed_days_after_a_grade() {
     // The card was just reviewed, so its requeued copy must not compute the next preview as if
     // days had passed.
     let config = parse_deck_schedule_config(fsrs6_deck_options()).unwrap();
-    let next = advance_state(&config, &review_state(), 3, 0);
+    let next = answered(&config, &review_state(), 3);
     assert!(next.elapsed_days.abs() < f64::EPSILON, "elapsed_days must be cleared");
     assert_eq!(next.queue, 2, "a passing grade keeps the card in the review queue");
 }
@@ -598,7 +563,7 @@ fn test_review_previews_follow_ankis_sm2_math() {
     )
     .unwrap();
     assert!(!config.fsrs_enabled());
-    let secs = preview_interval_secs(&config, &sm2_review_state(), 0);
+    let secs = intervals(&config, &sm2_review_state());
     let days = |i: usize| (secs[i] / 86_400.0).round() as i64;
 
     assert_eq!(days(1), 12, "Hard is interval * hardFactor");
@@ -618,7 +583,7 @@ fn test_sm2_late_review_grows_faster_and_stays_ordered() {
     // Same card reviewed 20 days late: Anki adds half the lateness to Good, all of it to Easy.
     let late = CardScheduleState { elapsed_days: 30.0, ..sm2_review_state() };
     let days = |state: &CardScheduleState| {
-        let secs = preview_interval_secs(&config, state, 0);
+        let secs = intervals(&config, state);
         [
             (secs[1] / 86_400.0).round() as i64,
             (secs[2] / 86_400.0).round() as i64,
@@ -644,10 +609,10 @@ fn test_early_review_in_a_normal_deck_schedules_as_on_time() {
     )
     .unwrap();
     let early = CardScheduleState { elapsed_days: 2.0, ..sm2_review_state() };
-    let secs = preview_interval_secs(&config, &early, 0);
+    let secs = intervals(&config, &early);
     let days = |i: usize| (secs[i] / 86_400.0).round() as i64;
 
-    assert_eq!(preview_interval_secs(&config, &sm2_review_state(), 0), secs);
+    assert_eq!(intervals(&config, &sm2_review_state()), secs);
     assert_eq!((days(1), days(2), days(3)), (12, 25, 33));
 }
 
@@ -672,11 +637,11 @@ fn test_relearning_graduation_returns_to_the_interval_the_lapse_left() {
         ..Default::default()
     };
 
-    let lapsed = advance_state(&config, &review, 1, 0);
+    let lapsed = answered(&config, &review, 1);
     assert_eq!((lapsed.queue, lapsed.card_type), (1, 3), "relearning, in the learning queue");
     assert_eq!(lapsed.interval_days.round() as i64, 5, "10 days cut by the 0.5 multiplier");
 
-    let secs = preview_interval_secs(&config, &lapsed, 0);
+    let secs = intervals(&config, &lapsed);
     let days = |i: usize| (secs[i] / 86_400.0).round() as i64;
     assert_secs(secs[0], 600.0, "Again repeats the relearning step");
     assert_eq!(days(2), 5, "Good returns to the cut interval, not cut again");
@@ -697,8 +662,7 @@ fn test_fuzz_reproduces_rslib_for_a_given_seed() {
         fuzz_seed: seed,
         ..Default::default()
     };
-    let good_days =
-        |seed| (preview_interval_secs(&config, &review(seed), 0)[2] / 86_400.0).round() as i64;
+    let good_days = |seed| (intervals(&config, &review(seed))[2] / 86_400.0).round() as i64;
 
     // Unfuzzed Good is 100 * 2.5 = 250. rslib's delta there is 1 + 0.675 + 1.3 + 11.5 = 14.475
     // days, so the window is 236..=264.
@@ -724,7 +688,7 @@ fn test_grading_advances_the_fuzz_seed_by_one_rep() {
         fuzz_seed: Some(1_000),
         ..Default::default()
     };
-    assert_eq!(advance_state(&config, &state, 3, 0).fuzz_seed, Some(1_001));
+    assert_eq!(answered(&config, &state, 3).fuzz_seed, Some(1_001));
 }
 
 #[test]
@@ -739,7 +703,7 @@ fn test_incomplete_fsrs_weights_fall_back_to_configured_intervals() {
     assert_eq!(config.fsrs_weights.len(), 2);
 
     let state = CardScheduleState { queue: 1, learning_step: 1, ..Default::default() };
-    let secs = preview_interval_secs(&config, &state, 0);
+    let secs = intervals(&config, &state);
     assert_secs(secs[2], 3.0 * 86_400.0, "the configured graduating interval is used");
 }
 
@@ -748,7 +712,7 @@ fn test_again_on_a_new_card_returns_to_the_first_step() {
     let config = parse_deck_schedule_config(fsrs_deck_options()).unwrap();
     // Answering Again resets the ladder, so the first step is shown again however far along.
     let state = CardScheduleState { queue: 1, learning_step: 2, ..Default::default() };
-    let secs = preview_interval_secs(&config, &state, 0);
+    let secs = intervals(&config, &state);
     assert_secs(secs[0], 60.0, "Again restarts at the first step");
 }
 
@@ -796,4 +760,29 @@ fn a_card_graded_the_morning_after_its_queue_was_built_counts_the_night() {
     let morning = evening + 12 * 3_600_000;
     assert_eq!(good(&state(0.0), morning), good(&state(1.0), morning));
     assert_ne!(good(&state(0.0), morning), good(&state(0.0), evening + 60_000));
+}
+
+#[test]
+fn test_labels_follow_the_cards_button_count() {
+    let config = sm2_deck_config();
+    let new_card = CardScheduleState { queue: 0, learning_step: 0, ..Default::default() };
+    assert_eq!(labels(&config, &new_card, 4), ["<1m", "<6m", "<10m", "4d"]);
+    assert_eq!(labels(&config, &new_card, 3), ["<1m", "<10m", "4d"], "there is no Hard");
+}
+
+#[test]
+fn test_just_due_review_is_not_an_early_review() {
+    // A card reviewed 23h59m ago with a 1-day interval. Anki counts whole days, so this is an
+    // ordinary due card and not an early one.
+    let just_due = CardScheduleState {
+        queue: 2,
+        card_type: 2,
+        interval_days: 1.0,
+        ease_factor: 2.5,
+        elapsed_days: 0.9998,
+        ..Default::default()
+    };
+    let days: Vec<_> =
+        intervals(&sm2_deck_config(), &just_due)[1..].iter().map(|s| s / 86_400.0).collect();
+    assert_eq!(days, [2.0, 3.0, 4.0]);
 }
