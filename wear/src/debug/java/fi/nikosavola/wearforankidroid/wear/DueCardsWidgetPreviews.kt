@@ -15,16 +15,15 @@ import androidx.glance.wear.tooling.preview.WearWidgetPreview
 // Debug-only: wear-tooling-preview drags ui-tooling into the APK.
 
 private val previewSnapshot =
-  DueWidgetSnapshot(
+  DueSnapshot(
     hasDecks = true,
     dueNow = 23,
     learningLater = 4,
     nextLearningDueMs = 0L,
-    topDecks =
-      listOf(WidgetDeck(1, "Kanji", 12), WidgetDeck(2, "Spanish", 8), WidgetDeck(3, "Biology", 3)),
+    topDecks = listOf(DueDeck(1, "Kanji", 12), DueDeck(2, "Spanish", 8), DueDeck(3, "Biology", 3)),
   )
 
-private class PreviewDueCardsWidget(private val snapshot: DueWidgetSnapshot) : GlanceWearWidget() {
+private class PreviewDueCardsWidget(private val snapshot: DueSnapshot) : GlanceWearWidget() {
   override suspend fun provideWidgetData(
     context: Context,
     params: WearWidgetParams,
@@ -49,7 +48,7 @@ private fun DueCardsCaughtUpPreview(
   @PreviewParameter(RoundAllWidgetPreviewParams::class) params: WearWidgetParams,
 ) =
   WearWidgetPreview(
-    PreviewDueCardsWidget(DueWidgetSnapshot(true, 0, 2, 0L, emptyList())),
+    PreviewDueCardsWidget(DueSnapshot(true, 0, 2, 0L, emptyList())),
     params,
   )
 

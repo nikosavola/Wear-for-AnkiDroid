@@ -16,18 +16,14 @@ import androidx.wear.tiles.TileBuilders.Tile
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import uniffi.wearos_core.averageAnswerTimeMs
-import uniffi.wearos_core.formatQueueEta
 
 // Material3TileService owns the MaterialScope, dynamic theming and resource plumbing, so the layout
 // below is written directly against the scope it hands us.
 class AnkiTileService : Material3TileService() {
   /** What the tile shows, read off the main thread before the layout is built. */
   private data class TileData(
-    val dueCount: Int,
+    val due: DueSnapshot,
     val eta: String,
-    // Most-due deck as (id, short name), the target of the bottom edge button.
-    val topDeck: Pair<Long, String>?,
     // Nothing pooled and no deck list from the phone yet: the phone app has never synced.
     val neverSynced: Boolean,
   )
@@ -44,10 +40,10 @@ class AnkiTileService : Material3TileService() {
         onClick = launchClickable("open_ankidroid_wear", deckId = null),
         mainSlot = { tileBody(data) },
         bottomSlot =
-          data.topDeck?.let { (deckId, name) ->
+          data.due.topDecks.firstOrNull()?.let { deck ->
             {
-              textEdgeButton(onClick = launchClickable("open_deck_$deckId", deckId)) {
-                text(name.layoutString, maxLines = 1)
+              textEdgeButton(onClick = launchClickable("open_deck_${deck.id}", deck.id)) {
+                text(deck.name.layoutString, maxLines = 1)
               }
             }
           },
@@ -86,18 +82,18 @@ class AnkiTileService : Material3TileService() {
           ),
         )
     } else {
-      val caughtUp = data.dueCount == 0
+      val dueNow = data.due.dueNow
       column
         .addContent(
           text(
-            data.dueCount.toString().layoutString,
+            dueNow.toString().layoutString,
             typography = Typography.DISPLAY_LARGE,
-            color = if (caughtUp) colorScheme.onSurfaceVariant else colorScheme.primary,
+            color = if (dueNow == 0) colorScheme.onSurfaceVariant else colorScheme.primary,
           ),
         )
         .addContent(
           text(
-            (if (data.dueCount == 1) "card due today" else "cards due today").layoutString,
+            (if (dueNow == 1) "card due today" else "cards due today").layoutString,
             typography = Typography.BODY_MEDIUM,
           ),
         )
@@ -133,35 +129,11 @@ class AnkiTileService : Material3TileService() {
   }
 
   private fun loadTileData(): TileData {
-    val summaries =
-      try {
-        deckSummariesNow()
-      } catch (e: Exception) {
-        emptyList()
-      }
-    val count = summaries.topmost().sumOf { it.dueNow }
-    val top = summaries.mostDueFirst().firstOrNull()
+    val due = dueSnapshotNow()
     return TileData(
-      dueCount = count,
-      eta = etaText(count),
-      topDeck = top?.let { it.deckId to deckLeafName(it.name) },
-      neverSynced =
-        summaries.isEmpty() && !serverDecks.isActive && loadKnownDecks(filesDir).isEmpty(),
+      due = due,
+      eta = queueEta(due.dueNow),
+      neverSynced = !due.hasDecks && !serverDecks.isActive && loadKnownDecks(filesDir).isEmpty(),
     )
-  }
-
-  /**
-   * Estimated time to clear the queue. The Rust core formats it from the user's real average answer
-   * time (the mean of the latest reviews) when we have any, and falls back to a flat per-card
-   * estimate otherwise. WearApp.onCreate has already pointed the core at the shared buffer.
-   */
-  private fun etaText(count: Int): String {
-    val avgMs =
-      try {
-        averageAnswerTimeMs()
-      } catch (e: Exception) {
-        null
-      }
-    return formatQueueEta(count, avgMs)
   }
 }
