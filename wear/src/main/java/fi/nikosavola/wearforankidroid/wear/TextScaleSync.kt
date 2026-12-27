@@ -14,7 +14,7 @@ private const val KEY_PERCENT = "percent"
 
 /** The system font size and the app's own text size combined, as a percentage of the default. */
 internal fun textScalePercent(context: Context): Int =
-  (context.resources.configuration.fontScale * WatchSettings.fontScale(context) * 100).roundToInt()
+  (context.resources.configuration.fontScale * WatchSettings(context).fontScale * 100).roundToInt()
 
 /**
  * Tell the phone how large text is on this watch, since it draws the card images. The Data Layer

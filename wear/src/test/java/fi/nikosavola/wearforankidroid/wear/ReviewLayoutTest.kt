@@ -208,7 +208,7 @@ class ReviewLayoutTest {
             cardStartTime = 0L,
             gradeEnabled = true,
             fontScale = 1f,
-            cardFont = WatchSettings.CardFont.DEFAULT,
+            cardFont = CardFont.DEFAULT,
             curvedStyle = CurvedTextStyle(MaterialTheme.typography.labelSmall),
             suppressBackImage = false,
             coloredButtons = true,

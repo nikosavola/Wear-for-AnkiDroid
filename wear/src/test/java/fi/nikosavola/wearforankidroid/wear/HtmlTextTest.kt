@@ -32,7 +32,7 @@ import org.robolectric.annotation.GraphicsMode
 class HtmlTextTest {
   @get:Rule val composeRule = createComposeRule()
 
-  private fun renderAll(vararg cards: Pair<String, WatchSettings.CardFont>) {
+  private fun renderAll(vararg cards: Pair<String, CardFont>) {
     composeRule.setContent {
       MaterialTheme {
         Column { for ((html, font) in cards) HtmlText(html, fontScale = 1.0f, cardFont = font) }
@@ -41,7 +41,7 @@ class HtmlTextTest {
     composeRule.waitForIdle()
   }
 
-  private fun html(vararg s: String) = s.map { it to WatchSettings.CardFont.DEFAULT }.toTypedArray()
+  private fun html(vararg s: String) = s.map { it to CardFont.DEFAULT }.toTypedArray()
 
   @Test
   fun rendersTypicalCardHtmlWithoutCrashing() {
@@ -59,9 +59,9 @@ class HtmlTextTest {
   @Test
   fun rendersUnderEveryCardFont() {
     renderAll(
-      "漢字テスト" to WatchSettings.CardFont.SERIF,
-      "漢字テスト" to WatchSettings.CardFont.MONOSPACE,
-      "漢字テスト" to WatchSettings.CardFont.DEFAULT,
+      "漢字テスト" to CardFont.SERIF,
+      "漢字テスト" to CardFont.MONOSPACE,
+      "漢字テスト" to CardFont.DEFAULT,
     )
   }
 
@@ -112,7 +112,7 @@ class HtmlTextTest {
         HtmlText(
           """<annotation fs="6">明</annotation><br><annotation fs="6">明</annotation>""",
           1.0f,
-          WatchSettings.CardFont.DEFAULT,
+          CardFont.DEFAULT,
         )
       }
     }
@@ -129,7 +129,7 @@ class HtmlTextTest {
           HtmlText(
             """<a href="https://jisho.org">jisho</a>""",
             1.0f,
-            WatchSettings.CardFont.DEFAULT,
+            CardFont.DEFAULT,
           )
         }
       }

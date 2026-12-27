@@ -315,7 +315,7 @@ internal class PhoneLinkTest {
     runBlocking { repeat(2) { sendTextScale(context) } }
     assertEquals(listOf("/text_scale"), link.puts)
 
-    WatchSettings.setFontScale(context, 1.5f)
+    WatchSettings(context).fontScale = 1.5f
     runBlocking { sendTextScale(context) }
 
     assertEquals(2, link.puts.size)

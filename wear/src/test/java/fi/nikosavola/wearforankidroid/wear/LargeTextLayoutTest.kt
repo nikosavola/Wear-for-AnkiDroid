@@ -67,7 +67,7 @@ class LargeTextLayoutTest(
         )
         RuntimeEnvironment.setFontScale(systemScale)
         val context = ApplicationProvider.getApplicationContext<Context>()
-        WatchSettings.setFontScale(context, cardScale)
+        WatchSettings(context).fontScale = cardScale
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
       }
     }

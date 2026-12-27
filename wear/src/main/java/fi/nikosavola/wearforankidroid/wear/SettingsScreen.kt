@@ -69,30 +69,23 @@ internal fun MainActivity.SettingsScreen() {
         SettingChoiceRow(
           label = "Text size",
           options = listOf(0.9f to "S", 1.0f to "M", 1.3f to "L", 1.6f to "XL", 1.8f to "2XL"),
-          selected = fontScale,
+          selected = settings.fontScale,
           spokenNames = listOf("Small", "Medium", "Large", "Extra large", "Largest"),
           onSelect = { scale ->
-            fontScale = scale
-            WatchSettings.setFontScale(activity, scale)
+            settings.fontScale = scale
             activity.scope.launch { sendTextScale(activity) }
           },
         )
       }
       item {
-        // Live preview at the chosen size + font.
-        val previewTypeface =
-          when (cardFont) {
-            WatchSettings.CardFont.SERIF -> androidx.compose.ui.text.font.FontFamily.Serif
-            WatchSettings.CardFont.MONOSPACE -> androidx.compose.ui.text.font.FontFamily.Monospace
-            WatchSettings.CardFont.DEFAULT -> androidx.compose.ui.text.font.FontFamily.Default
-          }
+        // A preview in the chosen size and font.
         Text(
           text = "あア 漢字 Aa 12",
           style =
             MaterialTheme.typography.bodyMedium.copy(
-              fontSize = (16 * fontScale).sp,
+              fontSize = (16 * settings.fontScale).sp,
               lineHeight = TextUnit.Unspecified,
-              fontFamily = previewTypeface,
+              fontFamily = settings.cardFont.family,
             ),
           textAlign = TextAlign.Center,
           modifier = Modifier.padding(horizontal = roundTextInset()),
@@ -101,51 +94,41 @@ internal fun MainActivity.SettingsScreen() {
       item {
         SettingChoiceRow(
           label = "Card font",
-          options =
-            listOf(
-              WatchSettings.CardFont.DEFAULT to "Sans",
-              WatchSettings.CardFont.SERIF to "Serif",
-              WatchSettings.CardFont.MONOSPACE to "Mono",
-            ),
-          selected = cardFont,
-          onSelect = { font ->
-            cardFont = font
-            WatchSettings.setCardFont(activity, font)
-          },
+          options = CardFont.entries.map { it to it.label },
+          selected = settings.cardFont,
+          onSelect = { settings.cardFont = it },
         )
       }
       settingSwitchItem(
-        checked = ttsEnabled,
+        checked = settings.ttsEnabled,
         label = "Read aloud",
         secondaryLabel = "Speaks each card",
         transformSpec = transformSpec,
       ) {
         setReadAloud(it)
       }
-      if (ttsEnabled) {
+      if (settings.ttsEnabled) {
         item {
           SettingChoiceRow(
             label = "Speech rate",
             options = listOf(0.7f to "Slow", 1.0f to "Normal", 1.4f to "Fast"),
-            selected = speechRate,
+            selected = settings.speechRate,
             onSelect = { rate ->
-              speechRate = rate
-              WatchSettings.setSpeechRate(activity, rate)
+              settings.speechRate = rate
               tts?.setSpeechRate(rate)
             },
           )
         }
       }
       settingSwitchItem(
-        checked = keepScreenOn,
+        checked = settings.keepScreenOn,
         label = "Keep screen on",
         secondaryLabel = "Uses battery",
         transformSpec = transformSpec,
       ) {
-        keepScreenOn = it
-        WatchSettings.setKeepScreenOn(activity, it)
+        settings.keepScreenOn = it
       }
-      appearanceToggles(activity, transformSpec)
+      appearanceToggles(settings, transformSpec)
       item {
         val account by serverDecks.account.collectAsStateWithLifecycle()
         Button(
@@ -339,34 +322,31 @@ internal fun TransformingLazyColumnScope.settingSwitchItem(
 
 /** What a review shows around the card. */
 internal fun TransformingLazyColumnScope.appearanceToggles(
-  activity: MainActivity,
+  settings: WatchSettings,
   transformSpec: TransformationSpec,
 ) {
   settingSwitchItem(
-    checked = activity.coloredGradeButtons,
+    checked = settings.coloredGradeButtons,
     label = "Grade colors",
     secondaryLabel = "On the buttons",
     transformSpec = transformSpec,
   ) {
-    activity.coloredGradeButtons = it
-    WatchSettings.setColoredGradeButtons(activity, it)
+    settings.coloredGradeButtons = it
   }
   settingSwitchItem(
-    checked = !activity.hideProgress,
+    checked = !settings.hideProgress,
     label = "Progress",
     secondaryLabel = "Ring and card count",
     transformSpec = transformSpec,
   ) {
-    activity.hideProgress = !it
-    WatchSettings.setHideProgress(activity, !it)
+    settings.hideProgress = !it
   }
   settingSwitchItem(
-    checked = !activity.hideClock,
+    checked = !settings.hideClock,
     label = "Clock",
     secondaryLabel = "During a review",
     transformSpec = transformSpec,
   ) {
-    activity.hideClock = !it
-    WatchSettings.setHideClock(activity, !it)
+    settings.hideClock = !it
   }
 }

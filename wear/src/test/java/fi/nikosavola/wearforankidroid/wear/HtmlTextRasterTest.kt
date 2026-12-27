@@ -26,7 +26,7 @@ class HtmlTextRasterTest {
   @get:Rule val composeRule = createComposeRule()
 
   private fun inkOf(html: String): Pair<Int, Map<Char, Int>> {
-    composeRule.setContent { MaterialTheme { HtmlText(html, 1f, WatchSettings.CardFont.DEFAULT) } }
+    composeRule.setContent { MaterialTheme { HtmlText(html, 1f, CardFont.DEFAULT) } }
     composeRule.waitForIdle()
     val text = cardTextFromHtml(html)
     val bmp = composeRule.onAllNodes(hasText(text.text))[0].captureToImage()
