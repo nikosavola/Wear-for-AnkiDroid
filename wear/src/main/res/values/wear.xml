@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Read by Play services, which tells the phone whether the watch app is installed. -->
+    <string-array name="android_wear_capabilities">
+        <item>anki_wear_watch</item>
+    </string-array>
+</resources>

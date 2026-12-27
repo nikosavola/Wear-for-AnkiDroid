@@ -82,7 +82,7 @@ class PhoneScreenSweepTest(
       // The connection details hold package names and raw errors.
       mayBeCut = Regex("$LONG_NAME|Authority: "),
       // Rows scroll under both. The end of the list is checked by assertFabClear.
-      mayCover = Regex("^(Search decks|Select|Sync)"),
+      mayCover = Regex("^(Search decks|Select|Sync|Copying|Done)"),
       // Both panes of a wide window scroll.
       swipeAt = listOf(0.25f, 0.8f),
     )
@@ -101,17 +101,20 @@ class PhoneScreenSweepTest(
       .plus((1..12).map { "Deck %02d".format(it) })
       .mapIndexed { index, name -> DeckId(index + 1L) to name }
 
-  private fun show(setUp: PhoneViewModel.() -> Unit = {}): PhoneViewModel {
-    val vm =
-      PhoneViewModel(ApplicationProvider.getApplicationContext<Application>(), SavedStateHandle())
+  private fun show(
+    hasSynced: Boolean = true,
+    setUp: PhoneViewModel.() -> Unit = {},
+  ): PhoneViewModel {
+    val app = ApplicationProvider.getApplicationContext<Application>()
+    if (hasSynced) markSynced(app)
+    val vm = PhoneViewModel(app, SavedStateHandle())
     vm.showDecks(
       decks,
       mapOf(DeckId(4) to false),
       decks.associate { (id, _) -> id to if (id.value == 1L) 0 else 1234 },
     )
-    vm.setStatus("Connected to AnkiDroid", StatusTone.CONNECTED)
     vm.cardAccess = CardAccess.GRANTED
-    vm.syncEnabled = true
+    vm.watch = WatchState.Ready("Galaxy Watch8")
     vm.setFoldersExpanded(listOf("Japanese", "Japanese::Kanji"), true)
     vm.setUp()
     rule.setContent { AnkiPhoneTheme { PhoneScreen(vm, PhoneActions()) } }
@@ -129,7 +132,10 @@ class PhoneScreenSweepTest(
 
   @Test
   fun `no decks and no match`() {
-    val vm = show { showDecks(emptyList(), emptyMap()) }
+    val vm = show {
+      showDecks(emptyList(), emptyMap())
+      noDecksReason = "AnkiDroid didn't answer. Open it once, then try again."
+    }
     sweep.walk("no-decks")
     rule.runOnUiThread {
       vm.showDecks(decks, emptyMap())
@@ -140,11 +146,29 @@ class PhoneScreenSweepTest(
   }
 
   @Test
-  fun `the card access prompts`() {
-    val vm = show { setStatus("Waiting for card access permission…", StatusTone.NEUTRAL) }
-    for (access in CardAccess.entries.filter { it.needsAction() }) {
+  fun `the steps of the set-up`() {
+    val vm =
+      show(hasSynced = false) {
+        showDecks(emptyList(), emptyMap())
+        watch = WatchState.OutOfReach
+      }
+    for (access in CardAccess.entries - CardAccess.GRANTED) {
       rule.runOnUiThread { vm.cardAccess = access }
-      sweep.walk("access-${access.name.lowercase()}", MAX_SWIPES_TOP_ONLY)
+      sweep.walk("set-up-${access.name.lowercase()}", MAX_SWIPES_TOP_ONLY)
+    }
+    rule.runOnUiThread {
+      vm.cardAccess = CardAccess.GRANTED
+      vm.showDecks(decks, emptyMap())
+    }
+    val watches =
+      mapOf(
+        "out-of-reach" to WatchState.OutOfReach,
+        "without-app" to WatchState.WithoutApp("Galaxy Watch8", "node"),
+        "ready" to WatchState.Ready("Galaxy Watch8"),
+      )
+    for ((name, watch) in watches) {
+      rule.runOnUiThread { vm.watch = watch }
+      sweep.walk("set-up-watch-$name", MAX_SWIPES_TOP_ONLY)
     }
     assertNoProblems()
   }
@@ -155,16 +179,18 @@ class PhoneScreenSweepTest(
     if (fontScale > 1f) return
     val vm = show()
     rule.runOnUiThread { vm.cardAccess = CardAccess.DENIED }
-    rule.onNodeWithText("Allow access to your AnkiDroid cards").assertIsDisplayed()
+    rule.onNodeWithText("Allow access").assertIsDisplayed()
   }
 
   @Test
   fun `a sync that runs and then fails`() {
-    val vm = show { onSyncStarting() }
+    val vm = show { sync = SyncState.Running("Copying Japanese… (3 decks, 120 cards)", 40) }
     sweep.walk("syncing", MAX_SWIPES_TOP_ONLY)
+    rule.runOnUiThread { vm.sync = SyncState.Done("Done: 12 decks, 480 cards.") }
+    sweep.walk("sync-done", MAX_SWIPES_TOP_ONLY)
     rule.runOnUiThread {
-      vm.onSyncProgress("Sync failed: no watch connected. Check Bluetooth.", 40, true, true)
-      vm.setStatus("Permission denied, can't read cards", StatusTone.ERROR)
+      vm.sync = SyncState.Failed("Sync failed. Check that your watch is connected and try again.")
+      vm.watch = WatchState.OutOfReach
     }
     sweep.walk("sync-failed", MAX_SWIPES_TOP_ONLY)
     assertNoProblems()

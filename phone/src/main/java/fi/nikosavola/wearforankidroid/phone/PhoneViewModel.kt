@@ -7,7 +7,6 @@ import android.os.Build
 import android.text.format.DateUtils
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,6 +18,7 @@ import androidx.lifecycle.viewModelScope
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -39,12 +39,12 @@ enum class PhoneDialog {
   ABOUT,
 }
 
-/** Where the AnkiDroid card-access permission stands, driving the in-app explainer card. */
+/** Where the AnkiDroid card-access permission stands. */
 enum class CardAccess {
   UNKNOWN,
   GRANTED,
 
-  /** Denied once; the system will still show its dialog, so explain and offer to ask again. */
+  /** Denied once; the system will still show its dialog, so offer to ask again. */
   DENIED,
 
   /** "Don't ask again": only the app's system settings page can grant it now. */
@@ -87,10 +87,9 @@ data class PhoneSettings(
  * UI-state holder for the phone companion. The real logic + state machine live in the Rust core;
  * per the Rust-first mandate this ViewModel only owns the Compose-observable UI state (deck list,
  * selection, sync-status/progress, dialogs) and the light orchestration around it. Framework-bound
- * work, such as permission prompts, the SyncService broadcast receiver and starting the foreground
- * sync, stays in the Activity, which forwards events in here (e.g. [onSyncProgress]). Anything the
- * user would expect back after process death (search text, open folders, open dialog) also goes
- * through [savedState].
+ * work, such as permission prompts and starting the foreground sync, stays in the Activity.
+ * Anything the user would expect back after process death (search text, open folders, open dialog)
+ * also goes through [savedState].
  */
 class PhoneViewModel(app: Application, private val savedState: SavedStateHandle) :
   AndroidViewModel(app) {
@@ -98,7 +97,7 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
     const val KEY_FILTER = "deck_filter"
     const val KEY_EXPANDED = "expanded_folders"
     const val KEY_DIALOG = "active_dialog"
-    const val DONE_HOLD_MS = 1500L
+    const val DONE_HOLD_MS = 5_000L
   }
 
   val bridge = AnkiDroidBridge(app)
@@ -130,27 +129,26 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
   // react.
   val deckSelection = mutableStateMapOf<DeckId, Boolean>()
 
-  var statusMessage by mutableStateOf("Checking permissions…")
-    private set
-
-  var statusTone by mutableStateOf(StatusTone.NEUTRAL)
-    private set
+  /** Why there are no decks, once that is known. */
+  var noDecksReason by mutableStateOf<String?>(null)
+    @VisibleForTesting internal set
 
   var cardAccess by mutableStateOf(CardAccess.UNKNOWN)
 
-  var syncEnabled by mutableStateOf(false)
+  var watch by mutableStateOf<WatchState>(WatchState.Unknown)
+    @VisibleForTesting internal set
 
-  var syncStatusMessage by mutableStateOf<String?>(null)
+  var sync by mutableStateOf<SyncState>(SyncState.Idle)
+    @VisibleForTesting internal set
 
-  var syncFailed by mutableStateOf(false)
-
-  var progressVisible by mutableStateOf(false)
-
-  var progressIndeterminate by mutableStateOf(false)
-
-  var progressFraction by mutableFloatStateOf(0f)
+  val canSync: Boolean
+    get() = cardAccess == CardAccess.GRANTED && sync !is SyncState.Running
 
   var lastSyncLabel by mutableStateOf("Not synced yet")
+    private set
+
+  /** True until the last sync has been looked up, so that nothing asks for one too early. */
+  var hasSynced by mutableStateOf(true)
     private set
 
   /** Last-saved settings, for the summary card; null until the first off-main load finishes. */
@@ -163,12 +161,37 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
   init {
     refreshSettings()
     updateLastSyncLabel()
+    viewModelScope.launch {
+      SyncService.state.collectLatest { state ->
+        sync = state
+        if (state is SyncState.Done) {
+          updateLastSyncLabel()
+          delay(DONE_HOLD_MS)
+          SyncService.dismissResult(state)
+        }
+      }
+    }
   }
 
-  fun setStatus(message: String, tone: StatusTone) {
-    statusMessage = message
-    statusTone = tone
+  suspend fun refreshWatch() {
+    watch = watchState(getApplication())
   }
+
+  /** The state of both connections, for the status chip. */
+  fun connection(): Pair<String, StatusTone> =
+    when (cardAccess) {
+      CardAccess.UNKNOWN -> "Waiting for access to your cards…" to StatusTone.NEUTRAL
+      CardAccess.DENIED,
+      CardAccess.BLOCKED -> "No access to your cards" to StatusTone.ERROR
+      CardAccess.ANKIDROID_MISSING -> "AnkiDroid isn't installed" to StatusTone.ERROR
+      CardAccess.GRANTED ->
+        when (val watch = watch) {
+          WatchState.Unknown -> "Connected to AnkiDroid" to StatusTone.CONNECTED
+          WatchState.OutOfReach -> "Your watch is out of reach" to StatusTone.NEUTRAL
+          is WatchState.WithoutApp -> "${watch.name} needs the app" to StatusTone.NEUTRAL
+          is WatchState.Ready -> "Connected to ${watch.name}" to StatusTone.CONNECTED
+        }
+    }
 
   fun updateDeckFilter(text: String) {
     deckFilter = text
@@ -210,16 +233,12 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
    * the persisted selection so the checkboxes reflect what is synced.
    */
   fun loadDecks() {
-    syncEnabled = true
     viewModelScope.launch {
-      val available = withContext(Dispatchers.IO) { bridge.isAnkiDroidAvailable() }
-      if (available) {
-        setStatus("Connected to AnkiDroid", StatusTone.CONNECTED)
-      } else {
-        setStatus("AnkiDroid not found", StatusTone.NEUTRAL)
-      }
-      val decks = withContext(Dispatchers.IO) { bridge.fetchDeckList().orEmpty() }
+      val listed = withContext(Dispatchers.IO) { bridge.fetchDeckList() }
+      val decks = listed.orEmpty()
       showDecks(decks, withContext(Dispatchers.IO) { readSelection(decks) })
+      noDecksReason =
+        if (listed == null) "AnkiDroid didn't answer. Open it once, then try again." else null
       // Due counts (if the provider exposes them) can be slow; load them after the tree is drawn.
       deckCounts = withContext(Dispatchers.IO) { bridge.fetchDeckCounts() }
     }
@@ -276,9 +295,12 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
             .getSharedPreferences(PhoneSettings.PREFS, Context.MODE_PRIVATE)
             .getLong(DeckSync.KEY_LAST_SYNC_MS, 0L)
         }
+      hasSynced = ms > 0L
       lastSyncLabel =
         if (ms <= 0L) {
           "Not synced yet"
+        } else if (System.currentTimeMillis() - ms < DateUtils.MINUTE_IN_MILLIS) {
+          "Synced just now"
         } else {
           "Last synced " +
             DateUtils.getRelativeTimeSpanString(
@@ -391,40 +413,6 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
     } catch (e: Exception) {
       if (pkg == context.packageName) "?" else "not installed"
     }
-
-  /** The Activity calls this right before it starts the foreground SyncService. */
-  fun onSyncStarting() {
-    syncEnabled = false
-    syncStatusMessage = "Starting sync…"
-    syncFailed = false
-    progressVisible = true
-    progressIndeterminate = true
-  }
-
-  /**
-   * Forwarded from the Activity's SyncService progress receiver (which owns the framework glue).
-   */
-  fun onSyncProgress(text: String, percent: Int, done: Boolean, error: Boolean) {
-    syncStatusMessage = text
-    syncFailed = error
-    progressVisible = true
-    progressIndeterminate = false
-    progressFraction = percent / 100f
-    if (done) {
-      syncEnabled = true
-      if (error) {
-        progressVisible = false
-      } else {
-        updateLastSyncLabel()
-        // Hold the "Done" state briefly, then clear.
-        viewModelScope.launch {
-          delay(DONE_HOLD_MS)
-          progressVisible = false
-          syncStatusMessage = null
-        }
-      }
-    }
-  }
 }
 
 const val ANKIDROID_PERMISSION = "com.ichi2.anki.permission.READ_WRITE_DATABASE"

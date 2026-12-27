@@ -4,7 +4,9 @@ package fi.nikosavola.wearforankidroid.phone
 class PhoneActions(
   val onSync: () -> Unit = {},
   val onRequestCardAccess: () -> Unit = {},
+  val onGetAnkiDroid: () -> Unit = {},
   val onOpenAppSettings: () -> Unit = {},
+  val onOpenStoreOnWatch: (WatchState.WithoutApp) -> Unit = {},
   val onRefreshDecks: () -> Unit = {},
   val onCopyReport: (String) -> Unit = {},
   val onStudyDeck: (DeckId) -> Unit = {},

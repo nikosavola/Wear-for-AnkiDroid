@@ -2,12 +2,10 @@ package fi.nikosavola.wearforankidroid.phone
 
 import android.Manifest
 import android.content.ActivityNotFoundException
-import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -18,29 +16,19 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private const val WATCH_CHECK_MS = 5_000L
 
 class MainActivity : androidx.appcompat.app.AppCompatActivity() {
   // UI state + light orchestration live in the ViewModel (survives config changes); this Activity
-  // is just the framework boundary (permissions, receiver, service start, clipboard).
+  // is just the framework boundary (permissions, service start, clipboard).
   private val vm: PhoneViewModel by viewModels()
-
-  // Mirrors SyncService progress into the in-app status line + bar while the Activity is alive.
-  private val syncProgressReceiver =
-    object : BroadcastReceiver() {
-      override fun onReceive(context: Context?, intent: Intent?) {
-        if (intent?.action != SyncService.ACTION_PROGRESS) return
-        vm.onSyncProgress(
-          text = intent.getStringExtra(SyncService.EXTRA_TEXT).orEmpty(),
-          percent = intent.getIntExtra(SyncService.EXTRA_PERCENT, 0),
-          done = intent.getBooleanExtra(SyncService.EXTRA_DONE, false),
-          error = intent.getBooleanExtra(SyncService.EXTRA_ERROR, false),
-        )
-      }
-    }
 
   private val cardAccessRequest =
     registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -55,7 +43,6 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
             shouldShowRequestPermissionRationale(ANKIDROID_PERMISSION) -> CardAccess.DENIED
             else -> CardAccess.BLOCKED
           }
-        vm.setStatus("Permission denied, can't read cards", StatusTone.ERROR)
       }
     }
 
@@ -67,7 +54,9 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
     PhoneActions(
       onSync = ::triggerSyncToWatch,
       onRequestCardAccess = ::requestCardAccess,
+      onGetAnkiDroid = ::getAnkiDroid,
       onOpenAppSettings = ::openAppSettings,
+      onOpenStoreOnWatch = ::openWatchStore,
       onRefreshDecks = ::forceSyncWithAnkiDroid,
       onCopyReport = ::copyDebugInfo,
       onStudyDeck = ::studyInAnkiDroid,
@@ -80,12 +69,14 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
     enableEdgeToEdge()
     setContent { AnkiPhoneTheme { PhoneScreen(vm, actions) } }
 
-    ContextCompat.registerReceiver(
-      this,
-      syncProgressReceiver,
-      IntentFilter(SyncService.ACTION_PROGRESS),
-      ContextCompat.RECEIVER_NOT_EXPORTED,
-    )
+    lifecycleScope.launch {
+      repeatOnLifecycle(Lifecycle.State.RESUMED) {
+        while (true) {
+          vm.refreshWatch()
+          delay(WATCH_CHECK_MS)
+        }
+      }
+    }
 
     // A recreated Activity keeps the VM's access state; only a fresh launch prompts.
     if (savedInstanceState == null || vm.cardAccess == CardAccess.UNKNOWN) {
@@ -100,13 +91,14 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
     super.onResume()
     // A background auto-sync may have run while we were away; refresh the relative time.
     vm.updateLastSyncLabel()
-    // Back from the app's system settings page with access now granted.
-    if (vm.cardAccess != CardAccess.GRANTED && hasCardAccess()) onCardAccessGranted()
-  }
-
-  override fun onDestroy() {
-    super.onDestroy()
-    unregisterReceiver(syncProgressReceiver)
+    if (vm.cardAccess == CardAccess.GRANTED) return
+    if (hasCardAccess()) {
+      // Back from the app's system settings page.
+      onCardAccessGranted()
+    } else if (vm.cardAccess == CardAccess.ANKIDROID_MISSING && ankiDroidPermissionDefined()) {
+      // Back from the store with AnkiDroid installed.
+      requestCardAccess()
+    }
   }
 
   private fun hasCardAccess() =
@@ -132,16 +124,31 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
       }
       !ankiDroidPermissionDefined() -> {
         vm.cardAccess = CardAccess.ANKIDROID_MISSING
-        vm.setStatus("AnkiDroid not installed", StatusTone.ERROR)
       }
       vm.cardAccess == CardAccess.BLOCKED -> {
         openAppSettings()
       }
       else -> {
-        vm.setStatus("Waiting for card access permission…", StatusTone.NEUTRAL)
         cardAccessRequest.launch(ANKIDROID_PERMISSION)
       }
     }
+  }
+
+  private fun getAnkiDroid() {
+    val id = "details?id=$ANKIDROID_PACKAGE"
+    for (page in listOf("market://$id", "https://play.google.com/store/apps/$id")) {
+      try {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page)))
+        return
+      } catch (_: ActivityNotFoundException) {
+        // The next address may have an app that opens it.
+      }
+    }
+  }
+
+  private fun openWatchStore(watch: WatchState.WithoutApp) {
+    openStoreOnWatch(this, watch)
+    Toast.makeText(this, "Look at your watch", Toast.LENGTH_SHORT).show()
   }
 
   private fun openAppSettings() {
@@ -196,13 +203,9 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
     vm.loadDecks()
   }
 
-  /**
-   * Kick off the sync in [SyncService] (a foreground service) so it keeps running with a progress
-   * notification even if the app is backgrounded. Progress is mirrored back into the in-app bar via
-   * [syncProgressReceiver] while the Activity is alive.
-   */
+  /** Sync in [SyncService], which goes on when the app is left. */
   private fun triggerSyncToWatch() {
-    if (!vm.syncEnabled) return
+    if (!vm.canSync) return
     // Notification permission is runtime-gated on API 33+; ask so the background progress shows.
     if (
       Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -212,8 +215,7 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
       notificationRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
-    vm.onSyncStarting()
-    ContextCompat.startForegroundService(this, Intent(this, SyncService::class.java))
+    SyncService.start(this)
   }
 
   /** Copy the debug report to the clipboard so it can be pasted into a bug report. */

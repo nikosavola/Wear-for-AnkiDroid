@@ -31,13 +31,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -106,76 +103,36 @@ private fun AboutDialog(onDismiss: () -> Unit) {
   )
 }
 
-/**
- * Explains the sync model: what's pushed to the watch and how watch reviews return to AnkiDroid.
- * Bold section headings, hanging-indented bullets, and a little italic emphasis on two phrases.
- */
+private val SYNC_HELP =
+  listOf(
+    "To the watch" to
+      listOf(
+        "The phone reads your due cards from AnkiDroid and sends the decks you chose to the watch.",
+        "It does so when you tap Sync, when the watch asks for a deck, and every few hours by " +
+          "itself.",
+      ),
+    "On the watch" to
+      listOf(
+        "You can review for about a week without the phone. The watch schedules cards as Anki " +
+          "does, with your decks' options.",
+        "A card you forgot comes back before the deck is done.",
+      ),
+    "Back to AnkiDroid" to
+      listOf(
+        "The watch sends your answers soon after you stop, or once the phone is in reach. The " +
+          "phone enters them in AnkiDroid.",
+        "For AnkiDroid, a review happens when it arrives. After a few days without the phone, " +
+          "its intervals can differ a little from those you saw on the watch.",
+      ),
+    "Read-only mode" to
+      listOf(
+        "For trying the app out: the phone takes the answers from the watch, but doesn't enter " +
+          "them in AnkiDroid.",
+      ),
+  )
+
 @Composable
 private fun SyncHelpDialog(onDismiss: () -> Unit) {
-  val italic = SpanStyle(fontStyle = FontStyle.Italic)
-
-  // Bullet, with an optional phrase italicized in place.
-  fun bullet(text: String, emphasize: String? = null): AnnotatedString = buildAnnotatedString {
-    append(text)
-    if (emphasize != null) {
-      val i = text.indexOf(emphasize)
-      if (i >= 0) addStyle(italic, i, i + emphasize.length)
-    }
-  }
-  val sections =
-    listOf(
-      "Phone to watch" to
-        listOf(
-          bullet(
-            "The phone reads your due cards from AnkiDroid and sends the selected decks to the " +
-              "watch, compressed, over Bluetooth. Decks you leave unchecked are not synced.",
-          ),
-          bullet(
-            "A sync runs when you tap \"Sync to watch\", when the watch asks for a deck, and " +
-              "in the background if auto-sync is on.",
-          ),
-        ),
-      "Reviewing on the watch" to
-        listOf(
-          bullet(
-            "You review offline on the watch. Grades are stored on the watch and sent in a " +
-              "batch, not one card at a time.",
-          ),
-          bullet(
-            "Within a session the watch follows Anki's rules. A card graded onto a learning step, " +
-              "meaning an interval under a day, goes back into the queue so you see it again " +
-              "before the deck is done. Again always does this, and Hard and Good do it while " +
-              "the card is still in learning. An interval of a day or more graduates the card. " +
-              "Progress counts only graduated cards, so you cannot finish while lapses remain.",
-            emphasize = "you cannot finish while lapses remain",
-          ),
-          bullet(
-            "AnkiDroid computes the real schedule from the grades you send. The repeats during a " +
-              "session are only a local approximation for offline use.",
-            emphasize = "only a local approximation for offline use",
-          ),
-        ),
-      "Watch to phone to AnkiDroid" to
-        listOf(
-          bullet(
-            "The watch sends stored grades to the phone when a session finishes, when you tap " +
-              "\"Sync N Reviews\", and on the next background sync.",
-          ),
-          bullet(
-            "The phone writes them into AnkiDroid's scheduler, as if you had answered in " +
-              "AnkiDroid, then tells the watch to clear its stored grades.",
-          ),
-        ),
-      "Read-only mode" to
-        listOf(
-          bullet(
-            "When this is on in Settings, the phone accepts the watch's reviews and clears the " +
-              "watch's stored grades but leaves AnkiDroid unchanged. Use it to test without " +
-              "affecting your schedule.",
-          ),
-        ),
-    )
-
   AlertDialog(
     onDismissRequest = onDismiss,
     confirmButton = { TextButton(onClick = onDismiss) { Text("Got it") } },
@@ -185,19 +142,14 @@ private fun SyncHelpDialog(onDismiss: () -> Unit) {
         modifier = Modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        sections.forEach { (heading, bullets) ->
+        SYNC_HELP.forEach { (heading, paragraphs) ->
           Text(
             text = heading,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 6.dp),
+            modifier = Modifier.padding(top = 6.dp).semantics { heading() },
           )
-          bullets.forEach { b ->
-            Row {
-              Text("•  ", style = MaterialTheme.typography.bodyMedium)
-              Text(text = b, style = MaterialTheme.typography.bodyMedium)
-            }
-          }
+          paragraphs.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
       }
     },
@@ -322,8 +274,8 @@ private fun SettingsDialog(vm: PhoneViewModel) {
 
 /**
  * Debug info about the app, the AnkiDroid connection, the current settings, and the watch link,
- * shown when the status chip is tapped. Built off the main thread by the ViewModel, and copyable
- * for bug reports.
+ * shown from the menu or by a tap on the status chip. Built off the main thread by the ViewModel,
+ * and copyable for bug reports.
  */
 @Composable
 private fun ConnectionInfoDialog(vm: PhoneViewModel, actions: PhoneActions) {

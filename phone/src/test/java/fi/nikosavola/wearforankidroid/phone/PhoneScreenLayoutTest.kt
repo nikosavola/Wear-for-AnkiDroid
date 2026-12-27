@@ -1,6 +1,7 @@
 package fi.nikosavola.wearforankidroid.phone
 
 import android.app.Application
+import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
@@ -37,12 +38,15 @@ class PhoneScreenLayoutTest {
 
   private val decks = (1..40).map { DeckId(it.toLong()) to "Deck %02d".format(it) }
 
-  private fun viewModel(handle: SavedStateHandle = SavedStateHandle()) =
-    PhoneViewModel(ApplicationProvider.getApplicationContext<Application>(), handle).apply {
-      showDecks(decks + (DeckId(99L) to "Japani::Kaishi 1.5k"), emptyMap())
+  private fun viewModel(handle: SavedStateHandle = SavedStateHandle()): PhoneViewModel {
+    val app = ApplicationProvider.getApplicationContext<Application>()
+    markSynced(app)
+    return PhoneViewModel(app, handle).apply {
+      val all = decks + (DeckId(99L) to "Japani::Kaishi 1.5k")
+      showDecks(all, emptyMap(), all.associate { it.first to 3 })
       cardAccess = CardAccess.GRANTED
-      syncEnabled = true
     }
+  }
 
   private fun show(vm: PhoneViewModel, onSync: () -> Unit = {}) {
     composeRule.setContent { AnkiPhoneTheme { PhoneScreen(vm, PhoneActions(onSync = onSync)) } }
@@ -164,3 +168,11 @@ class PhoneScreenLayoutTest {
     assertEquals("Japani::Kaishi 1.5k", browsed)
   }
 }
+
+/** Leaves the set-up behind, as after a first sync. */
+internal fun markSynced(app: Application) =
+  app
+    .getSharedPreferences(PhoneSettings.PREFS, Context.MODE_PRIVATE)
+    .edit()
+    .putLong(DeckSync.KEY_LAST_SYNC_MS, System.currentTimeMillis())
+    .apply()

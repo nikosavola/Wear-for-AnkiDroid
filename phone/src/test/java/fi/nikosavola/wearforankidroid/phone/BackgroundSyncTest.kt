@@ -12,6 +12,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import fi.nikosavola.wearforankidroid.uitest.FakeWearable
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -31,6 +32,8 @@ class BackgroundSyncTest {
   private val context = ApplicationProvider.getApplicationContext<Context>()
 
   @Before fun setUp() = WorkManagerTestInitHelper.initializeTestWorkManager(context)
+
+  @After fun tearDown() = forgetSync()
 
   private fun ankiDroid() =
     Robolectric.setupContentProvider(FakeAnkiDroid::class.java, "com.ichi2.anki.flashcards").apply {
@@ -93,11 +96,19 @@ class BackgroundSyncTest {
 
     val result = runService()
 
-    assertEquals("Done: 1 decks, 1 cards.", result.extras.getString(Notification.EXTRA_TEXT))
+    assertEquals("Done: 1 deck, 1 card.", result.extras.getString(Notification.EXTRA_TEXT))
     assertFalse(result.flags and Notification.FLAG_ONGOING_EVENT != 0)
-    val told = shadowOf(context as android.app.Application).broadcastIntents.last()
-    assertTrue(told.getBooleanExtra(SyncService.EXTRA_DONE, false))
-    assertFalse(told.getBooleanExtra(SyncService.EXTRA_ERROR, true))
+    assertEquals(SyncState.Done("Done: 1 deck, 1 card."), SyncService.state.value)
+  }
+
+  @Test
+  fun `a sync without a watch in reach says that the cards wait for it`() {
+    ankiDroid()
+    link.nodes = emptyList()
+
+    val text = runService().extras.getString(Notification.EXTRA_TEXT)
+
+    assertEquals("Ready for the watch: 1 deck, 1 card. It gets them once it's in reach.", text)
   }
 
   @Test
@@ -107,16 +118,17 @@ class BackgroundSyncTest {
 
     val result = runService()
 
-    assertEquals("Sync failed", result.extras.getString(Notification.EXTRA_TEXT))
-    val told = shadowOf(context as android.app.Application).broadcastIntents.last()
-    assertTrue(told.getBooleanExtra(SyncService.EXTRA_ERROR, false))
+    val said = result.extras.getString(Notification.EXTRA_TEXT).orEmpty()
+    assertTrue(said, said.startsWith("Sync failed."))
+    assertEquals(SyncState.Failed(said), SyncService.state.value)
   }
 
   @Test
-  fun `without AnkiDroid the sync says there was nothing to do`() {
-    val text = runService().extras.getString(Notification.EXTRA_TEXT)
+  fun `without AnkiDroid the sync fails and says what to do`() {
+    val text = runService().extras.getString(Notification.EXTRA_TEXT).orEmpty()
 
-    assertEquals("Nothing to sync. AnkiDroid is not reachable.", text)
+    assertEquals(SyncState.Failed(text), SyncService.state.value)
+    assertTrue(text, "Open it once" in text)
   }
 
   /** Runs the service to its end and returns the notification it leaves. */
@@ -132,4 +144,8 @@ class BackgroundSyncTest {
     val manager = context.getSystemService(NotificationManager::class.java)
     return shadowOf(manager).allNotifications.single()
   }
+}
+
+internal fun forgetSync() {
+  (SyncService.state.value as? SyncState.Ended)?.let(SyncService::dismissResult)
 }
