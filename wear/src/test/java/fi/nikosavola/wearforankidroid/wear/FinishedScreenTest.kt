@@ -3,6 +3,7 @@ package fi.nikosavola.wearforankidroid.wear
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.wear.compose.material3.MaterialTheme
@@ -81,7 +82,7 @@ class FinishedScreenTest {
       onBackToDecks = { done += "decks" },
     )
     composeRule.onNodeWithText("Next: Spanish").performClick()
-    composeRule.onNodeWithText("Undo last grade").performClick()
+    composeRule.onNodeWithContentDescription("Undo last grade").performClick()
     composeRule.onNodeWithText("Decks").performClick()
     assertEquals(listOf("start 4", "undo", "decks"), done)
   }
@@ -99,6 +100,6 @@ class FinishedScreenTest {
     composeRule.onNodeWithText("All caught up").assertIsDisplayed()
     composeRule.onNodeWithText("Nice Job! 🎉").assertDoesNotExist()
     composeRule.onNodeWithText("REVIEWS").assertDoesNotExist()
-    composeRule.onNodeWithText("Undo last grade").assertDoesNotExist()
+    composeRule.onNodeWithContentDescription("Undo last grade").assertDoesNotExist()
   }
 }
