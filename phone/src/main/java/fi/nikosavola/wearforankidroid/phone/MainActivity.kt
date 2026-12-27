@@ -200,8 +200,7 @@ class MainActivity : ComponentActivity() {
       requestCardAccess()
       return
     }
-    Toast.makeText(this, "Refreshing decks from AnkiDroid…", Toast.LENGTH_SHORT).show()
-    vm.loadDecks()
+    vm.loadDecks(asked = true)
   }
 
   /** Sync in [SyncService], which goes on when the app is left. */

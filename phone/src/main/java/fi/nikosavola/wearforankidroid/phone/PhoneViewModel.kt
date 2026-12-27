@@ -129,6 +129,10 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
   // react.
   val deckSelection = mutableStateMapOf<DeckId, Boolean>()
 
+  /** While the decks are read for the first time, or because someone asked. */
+  var isLoadingDecks by mutableStateOf(false)
+    private set
+
   /** Why there are no decks, once that is known. */
   var noDecksReason by mutableStateOf<String?>(null)
     @VisibleForTesting internal set
@@ -232,15 +236,20 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
    * Load decks and due counts off the main thread once card-access permission is granted. Mirrors
    * the persisted selection so the checkboxes reflect what is synced.
    */
-  fun loadDecks() {
+  fun loadDecks(asked: Boolean = false) {
     viewModelScope.launch {
-      val listed = withContext(Dispatchers.IO) { bridge.fetchDeckList() }
-      val decks = listed.orEmpty()
-      showDecks(decks, withContext(Dispatchers.IO) { readSelection(decks) })
-      noDecksReason =
-        if (listed == null) "AnkiDroid didn't answer. Open it once, then try again." else null
-      // Due counts (if the provider exposes them) can be slow; load them after the tree is drawn.
-      deckCounts = withContext(Dispatchers.IO) { bridge.fetchDeckCounts() }
+      isLoadingDecks = asked || allDecks.isEmpty()
+      try {
+        val listed = withContext(Dispatchers.IO) { bridge.fetchDeckList() }
+        val decks = listed.orEmpty()
+        showDecks(decks, withContext(Dispatchers.IO) { readSelection(decks) })
+        noDecksReason =
+          if (listed == null) "AnkiDroid didn't answer. Open it once, then try again." else null
+        // Due counts (if the provider exposes them) can be slow; load them after the tree is drawn.
+        deckCounts = withContext(Dispatchers.IO) { bridge.fetchDeckCounts() }
+      } finally {
+        isLoadingDecks = false
+      }
     }
   }
 
