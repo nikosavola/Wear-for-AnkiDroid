@@ -38,9 +38,9 @@ private const val ABOVE_GRADES_DEG = -16f
 
 @Composable
 internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card: WearosCard) {
-  val cardStartTime = remember(card.id, card.ord) { System.currentTimeMillis() }
-  var isRevealed by remember(card.id, card.ord) { mutableStateOf(session.isRevealed()) }
-  var isAnswering by remember(card.id, card.ord) { mutableStateOf(false) }
+  val cardStartTime = remember { System.currentTimeMillis() }
+  var isRevealed by remember { mutableStateOf(session.isRevealed()) }
+  var isAnswering by remember { mutableStateOf(false) }
   val scrollState = rememberScrollState()
   val haptics = LocalHapticFeedback.current
 
@@ -51,13 +51,13 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
   // part after it so the answer view doesn't duplicate the front (whole back if no marker).
   // All the HTML passes for a card parse once in the background (ParsedCards prefetches the
   // upcoming ones), so the card-transition frame swaps already-built strings.
-  val parsed = remember(card.id, card.ord) { ParsedCards.parsed(card) }
+  val parsed = remember { ParsedCards.parsed(card) }
   val answerBack = parsed.answerBack
 
   // A {{type:Field}} card: the phone filled the back's typeans element with the expected answer,
   // which is both what the user should type against and the proof this card wants typing at all.
   val typeExpected = parsed.typeExpected
-  var typed by remember(card.id, card.ord) { mutableStateOf("") }
+  var typed by remember { mutableStateOf("") }
 
   // What the user typed, diffed against the expected answer by the core once revealed. Nothing
   // typed keeps the plain expected answer AnkiDroid shows.
@@ -73,13 +73,7 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
   val cleanFront = parsed.cleanFront
   val cleanBack = parsed.cleanBack
 
-  // TTS speaks when the card or reveal state changes.
-  LaunchedEffect(card.id, card.ord) { speak(cleanFront) }
-  LaunchedEffect(isRevealed) {
-    if (isRevealed) {
-      speak(cleanBack)
-    }
-  }
+  LaunchedEffect(isRevealed) { speak(if (isRevealed) cleanBack else cleanFront) }
 
   // Optionally hold the screen on for the duration of the review (opt-in; battery cost). The flag
   // is cleared when we leave the review screen.
@@ -92,14 +86,18 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
 
   // The field recreates unfocused per card; without this a stale focused flag would keep the
   // swipe/back gesture off for the next card's front.
-  DisposableEffect(card.id, card.ord) { onDispose { typeAnswerFocused = false } }
+  DisposableEffect(Unit) { onDispose { typeAnswerFocused = false } }
 
   // Asked again when the phone confirms answers, which ends the undo.
   val canUndo =
     remember(session, cardCompletedTrigger, outstandingAnswersCount) { session.canUndo() }
   val showClock = !settings.hideClock && atTop(scrollState)
-  PrefetchUpcomingImages(session, card.id, cardCompletedTrigger)
-  PrefetchUpcomingText(session, card.id, card.ord)
+  PrefetchUpcoming(session, card.id)
+  val progress: @Composable () -> Unit = {
+    if (!settings.hideProgress) {
+      ReviewProgress(session, curvedStyle, scrollState, clockShown = !settings.hideClock)
+    }
+  }
   ScreenScaffold(
     scrollState = scrollState,
     timeText = { if (showClock) TimeText() },
@@ -113,7 +111,6 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
   ) {
     if (!isRevealed) {
       ReviewFront(
-        session,
         card,
         displayFront,
         cleanFront,
@@ -121,9 +118,7 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
         scrollState,
         fontScale = settings.fontScale,
         cardFont = settings.cardFont,
-        showProgress = !settings.hideProgress,
-        clockShown = !settings.hideClock,
-        progressTrigger = cardCompletedTrigger,
+        progress = progress,
         onUndo = { undoLastAnswer(session) }.takeIf { canUndo },
         typeExpected = typeExpected,
         typed = typed,
@@ -135,29 +130,25 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
       }
     } else {
       ReviewAnswer(
-        session,
         card,
         displayFront,
         displayBack,
         cleanFront,
         cleanBack,
         scrollState,
-        cardStartTime,
         gradeEnabled = !isAnswering,
         fontScale = settings.fontScale,
         cardFont = settings.cardFont,
         coloredButtons = settings.coloredGradeButtons,
-        showProgress = !settings.hideProgress,
-        clockShown = !settings.hideClock,
-        progressTrigger = cardCompletedTrigger,
-        curvedStyle = curvedStyle,
+        progress = progress,
         // The back bitmap shows the nothing-typed answer; a diff must not sit under it.
         suppressBackImage = typedDiff != null,
-      ) { ease, duration ->
+      ) { ease ->
         if (!isAnswering) {
           isAnswering = true
           // A short haptic tick confirms the grade without looking.
           haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+          val duration = System.currentTimeMillis() - cardStartTime
           answerCardSafely(session, ease, duration) { isAnswering = false }
         }
       }

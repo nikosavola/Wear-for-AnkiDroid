@@ -129,8 +129,6 @@ internal class CollectionSession(
   override fun upcomingCards(count: UInt): List<WearosCard> =
     state.cards.drop(1).take(count.toInt()).map { it.card }
 
-  override fun upcomingCardIds(count: UInt): List<Long> = upcomingCards(count).map { it.id }
-
   private fun StudyCard.toWearosCard(): WearosCard {
     val fields =
       if (TYPE_ANSWER in frontHtml) {

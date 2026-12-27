@@ -579,7 +579,8 @@ fn undo_after_a_waiting_learning_card_gave_way_restores_the_graded_card() {
     let session = ReviewSession::from_pool(1, now_ms, 0).unwrap();
     session.answer_card(3, 1_000).unwrap();
     assert_eq!(session.undo_last_answer().unwrap().unwrap().id, 1);
-    assert_eq!(session.upcoming_card_ids(9), [2], "the requeued copy is gone again");
+    let upcoming: Vec<i64> = session.upcoming_cards(9).iter().map(|c| c.id).collect();
+    assert_eq!(upcoming, [2], "the requeued copy is gone again");
 }
 
 #[test]
