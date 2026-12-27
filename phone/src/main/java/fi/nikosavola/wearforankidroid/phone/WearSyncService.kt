@@ -10,23 +10,8 @@ import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
-import uniffi.wearos_core.WearosAnswer
+import uniffi.wearos_core.WearosDueBatch
 import uniffi.wearos_core.deserializeAnswers
-
-/**
- * Decide the outcome of a received batch. An empty batch gives [WriteBackOutcome.NONE] without
- * calling [writeBack]. Otherwise the outcome comes from [writeBack]: `settled` ids (applied, or
- * terminally unmatched) are cleared from the watch buffer, and `unplaced` ids are reported back so
- * the watch counts a real failed placement. A transient write failure settles nothing, so the
- * caller sends no clear_answers, because clearing a grade that was not applied would silently drop
- * the user's review. Split out of [WearSyncService.processAnswers] so this guard is unit-testable
- * without the GMS node and message clients.
- */
-internal fun writeBackOutcome(
-  answers: List<WearosAnswer>,
-  readOnly: Boolean,
-  writeBack: (List<WearosAnswer>, Boolean) -> WriteBackOutcome,
-): WriteBackOutcome = if (answers.isEmpty()) WriteBackOutcome.NONE else writeBack(answers, readOnly)
 
 class WearSyncService : WearableListenerService() {
   companion object {
@@ -38,6 +23,8 @@ class WearSyncService : WearableListenerService() {
     private const val PATH_REQUEST_DECK = "/request_deck"
     private const val PATH_REQUEST_DECKS = "/request_decks"
     private const val PATH_REQUEST_NEW = "/request_new"
+    private const val TODAY_LIMIT = 20
+    private const val DEFAULT_NEW_CARDS = 10
   }
 
   private lateinit var bridge: AnkiDroidBridge
@@ -96,37 +83,34 @@ class WearSyncService : WearableListenerService() {
     // the fast batch send but before syncBitmapsForBatch finished, so card images never reached the
     // watch. Mirrors the /answers handshake fix in onDataChanged.
     when (messageEvent.path) {
-      PATH_REQUEST_DECK -> runBlocking { handleRequestDeck(messageEvent) }
+      PATH_REQUEST_DECK -> runBlocking { handleRequestDeck(String(messageEvent.data)) }
       PATH_REQUEST_DECKS -> runBlocking { handleRequestDecks() }
-      PATH_REQUEST_NEW -> runBlocking { handleRequestNew(messageEvent) }
+      PATH_REQUEST_NEW -> runBlocking { handleRequestNew(String(messageEvent.data)) }
     }
   }
 
-  /** A single deck's multi-day due pool, so the watch can keep reviewing offline for days. */
-  private suspend fun handleRequestDeck(messageEvent: MessageEvent) {
-    val deckId =
-      try {
-        String(messageEvent.data).toLong()
-      } catch (e: Exception) {
-        Log.e(TAG, "Malformed deck selection request payload: ${e.message}")
-        return
-      }
-    Log.i(TAG, "Smartwatch requested card batch sync for deck ID: $deckId")
-    try {
-      val batch = bridge.fetchDuePool(deckId = DeckId(deckId), todayLimit = 20) ?: return
-      Log.d(TAG, "Fetched ${batch.cards.size} pooled cards dynamically.")
-      DeckSync.pushDueBatch(this, batch)
-      Log.i(TAG, "Successfully synced requested deck $deckId back to watch!")
+  /** A deck's cards for the next days. The payload is the deck id. */
+  private suspend fun handleRequestDeck(payload: String) =
+    sendDeck(payload) { bridge.fetchDuePool(it, todayLimit = TODAY_LIMIT) }
 
-      // Sync card bitmaps independently, path-separated, asynchronously. Only the near horizon is
-      // worth rendering: bitmaps are the expensive leg over Bluetooth, so a whole week up front
-      // would flood the Data Layer for cards the watch won't reach for days.
-      renderer.syncBitmapsForBatch(
-        bitmapHorizonBatch(batch, bridge.todayDayIndex()),
-        bridge::noteTypeCss,
-      )
+  /** A deck with more new cards than its daily limit allows. The payload is "deckId:count". */
+  private suspend fun handleRequestNew(payload: String) {
+    val count = payload.substringAfter(':', "").toIntOrNull() ?: DEFAULT_NEW_CARDS
+    sendDeck(payload.substringBefore(':')) { bridge.fetchNewCards(it, limit = count) }
+  }
+
+  private suspend fun sendDeck(id: String, fetch: (DeckId) -> WearosDueBatch?) {
+    val deckId = id.toLongOrNull()
+    if (deckId == null) {
+      Log.e(TAG, "The watch asked for a deck without an id")
+      return
+    }
+    try {
+      val batch = fetch(DeckId(deckId)) ?: return
+      DeckSync.pushDeck(this, batch, bridge, renderer)
+      Log.i(TAG, "Sent deck $deckId with ${batch.cards.size} cards to the watch.")
     } catch (e: Exception) {
-      Log.e(TAG, "Failed to compile and sync requested deck $deckId: ${e.message}", e)
+      Log.e(TAG, "Failed to send deck $deckId: ${e.message}", e)
     }
   }
 
@@ -143,34 +127,6 @@ class WearSyncService : WearableListenerService() {
     }
   }
 
-  /** N new cards ahead of the daily queue limit; payload is "deckId:count". */
-  private suspend fun handleRequestNew(messageEvent: MessageEvent) {
-    val parts = String(messageEvent.data).split(":")
-    val deckId =
-      try {
-        parts[0].toLong()
-      } catch (e: Exception) {
-        Log.e(TAG, "Malformed request_new payload: ${e.message}")
-        return
-      }
-    val count = parts.getOrNull(1)?.toIntOrNull() ?: 10
-    Log.i(TAG, "Smartwatch requested $count new cards for deck ID: $deckId")
-    try {
-      val batch = bridge.fetchNewCards(deckId = DeckId(deckId), limit = count) ?: return
-      Log.d(TAG, "Fetched ${batch.cards.size} new cards for '${redact(batch.deckName)}'.")
-      DeckSync.pushDueBatch(this, batch)
-      Log.i(TAG, "Synced ${batch.cards.size} new cards for deck $deckId back to watch.")
-
-      // Sync card bitmaps independently, path-separated, asynchronously
-      renderer.syncBitmapsForBatch(
-        bitmapHorizonBatch(batch, bridge.todayDayIndex()),
-        bridge::noteTypeCss,
-      )
-    } catch (e: Exception) {
-      Log.e(TAG, "Failed to fetch/sync new cards for deck $deckId: ${e.message}", e)
-    }
-  }
-
   private suspend fun processAnswers(bytes: ByteArray) {
     try {
       Log.d(TAG, "Deserializing watch answers via Rust core...")
@@ -181,7 +137,7 @@ class WearSyncService : WearableListenerService() {
       val readOnly =
         getSharedPreferences(PhoneSettings.PREFS, Context.MODE_PRIVATE)
           .getBoolean(PhoneSettings.KEY_READ_ONLY, false)
-      val outcome = writeBackOutcome(answers, readOnly) { a, r -> bridge.writeAnswersBack(a, r) }
+      val outcome = bridge.writeAnswersBack(answers, readOnly)
 
       if (outcome.settled.isNotEmpty()) {
         sendToConnectedNodes(PATH_CLEAR_ANSWERS, outcome.settled.joinToString(","))

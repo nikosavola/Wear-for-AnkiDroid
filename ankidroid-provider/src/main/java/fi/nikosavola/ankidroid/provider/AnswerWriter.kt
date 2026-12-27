@@ -58,6 +58,7 @@ internal class AnswerWriter(
         remaining.add(a)
       }
     }
+    if (remaining.isEmpty()) return WriteBackOutcome(settledIds, emptyList())
 
     // rslib rejects a ReviewInfo update only while its study queues are built ("not at top of
     // queue"). The provider swallows that rejection and still reports a row, while rslib spends
