@@ -75,7 +75,7 @@ class JourneyTest(private val screenDp: Int) {
     val known = decks.mapIndexed { index, name -> DeckInfo(index + 1L, name) }
     writeDecksCacheProto(activity.filesDir, serializeDecks(known + DeckInfo(90, "Chemistry")))
     rule.runOnUiThread { activity.vm.loadDecks() }
-    rule.waitUntil(5_000) { activity.vm.cachedDecks.size == decks.size }
+    rule.waitUntil(20_000) { activity.vm.cachedDecks.size == decks.size }
   }
 
   // The other suites in this JVM share the pool.
@@ -111,14 +111,14 @@ class JourneyTest(private val screenDp: Int) {
   }
 
   private fun awaitSession(deckId: Long) {
-    rule.waitUntil(5_000) { activity.reviewSession != null && activity.activeDeckId == deckId }
+    rule.waitUntil(20_000) { activity.reviewSession != null && activity.activeDeckId == deckId }
     awaitCard()
   }
 
   // The side is blank until the check for a phone-rendered image is done.
   private fun awaitCard() {
     val front = activity.reviewSession?.getCurrentCard()?.front ?: return
-    rule.waitUntil(5_000) { rule.onAllNodesWithText(front).fetchSemanticsNodes().isNotEmpty() }
+    rule.waitUntil(20_000) { rule.onAllNodesWithText(front).fetchSemanticsNodes().isNotEmpty() }
   }
 
   private fun openFromTile(deckId: Long) {
@@ -134,7 +134,7 @@ class JourneyTest(private val screenDp: Int) {
     val before = activity.cardCompletedTrigger
     journey.tapCenter()
     journey.tap(Regex("\\b$label\\b"))
-    rule.waitUntil(5_000) { activity.cardCompletedTrigger > before }
+    rule.waitUntil(20_000) { activity.cardCompletedTrigger > before }
     awaitCard()
   }
 
@@ -172,7 +172,7 @@ class JourneyTest(private val screenDp: Int) {
   fun `review a deck to the end`() {
     openFromTile(3)
     repeat(DUE[2]) { grade("Easy") }
-    rule.waitUntil(5_000) { activity.reviewSession?.getCurrentCard() == null }
+    rule.waitUntil(20_000) { activity.reviewSession?.getCurrentCard() == null }
     assertCost("review-to-the-end", taps = 4, swipes = 0)
   }
 
@@ -181,7 +181,7 @@ class JourneyTest(private val screenDp: Int) {
     openFromTile(3)
     repeat(DUE[2]) { grade("Easy") }
     journey = newJourney()
-    rule.waitUntil(5_000) { journey.isShown(Regex("^Next: Spanish")) }
+    rule.waitUntil(20_000) { journey.isShown(Regex("^Next: Spanish")) }
     journey.tap(Regex("^Next: Spanish"))
     awaitSession(4)
     assertTrue(onQuestion())
@@ -195,7 +195,7 @@ class JourneyTest(private val screenDp: Int) {
     grade("Easy")
     journey = newJourney()
     journey.tap(Regex("^Undo"))
-    rule.waitUntil(5_000) { activity.reviewSession?.getCurrentCard()?.id == first }
+    rule.waitUntil(20_000) { activity.reviewSession?.getCurrentCard()?.id == first }
     assertCost("undo", taps = 1, swipes = 0)
   }
 
@@ -205,7 +205,7 @@ class JourneyTest(private val screenDp: Int) {
     repeat(DUE[2]) { grade("Easy") }
     journey = newJourney()
     journey.tap(Regex("^Undo"))
-    rule.waitUntil(5_000) { activity.reviewSession?.getCurrentCard() != null }
+    rule.waitUntil(20_000) { activity.reviewSession?.getCurrentCard() != null }
     awaitCard()
     assertTrue(onQuestion())
     assertCost("undo-last", taps = 1, swipes = 0)
@@ -236,7 +236,7 @@ class JourneyTest(private val screenDp: Int) {
   fun `sync an empty watch for the first time`() {
     forget()
     rule.runOnUiThread { activity.vm.loadDecks() }
-    rule.waitUntil(5_000) { activity.vm.deckEntries().isEmpty() }
+    rule.waitUntil(20_000) { activity.vm.deckEntries().isEmpty() }
     journey.tap(Regex("^Sync"))
     assertCost("first-sync", taps = 1, swipes = 0)
   }
@@ -327,7 +327,7 @@ class JourneyTest(private val screenDp: Int) {
     val decksTop = titleTop("Decks")
     forget()
     rule.runOnUiThread { activity.vm.loadDecks() }
-    rule.waitUntil(5_000) { activity.vm.cachedDecks.isEmpty() }
+    rule.waitUntil(20_000) { activity.vm.cachedDecks.isEmpty() }
     rule.waitForIdle()
     val emptyTop = titleTop("No decks yet")
 

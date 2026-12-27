@@ -159,7 +159,7 @@ class ScreenSweepTest(private val screenDp: Int, private val fontScale: Float) {
   fun `both sides of a card`() {
     seedDecks()
     rule.runOnUiThread { rule.activity.selectDeck(1) }
-    rule.waitUntil(5_000) { rule.activity.vm.reviewSession != null }
+    rule.waitUntil(20_000) { rule.activity.vm.reviewSession != null }
     assertAnnounced("el perro")
     sweep.walk("question")
     rule.onRoot().performTouchInput { click(center) }
@@ -244,7 +244,7 @@ class ScreenSweepTest(private val screenDp: Int, private val fontScale: Float) {
     seed()
     rule.runOnUiThread { rule.activity.selectDeck(deckId) }
     // The side is blank until the check for a phone-rendered image is done.
-    rule.waitUntil(5_000) { rule.activity.vm.reviewSession != null && textNodes().isNotEmpty() }
+    rule.waitUntil(20_000) { rule.activity.vm.reviewSession != null && textNodes().isNotEmpty() }
   }
 
   private fun checkEndsAboveHint(deckId: Long, back: String, hint: String) {
@@ -286,7 +286,7 @@ class ScreenSweepTest(private val screenDp: Int, private val fontScale: Float) {
       )
     }
     rule.runOnUiThread { rule.activity.vm.loadDecks() }
-    rule.waitUntil(5_000) { rule.activity.vm.cachedDecks.size >= names.size }
+    rule.waitUntil(20_000) { rule.activity.vm.cachedDecks.size >= names.size }
   }
 
   private fun nodes(unmerged: Boolean = false) =

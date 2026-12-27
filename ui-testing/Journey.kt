@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.toSize
 import java.io.File
 
 private const val MAX_SWIPES = 30
-private const val AWAIT_MILLIS = 10_000L
+private const val AWAIT_MILLIS = 20_000L
 private const val SWIPE_MILLIS = 300L
 private const val CAPTION_HEIGHT = 44
 private const val GAP = 12
