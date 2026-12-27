@@ -72,6 +72,11 @@ android {
     getByName("test") { kotlin.directories.add("../ui-testing") }
   }
 
+  lint {
+    // Warns about the old fragment library that Play services brings. The app has no fragments.
+    disable += "InvalidFragmentVersionForActivityResult"
+  }
+
   testOptions {
     unitTests {
       isIncludeAndroidResources = true
@@ -107,8 +112,6 @@ dependencies {
   implementation(libs.kotlin.stdlib)
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)
-  implementation(libs.androidx.appcompat)
-  implementation(libs.material)
 
   // Jetpack Compose (Material 3), which hosts the animated deck tree.
   implementation(libs.androidx.activity.compose)

@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,7 +26,7 @@ import kotlinx.coroutines.launch
 
 private const val WATCH_CHECK_MS = 5_000L
 
-class MainActivity : androidx.appcompat.app.AppCompatActivity() {
+class MainActivity : ComponentActivity() {
   // UI state + light orchestration live in the ViewModel (survives config changes); this Activity
   // is just the framework boundary (permissions, service start, clipboard).
   private val vm: PhoneViewModel by viewModels()
