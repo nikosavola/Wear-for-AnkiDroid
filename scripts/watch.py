@@ -36,6 +36,7 @@ from pathlib import Path
 PKG = "fi.nikosavola.wearforankidroid"
 ADB = Path(os.environ.get("ANDROID_HOME", Path.home() / "Library/Android/sdk")) / "platform-tools/adb"
 MAX_SCROLLS = 15
+DUMP_TRIES = 5
 SETTLE_S = 1.2
 
 
@@ -56,9 +57,15 @@ class Watch:
 
     def elements(self) -> list[tuple[str, bool, tuple[int, int, int, int]]]:
         """Label, whether it can be tapped, and bounds of everything labelled on screen."""
-        self.shell("uiautomator dump /sdcard/ui.xml >/dev/null 2>&1")
+        # It writes no file while something on the screen keeps moving.
+        dump = "rm -f {0}; uiautomator dump {0} >/dev/null 2>&1; cat {0} 2>/dev/null; true"
+        for _ in range(DUMP_TRIES):
+            if xml := self.adb("exec-out", dump.format("/sdcard/ui.xml")):
+                break
+        else:
+            sys.exit("the screen never came to rest")
         found = []
-        for node in ET.fromstring(self.adb("exec-out", "cat", "/sdcard/ui.xml")).iter("node"):
+        for node in ET.fromstring(xml).iter("node"):
             label = node.get("content-desc") or node.get("text")
             if label:
                 x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
