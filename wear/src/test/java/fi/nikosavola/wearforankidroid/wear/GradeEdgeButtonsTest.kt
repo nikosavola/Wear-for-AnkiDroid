@@ -210,7 +210,7 @@ class GradeEdgeButtonsTest {
     composeRule.waitForIdle()
     val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
     val fills =
-      gradeSpecs(card(4)).map { it.color.copy(alpha = PILL_FILL_ALPHA).compositeOver(Color.Black) }
+      gradeSpecs(4).map { it.color.copy(alpha = PILL_FILL_ALPHA).compositeOver(Color.Black) }
     val center = bitmap.width / 2f
     var tapped = 0
     for (degrees in -80..80 step 2) {

@@ -1,31 +1,21 @@
 package fi.nikosavola.wearforankidroid.wear
 
 import androidx.compose.ui.graphics.Color
-import uniffi.wearos_core.WearosCard
 
+private const val EASE_HARD = 2
 internal const val EASE_GOOD = 3
 
-/** A grade button: its label, chip color, and the Anki ease it answers with. */
+/** A grade button: its label, color, and the Anki ease it answers with. */
 data class GradeSpec(val text: String, val color: Color, val ease: Int)
 
-/**
- * The grade buttons for a card, matching Anki's ease scheme: 3-button cards (learning/new) drop
- * "Hard", so their eases are Again/Good/Easy = 1/3/4; 4-button cards use Again/Hard/Good/Easy =
- * 1/2/3/4. Ease 2 is therefore reachable only on 4-button cards. Pure so the mapping is
- * unit-tested.
- */
-fun gradeSpecs(card: WearosCard): List<GradeSpec> =
-  if (card.buttonCount == 3) {
-    listOf(
-      GradeSpec("Again", Color(0xFFEF5350), 1),
-      GradeSpec("Good", Color(0xFF66BB6A), EASE_GOOD),
-      GradeSpec("Easy", Color(0xFF42A5F5), 4),
-    )
-  } else {
-    listOf(
-      GradeSpec("Again", Color(0xFFEF5350), 1),
-      GradeSpec("Hard", Color(0xFFFFA726), 2),
-      GradeSpec("Good", Color(0xFF66BB6A), EASE_GOOD),
-      GradeSpec("Easy", Color(0xFF42A5F5), 4),
-    )
-  }
+private val GRADES =
+  listOf(
+    GradeSpec("Again", Color(0xFFEF5350), 1),
+    GradeSpec("Hard", Color(0xFFFFA726), EASE_HARD),
+    GradeSpec("Good", Color(0xFF66BB6A), EASE_GOOD),
+    GradeSpec("Easy", Color(0xFF42A5F5), 4),
+  )
+
+/** The grades of a card. One with three buttons, new or in learning, has no Hard. */
+fun gradeSpecs(buttonCount: Int): List<GradeSpec> =
+  if (buttonCount == 3) GRADES.filter { it.ease != EASE_HARD } else GRADES
