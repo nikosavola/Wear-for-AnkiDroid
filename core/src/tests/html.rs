@@ -266,10 +266,7 @@ fn test_html_for_display_malformed() {
 }
 
 #[test]
-fn test_answer_html_no_false_marker() {
-    // A literal "id=answer" inside text, not a tag, still splits at the next '>'. This pins the
-    // behaviour so a change is deliberate.
+fn test_answer_html_splits_at_the_first_marker() {
     assert_eq!(answer_html("front<hr id=answer>".to_string()), "");
-    // Multiple markers: split at the first.
     assert_eq!(answer_html("Q<hr id=answer>A1<hr id=answer>A2".to_string()), "A1<hr id=answer>A2");
 }

@@ -5,6 +5,7 @@
 //! `.cloze`. Rules for the card itself (`.card { color: black }`) are left out, as AnkiDroid's own
 //! night mode overrides them.
 
+use crate::util::strip_delimited;
 use std::collections::HashMap;
 use std::fmt::Write;
 
@@ -88,7 +89,7 @@ pub fn inline_card_css(html: String, css: String, ord: u32) -> String {
 }
 
 fn parse_rules(css: &str, card_number: u32) -> Vec<Rule> {
-    let css = strip_comments(css);
+    let css = strip_delimited(css, "/*", "*/");
     let mut rules = Vec::new();
     let mut rest = css.as_str();
     let mut order = 0;
@@ -129,7 +130,6 @@ fn parse_rules(css: &str, card_number: u32) -> Vec<Rule> {
         }
         rest = &rest[body_start + close + 1..];
     }
-    rules.sort_by_key(|r| (r.specificity, r.order));
     rules
 }
 
@@ -408,20 +408,6 @@ fn with_inline_style(tag: &str, color: Option<&str>, font_size: Option<FontSize>
     let end = if tag.ends_with("/>") { tag.len() - 2 } else { tag.len() - 1 };
     let joined = [color, font_size].into_iter().flatten().collect::<Vec<_>>().join(";");
     format!("{} style=\"{}\"{}", &tag[..end], joined, &tag[end..])
-}
-
-fn strip_comments(css: &str) -> String {
-    let mut out = String::with_capacity(css.len());
-    let mut rest = css;
-    while let Some(start) = rest.find("/*") {
-        out.push_str(&rest[..start]);
-        match rest[start + 2..].find("*/") {
-            Some(end) => rest = &rest[start + 2 + end + 2..],
-            None => return out,
-        }
-    }
-    out.push_str(rest);
-    out
 }
 
 /// CSS named colours.
