@@ -14,6 +14,7 @@ too. The user is "user" and the password "pass". Everything is gone once it stop
 import argparse
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -39,6 +40,8 @@ class AnkiServer:
         with socket.socket() as probe:
             if probe.connect_ex(("127.0.0.1", self.port)) == 0:
                 sys.exit(f"port {self.port} is in use, pick another with --port")
+        # Otherwise the server outlives a script that is told to stop.
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit())
         self.process = subprocess.Popen(
             [sys.executable, "-m", "anki.syncserver"],
             env=os.environ
