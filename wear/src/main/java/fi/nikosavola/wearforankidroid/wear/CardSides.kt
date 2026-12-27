@@ -429,7 +429,8 @@ internal fun BoxScope.ReviewAnswer(
           .height(1.dp)
           .background(Color.DarkGray),
     )
-    Box(
+    // At large text the grades belong to what has to come into view.
+    Column(
       Modifier.onPlaced {
         val top = it.positionInParent().y.roundToInt()
         answerBounds = top..top + it.size.height
@@ -445,16 +446,16 @@ internal fun BoxScope.ReviewAnswer(
         forceNative = suppressBackImage,
         modifier = Modifier.fillMaxWidth(),
       )
-    }
-    if (largeText) {
-      GradeButtonList(
-        card = card,
-        enabled = gradeEnabled,
-        colored = coloredButtons,
-        pinch = pinch,
-        onGrade = onGrade,
-        modifier = Modifier.padding(top = 12.dp),
-      )
+      if (largeText) {
+        GradeButtonGrid(
+          card = card,
+          enabled = gradeEnabled,
+          colored = coloredButtons,
+          pinch = pinch,
+          onGrade = onGrade,
+          modifier = Modifier.padding(top = 12.dp),
+        )
+      }
     }
   }
   if (largeText) {

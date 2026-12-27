@@ -5,16 +5,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -51,11 +57,12 @@ import androidx.wear.compose.foundation.background
 import androidx.wear.compose.foundation.curvedColumn
 import androidx.wear.compose.foundation.curvedRow
 import androidx.wear.compose.foundation.padding
-import androidx.wear.compose.material3.Button
-import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.ButtonGroup
 import androidx.wear.compose.material3.LocalTextStyle
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.TextButton
+import androidx.wear.compose.material3.TextButtonDefaults
 import androidx.wear.compose.material3.curvedText
 import androidx.wear.compose.material3.onehandedgesture.OneHandedGestureClickIndicator
 import kotlin.math.atan2
@@ -84,6 +91,7 @@ private const val PILL_END_SLACK_DEG = 6f
 // Tint of the pill fill over the background. Kept low so the full-strength grade color on top
 // clears 4.5:1 even for Again's red.
 internal const val PILL_FILL_ALPHA = 0.2f
+private const val PILL_PRESSED_ALPHA = 0.5f
 
 /**
  * Whether the review screen lays everything out in the scrolling column instead of along the bezel.
@@ -130,9 +138,9 @@ internal fun besideGoodPill(card: WearosCard, size: Dp): DpOffset {
 private fun intervalLabels(card: WearosCard, grades: List<GradeSpec>): List<String> =
   card.nextReviewTimes.takeIf { it.size == grades.size }.orEmpty()
 
-/** The grades as full-width buttons for large text, stacked below the answer. */
+/** The grades as two rows of ordinary buttons for large text, below the answer. */
 @Composable
-internal fun GradeButtonList(
+internal fun GradeButtonGrid(
   card: WearosCard,
   enabled: Boolean,
   colored: Boolean,
@@ -142,30 +150,60 @@ internal fun GradeButtonList(
 ) {
   val grades = remember(card.buttonCount) { gradeSpecs(card.buttonCount) }
   val labels = intervalLabels(card, grades)
-  val neutral = MaterialTheme.colorScheme.onSurfaceVariant
-  val background = MaterialTheme.colorScheme.background
+  val nameLine = MaterialTheme.typography.labelMedium.lineHeight
+  val intervalLine = MaterialTheme.typography.labelSmall.lineHeight
+  val height = with(LocalDensity.current) { nameLine.toDp() + intervalLine.toDp() } + 16.dp
   Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    grades.forEachIndexed { i, g ->
-      val tint = if (colored) g.color else neutral
-      Button(
-        onClick = { onGrade(g.ease) },
-        enabled = enabled,
-        colors =
-          ButtonDefaults.buttonColors(
-            containerColor = tint.copy(alpha = PILL_FILL_ALPHA).compositeOver(background),
-            contentColor = tint,
-            secondaryContentColor = tint,
-          ),
-        modifier = Modifier.fillMaxWidth(),
-        secondaryLabel = labels.getOrNull(i)?.let { label -> { Text(label) } },
-        label = {
-          if (g.ease == EASE_GOOD) {
-            OneHandedGestureClickIndicator(pinch.configuration, pinch.indicator) { Text(g.text) }
-          } else {
-            Text(g.text)
-          }
-        },
-      )
+    for (row in grades.indices.chunked(2)) {
+      ButtonGroup(Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
+        for (i in row) {
+          val interactions = remember { MutableInteractionSource() }
+          GradeButton(
+            onClick = { onGrade(grades[i].ease) },
+            grade = grades[i],
+            interval = labels.getOrNull(i),
+            enabled = enabled,
+            colored = colored,
+            pinch = pinch.takeIf { grades[i].ease == EASE_GOOD },
+            interactions = interactions,
+            modifier = Modifier.weight(1f).height(height).animateWidth(interactions),
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun GradeButton(
+  onClick: () -> Unit,
+  grade: GradeSpec,
+  interval: String?,
+  enabled: Boolean,
+  colored: Boolean,
+  pinch: Pinch?,
+  interactions: MutableInteractionSource,
+  modifier: Modifier = Modifier,
+) {
+  val tint = if (colored) grade.color else MaterialTheme.colorScheme.onSurfaceVariant
+  val container = tint.copy(PILL_FILL_ALPHA).compositeOver(MaterialTheme.colorScheme.background)
+  TextButton(
+    onClick = onClick,
+    enabled = enabled,
+    colors =
+      TextButtonDefaults.filledTextButtonColors(containerColor = container, contentColor = tint),
+    shapes = TextButtonDefaults.animatedShapes(),
+    interactionSource = interactions,
+    modifier = modifier,
+  ) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+      val name = @Composable { Text(grade.text, style = MaterialTheme.typography.labelMedium) }
+      if (pinch == null) {
+        name()
+      } else {
+        OneHandedGestureClickIndicator(pinch.configuration, pinch.indicator) { name() }
+      }
+      if (interval != null) Text(interval, style = MaterialTheme.typography.labelSmall)
     }
   }
 }
@@ -200,6 +238,7 @@ fun GradeEdgeButtons(
   val background = MaterialTheme.colorScheme.background
   val radiusDp = LocalConfiguration.current.screenWidthDp / 2f
   val pillSweep = pillSweepDeg(radiusDp)
+  var pressedPill by remember { mutableStateOf<Int?>(null) }
   // The handler sits on this root Box because Compose only shares a gesture with the node's direct
   // siblings, here the scrolling answer. It never consumes the down, so everything else on the
   // screen sees the gesture as before; a drag that scrolls consumes the moves and cancels the tap.
@@ -220,9 +259,11 @@ fun GradeEdgeButtons(
               count = grades.size,
             )
           val pressed = pillUnder(awaitFirstDown()) ?: return@awaitEachGesture
-          val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+          pressedPill = pressed
+          val up = waitForUpOrCancellation()
+          pressedPill = null
           // Sliding onto another pill before lifting is not a clear choice of either.
-          if (pillUnder(up) != pressed) return@awaitEachGesture
+          if (up == null || pillUnder(up) != pressed) return@awaitEachGesture
           up.consume()
           onGrade(grades[pressed].ease)
         }
@@ -267,14 +308,18 @@ fun GradeEdgeButtons(
             modifier =
               CurvedModifier.angularSize(pillSweep)
                 .background(
-                  color = pill.copy(alpha = PILL_FILL_ALPHA).compositeOver(background),
+                  color =
+                    pill
+                      .copy(alpha = if (i == pressedPill) PILL_PRESSED_ALPHA else PILL_FILL_ALPHA)
+                      .compositeOver(background),
                   cap = StrokeCap.Butt,
                 )
                 .padding(radial = 4.dp),
           ) {
-            curvedText(text = g.text, color = pill, fontSize = 13.sp, style = labelStyle)
+            val text = if (i == pressedPill) Color.White else pill
+            curvedText(text = g.text, color = text, fontSize = 13.sp, style = labelStyle)
             labels.getOrNull(i)?.let { label ->
-              curvedText(text = label, color = pill, fontSize = 12.sp, style = labelStyle)
+              curvedText(text = label, color = text, fontSize = 12.sp, style = labelStyle)
             }
           }
         }
