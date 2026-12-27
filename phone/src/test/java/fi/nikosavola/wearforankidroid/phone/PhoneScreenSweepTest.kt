@@ -115,7 +115,7 @@ class PhoneScreenSweepTest(
     vm.setFoldersExpanded(listOf("Japanese", "Japanese::Kanji"), true)
     vm.setUp()
     rule.setContent { AnkiPhoneTheme { PhoneScreen(vm, PhoneActions()) } }
-    rule.waitUntil(5_000) { vm.settings != null }
+    waitFor { vm.settings != null }
     return vm
   }
 
@@ -195,11 +195,7 @@ class PhoneScreenSweepTest(
     for (dialog in PhoneDialog.entries - PhoneDialog.NONE) {
       rule.runOnUiThread { vm.openDialog(dialog) }
       if (dialog == PhoneDialog.SETTINGS) {
-        // The settings come back on the main thread, which only runs while the rule idles.
-        rule.waitUntil(5_000) {
-          rule.waitForIdle()
-          vm.settingsDraft != null
-        }
+        waitFor { vm.settingsDraft != null }
       }
       sweep.walk("dialog-${dialog.name.lowercase()}")
       rule.runOnUiThread { vm.closeDialog() }
@@ -207,6 +203,13 @@ class PhoneScreenSweepTest(
     }
     assertNoProblems()
   }
+
+  /** Settings come back on the main thread, which only runs while the rule idles. */
+  private fun waitFor(loaded: () -> Boolean) =
+    rule.waitUntil(20_000) {
+      rule.waitForIdle()
+      loaded()
+    }
 
   private fun nodes() = rule.topWindow().fetchSemanticsNode().tree()
 

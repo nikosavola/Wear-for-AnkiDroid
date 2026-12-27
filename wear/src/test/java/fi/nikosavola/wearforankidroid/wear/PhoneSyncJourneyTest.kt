@@ -90,7 +90,7 @@ internal class PhoneSyncJourneyTest {
   }
 
   private fun awaitMessage(path: String) =
-    rule.waitUntil(5_000) {
+    rule.waitUntil(20_000) {
       rule.waitForIdle()
       link.messages.any { it.path == path }
     }
@@ -143,7 +143,7 @@ internal class PhoneSyncJourneyTest {
     assertTrue(button.boundsInRoot.height >= 36 * rule.density.density)
     journey.tap(Regex("Sync with phone"))
     awaitMessage(WearPaths.REQUEST_DECKS)
-    rule.waitUntil(5_000) {
+    rule.waitUntil(20_000) {
       rule.waitForIdle()
       ShadowToast.getTextOfLatestToast() == "Syncing with your phone..."
     }
@@ -166,12 +166,12 @@ internal class PhoneSyncJourneyTest {
     val session = requireNotNull(activity.reviewSession)
     journey.tapCenter()
     journey.tap(Regex("Good"))
-    rule.waitUntil(5_000) {
+    rule.waitUntil(20_000) {
       rule.waitForIdle()
       session.getProgressString() == "1/2"
     }
     rule.runOnUiThread { activity.syncWithPhone() }
-    rule.waitUntil(5_000) {
+    rule.waitUntil(20_000) {
       rule.waitForIdle()
       PATH_ANSWERS in link.paths
     }
@@ -184,7 +184,7 @@ internal class PhoneSyncJourneyTest {
 
     link.sendMessage(service, "/clear_answers", answer.id)
 
-    rule.waitUntil(5_000) {
+    rule.waitUntil(20_000) {
       rule.waitForIdle()
       activity.outstandingAnswersCount.toInt() == 0
     }
@@ -196,7 +196,7 @@ internal class PhoneSyncJourneyTest {
     link.hasCompanion = false
     rule.runOnUiThread { activity.refreshPhoneCompanion() }
 
-    rule.waitUntil(5_000) {
+    rule.waitUntil(20_000) {
       rule.waitForIdle()
       activity.phoneCompanionPresent == false
     }

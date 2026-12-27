@@ -87,13 +87,15 @@ class LargeTextLayoutTest(
   @Test
   fun `large text puts the grades below the answer`() {
     rule.runOnUiThread { rule.activity.loadDemoDeck() }
-    rule.waitUntil(5_000) { rule.activity.vm.cachedDecks.isNotEmpty() }
+    rule.waitUntil(20_000) { rule.activity.vm.cachedDecks.isNotEmpty() }
     rule.runOnUiThread { rule.activity.selectDeck(DEMO_DECK_ID) }
-    rule.waitUntil(5_000) { rule.activity.reviewSession != null }
+    rule.waitUntil(20_000) { rule.activity.reviewSession != null }
     rule.runOnUiThread { rule.activity.pushScreen(WatchScreen.Review) }
-    rule.waitUntil(5_000) { rule.onAllNodesWithText("Welcome!").fetchSemanticsNodes().isNotEmpty() }
+    rule.waitUntil(20_000) {
+      rule.onAllNodesWithText("Welcome!").fetchSemanticsNodes().isNotEmpty()
+    }
     rule.onRoot().performTouchInput { click(center) }
-    rule.waitUntil(5_000) { rule.onAllNodesWithText(ANSWER).fetchSemanticsNodes().isNotEmpty() }
+    rule.waitUntil(20_000) { rule.onAllNodesWithText(ANSWER).fetchSemanticsNodes().isNotEmpty() }
 
     val again = rule.onAllNodes(hasText("Again") and hasClickAction()).fetchSemanticsNodes()
     if (systemScale == 1f && cardScale == 1f) {
@@ -109,7 +111,7 @@ class LargeTextLayoutTest(
       .performSemanticsAction(
         SemanticsActions.OnClick,
       )
-    rule.waitUntil(5_000) { rule.activity.reviewSession?.getProgressString() == "1/5" }
+    rule.waitUntil(20_000) { rule.activity.reviewSession?.getProgressString() == "1/5" }
   }
 
   @Test

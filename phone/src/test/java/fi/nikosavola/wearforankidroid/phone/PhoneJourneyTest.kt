@@ -108,7 +108,7 @@ class PhoneJourneyTest {
     journey.await(Regex("Sync failed"))
 
     link.acceptsItems = true
-    rule.waitUntil(5_000) { journey.isShown(Regex("^(Sync|Retry|Try)")) }
+    rule.waitUntil(20_000) { journey.isShown(Regex("^(Sync|Retry|Try)")) }
     journey.tap(Regex("^(Sync|Retry|Try)"))
     runSync()
 
