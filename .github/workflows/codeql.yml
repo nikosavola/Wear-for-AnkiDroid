@@ -37,32 +37,29 @@ jobs:
           java-version: "27"
           distribution: "temurin"
           cache: "gradle"
-      # The Kotlin build compiles generated UniFFI bindings, so the Rust core is cross-compiled
-      # first, as in ci.yml's test job. rustup is preinstalled on the runner, so use it directly
-      # and skip another third-party action.
+      # rustup is preinstalled on the runner.
       - name: Set up Rust Toolchain
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup target add --toolchain stable \
-            aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+        run: rustup toolchain install stable --profile minimal
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
-          packages: "platforms;android-37.2 build-tools;37.0.0 ndk;30.0.16248370"
-      - name: Install cargo-ndk
-        run: command -v cargo-ndk >/dev/null || cargo install cargo-ndk --locked
+          packages: "platforms;android-37.2 build-tools;37.0.0"
       - name: Compile with a Kotlin that CodeQL can read
         # CodeQL 2.27.7 stops at Kotlin 2.4, which stops at Java 26. Drop this once it knows 2.5.
         run: |
           sed -i 's/2\.5\.0/2.4.21/' gradle/libs.versions.toml build.gradle.kts
           sed -i 's/VERSION_27/VERSION_26/' ./*/build.gradle.kts
+      - name: Generate the Kotlin Bindings
+        # Before CodeQL starts, so that it doesn't trace the Rust build.
+        run: ./gradlew generateKotlinBindings --no-daemon
       - name: Initialize CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
       - name: Build
-        run: ./gradlew :phone:assembleDebug :wear:assembleDebug --no-daemon
+        # CodeQL reads what the compilers see, so there is no need for APKs or native libraries.
+        run: ./gradlew compileDebugKotlin compileDebugJavaWithJavac --no-daemon --max-workers=4
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
