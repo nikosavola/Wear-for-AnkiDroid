@@ -56,6 +56,12 @@ android {
       // Same upload key as the wear module; Play requires one certificate per listing.
       signingConfigs.findByName("upload")?.let { signingConfig = it }
     }
+    // Release code with the debug key, to install over a debug build on a device.
+    create("benchmark") {
+      initWith(getByName("release"))
+      signingConfig = signingConfigs.getByName("debug")
+      matchingFallbacks += "release"
+    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_27
