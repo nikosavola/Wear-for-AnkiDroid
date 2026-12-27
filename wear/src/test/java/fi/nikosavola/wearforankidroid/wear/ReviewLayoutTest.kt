@@ -5,6 +5,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.luminance
@@ -12,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.wear.compose.foundation.CurvedTextStyle
@@ -162,6 +164,22 @@ class ReviewLayoutTest {
     showAnswer(clockShown = true, front = "Dog", back = "Koira", scrollState = scroll)
     composeRule.waitForIdle()
     assertEquals(0, scroll.value)
+  }
+
+  @Test
+  @Config(qualifiers = "w227dp-h227dp-small-notlong-round-watch-xhdpi")
+  fun `a short answer comes with all its grades at large text`() {
+    RuntimeEnvironment.setFontScale(1.3f)
+    showAnswer(clockShown = true, front = "sin embargo", back = "however")
+    composeRule.waitForIdle()
+    val screen = composeRule.onRoot().fetchSemanticsNode().size
+    for (grade in listOf("Again", "Hard", "Good", "Easy")) {
+      val text = composeRule.onNodeWithText(grade, useUnmergedTree = true).fetchSemanticsNode()
+      val corner =
+        text.boundsInRoot.run { if (center.x < screen.width / 2) bottomLeft else bottomRight }
+      val reach = (corner - Offset(screen.width / 2f, screen.height / 2f)).getDistance()
+      assertTrue("$grade is cut by the edge", reach < screen.width / 2f)
+    }
   }
 
   private fun topOf(text: String): Float =
