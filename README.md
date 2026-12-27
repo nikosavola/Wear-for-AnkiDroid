@@ -8,180 +8,106 @@
 [![CodeQL](https://github.com/nikosavola/Wear-for-AnkiDroid/actions/workflows/codeql.yml/badge.svg)](https://github.com/nikosavola/Wear-for-AnkiDroid/actions/workflows/codeql.yml)
 [![License](https://img.shields.io/github/license/nikosavola/Wear-for-AnkiDroid)](LICENSE)
 
-An offline-first Wear OS smartwatch companion for
-[AnkiDroid](https://github.com/ankidroid/Anki-Android). See what is due, read the card, reveal the
-answer and grade it from your wrist. The companion phone app writes each grade back into your real
-AnkiDroid collection, so AnkiDroid keeps owning the schedule.
+Review your [AnkiDroid](https://github.com/ankidroid/Anki-Android) decks on a Wear OS watch, also
+when the phone is out of reach. Your grades go back into AnkiDroid, which keeps the schedule.
 
 [![Get it on Google Play](https://img.shields.io/badge/Google_Play-Get_it_now-34A853?style=for-the-badge&logo=googleplay&logoColor=white)](https://play.google.com/store/apps/details?id=fi.nikosavola.wearforankidroid)
 
-Install it from [Google Play](https://play.google.com/store/apps/details?id=fi.nikosavola.wearforankidroid)
-on your phone, then install the watch app from the same listing. See
-[Requirements](#1-requirements) for what you need first.
-
-Anki and the Anki logo are trademarks of Anki Software, LLC. AnkiDroid is a trademark of the AnkiDroid Open Source Team. Wear for AnkiDroid is an unofficial third-party companion and is not affiliated with or endorsed by Anki Software, LLC or the AnkiDroid Open Source Team. The privacy policy is at <https://nikosavola.github.io/Wear-for-AnkiDroid/privacy.html>.
-
-| Decks | Settings | Question | Answer and grades | Session end |
+| Decks | Question | Answer and grades | Session end | Settings |
 | --- | --- | --- | --- | --- |
-| ![](docs/screenshots/decks.webp) | ![](docs/screenshots/settings.webp) | ![](docs/screenshots/question.webp) | ![](docs/screenshots/answer.webp) | ![](docs/screenshots/finished.webp) |
+| ![Deck list on the watch](docs/screenshots/decks.webp) | ![A question](docs/screenshots/question.webp) | ![An answer with four grade buttons](docs/screenshots/answer.webp) | ![The recap after a deck](docs/screenshots/finished.webp) | ![Settings on the watch](docs/screenshots/settings.webp) |
 
-Screenshots are real captures from a Wear OS emulator, regenerated with `just screenshots`.
+This is an unofficial companion, not affiliated with or endorsed by Anki Software, LLC or the
+AnkiDroid Open Source Team. Anki and the Anki logo are trademarks of Anki Software, LLC. AnkiDroid
+is a trademark of the AnkiDroid Open Source Team.
 
----
+## Features
 
-## 1. Requirements
+- About a week of reviews without the phone. The watch gets the cards of the coming days and builds
+  each day's queue itself.
+- The intervals you know from Anki, for both FSRS and SM-2. The watch schedules with Anki's own
+  code and your decks' options, and is checked against recordings of the real Anki.
+- Undo, typed answers, cloze, furigana, and cards read aloud.
+- Pictures, MathJax and styled cards. The phone draws those, because watches have no browser
+  engine.
+- A tile, a watch face complication and, from Wear OS 7 on, a widget with the cards due.
+- Large text and TalkBack.
 
-- An Android phone with AnkiDroid 2.24 or newer installed and a collection set up.
-- An Android phone with API 26 or newer, running the companion app.
-- A Wear OS 3 watch (API 30 or newer) paired with that phone, running the watch app.
-- The watch app is not standalone. It needs the phone companion for the first deck sync and for
-  write-back.
+## Getting started
 
-The phone companion asks for AnkiDroid's `com.ichi2.anki.permission.READ_WRITE_DATABASE` runtime
-permission. That is AnkiDroid's public ContentProvider permission, and nothing is read or written
-without it.
+You need:
 
----
+- an Android phone with Android 8 or newer and [AnkiDroid](https://ankidroid.org) 2.24 or newer
+- a watch with Wear OS 3 or newer, paired with that phone
 
-## 2. Architecture overview
+Then:
 
-This project uses a unified Kotlin + Rust (via UniFFI) hybrid architecture:
+1. Install [Wear for AnkiDroid](https://play.google.com/store/apps/details?id=fi.nikosavola.wearforankidroid)
+   on the phone and open it. It leads you through the rest: access to your AnkiDroid cards, the app
+   on the watch and the first sync.
+2. Open the app on the watch and tap a deck.
+
+After that, decks sync by themselves every few hours, and your grades go back soon after you stop
+reviewing. To try the app without changing anything in AnkiDroid, turn on read-only mode in the
+phone app's settings.
+
+## Privacy
+
+Your cards and grades only travel between your own phone and watch. The apps have no analytics and
+send nothing to the developer or any server. AnkiDroid's own sync with AnkiWeb is separate and set
+up there. See the [privacy policy](https://nikosavola.github.io/Wear-for-AnkiDroid/privacy.html).
+
+## Structure
 
 ```mermaid
 flowchart LR
-    subgraph Phone["📱 Phone (Kotlin)"]
-        AD["AnkiDroid<br/>collection.anki2 + rslib scheduler"]
-        CR["ContentResolver"]
-        Bridge["AnkiDroid Bridge<br/>+ WearSyncService"]
-        AD <-->|FlashCardsContract IPC| CR
-        CR <--> Bridge
+    subgraph Phone
+        AD["AnkiDroid"] <-->|ContentProvider| Bridge["phone/"]
     end
-    subgraph Watch["⌚ Watch (Kotlin + Rust core)"]
-        Core["Rust Core<br/>session · cache · SQLite"]
-        UI["Compose review UI<br/>grade via rotary / buttons"]
-        Core --> UI
-        UI -->|buffered answers| Core
+    subgraph Watch
+        UI["wear/"] <--> Core["core/<br>queue, scheduling, SQLite"]
     end
-    Bridge <-->|"DataClient (Bluetooth)"| Core
+    Bridge <-->|"Wear OS Data Layer<br>cards, pictures, grades"| UI
 ```
 
-- Core logic in Rust (`core/`): the review session state machine, the SQLite offline answer
-  buffer, JSON serialization, the offline scheduler previews and the HTML
-  tag-stripping/sanitizing parser. It is compiled to native libraries (`.so`) with `cargo-ndk` and
-  exported to Kotlin via UniFFI and JNA.
-- Platform layers in Kotlin (`phone/` and `wear/`): UI (Jetpack Compose), background
-  synchronization (`WearSyncService`), text-to-speech, and system integrations such as the Wear OS
-  tile, complication and widget.
-- Communication layer: Google Play Services `DataClient` syncs card batches and buffered
-  reviews over the phone/wear Bluetooth link, and keeps unsent answers on the watch if the phone
-  is away.
+| Folder | Contents |
+| --- | --- |
+| `core/` | Rust library in both apps: the review session, the day's queue, scheduling, the offline database, card HTML and the messages between phone and watch. Kotlin calls it through UniFFI. |
+| `core/vendor/anki/` | The scheduler files of Anki, unchanged. |
+| `phone/` | Phone app: reads cards from AnkiDroid, draws the ones the watch can't, writes grades back. |
+| `wear/` | Watch app: screens, tile, complication and widget, in Compose. |
+| `ankidroid-provider/` | Kotlin library for AnkiDroid's ContentProvider, also [for other apps](#library-for-other-apps). |
+| `anki-collection/` | A whole Anki collection on the watch, with Anki's own engine. |
+| `ui-testing/` | Screen checks and task tests for both apps. |
+| `architecture/` | Tests that keep the two apps and their layers in step. |
 
----
+[AGENTS.md](AGENTS.md) describes the design in depth, for people as well as agents.
 
-## 3. Key features
+## Development
 
-- Offline-first review buffer: the watch keeps its own SQLite database. Reviews made while
-  disconnected are stored locally and pushed to the phone companion on reconnection.
-- Wear OS Compose UI: a layout that fits round screens.
-- Grading grid: adapts to 3-button or 4-button templates depending on the card's deck
-  configuration, with a scheduled interval preview on each grade.
-- Text-to-speech: an optional voice review mode reads the front on load and the answer on
-  reveal.
-- Native surfaces: a tile, a watch-face complication and a Wear OS 7 widget show the cards due
-  today.
-- Rich card rendering: cards that need CSS or images are rendered on the phone and cached on
-  the watch as bitmaps, because most watches have no WebView. Plain text cards render natively.
-
----
-
-## 4. Directory layout
-
-```
-├── core/                # Rust shared core: state machine, local buffer, and serializers
-├── ankidroid-provider/  # Standalone Kotlin client for AnkiDroid's ContentProvider (LGPL)
-├── bindings/            # Auto-generated Kotlin UniFFI binders (gitignored)
-├── phone/               # Android companion phone app: ContentProvider client and sync service
-├── ui-testing/          # Screen checks and task journeys shared by the phone and wear unit tests
-└── wear/                # Android Wear OS watch app: Compose UI, tile, complication and widget
-```
-
----
-
-## 5. Building
-
-### Prerequisites
-
-1. Java JDK 27: set as `JAVA_HOME` for Gradle. macOS: `brew install openjdk@27` then
-   `JAVA_HOME=/opt/homebrew/opt/openjdk@27`. See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for the full setup.
-2. Android SDK platform 37.2 and build tools 37.x.
-3. Android NDK 30.0.16248370, the version pinned by both app modules.
-4. Rust Android targets:
-   ```bash
-   rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-   cargo install cargo-ndk
-   ```
-
-### Compile the Rust core and generate bindings
+You need JDK 27, the Android SDK with NDK 30, and Rust with the Android targets.
+[CONTRIBUTING.md](.github/CONTRIBUTING.md) has the exact versions and the set-up of the emulators.
+[`just`](https://just.systems) lists the common tasks:
 
 ```bash
-JAVA_HOME=<jdk27> ./gradlew generateBindings
+just assemble   # both debug APKs
+just test       # the unit tests of the apps, on the computer
+just rust-test  # the tests of the core
+just sweep      # every screen, checked and saved as pictures
+just lint       # formatting and static analysis
 ```
 
-### Build both apps
+[docs/RELEASING.md](docs/RELEASING.md) covers releases and
+[docs/PLAY_STORE.md](docs/PLAY_STORE.md) the store listing. Please report security problems as
+described in [SECURITY.md](.github/SECURITY.md) and not in a public issue.
 
-```bash
-JAVA_HOME=<jdk27> ./gradlew :phone:assembleDebug :wear:assembleDebug
-```
+## Library for other apps
 
-Install the two APKs on a paired phone and watch, then launch both once so they can find each other
-over the Data Layer. The usual recipes are in the `Justfile`, which sets `ANDROID_HOME` and the
-worker cap for you: `just assemble`, `just test`, `just lint`, `just screenshots`.
-
----
-
-## 6. Testing
-
-```bash
-# Rust core unit tests
-cargo test --manifest-path core/Cargo.toml
-
-# JVM tests (JUnit, Robolectric, MockK, Compose under Robolectric) and the Konsist
-# architecture rules in architecture/
-JAVA_HOME=<jdk27> ./gradlew :phone:testDebugUnitTest :wear:testDebugUnitTest \
-  :ankidroid-provider:testDebugUnitTest :architecture:testDebugUnitTest
-
-# Formatting, linting and analysis, same checks as CI
-uv run prek run --all-files
-```
-
-The instrumented tests need a real AnkiDroid install and are not part of CI. They skip themselves
-when AnkiDroid is absent. The GMS Data Layer hop, rotary input, tiles, TTS and battery behavior
-need a real paired phone and watch, so walk them by hand before a release.
-
-For emulator setup, including the macOS AVD commands and the Linux redroid path, see
-[CONTRIBUTING.md](.github/CONTRIBUTING.md).
-
----
-
-## 7. Privacy
-
-Card text and images travel only between your own phone and watch, over the Wear OS Data Layer
-Bluetooth link. Grades are buffered in a local SQLite database on the watch and written back through
-AnkiDroid's ContentProvider. The apps collect no analytics, contact no server other than the phone
-and watch, and send nothing to the developer.
-
-AnkiDroid itself may sync your collection to AnkiWeb. That is AnkiDroid's behavior, not this
-project's, and is configured there.
-
----
-
-## 8. Published packages
-
-`:ankidroid-provider` is a small Kotlin library for AnkiDroid's flashcard ContentProvider: deck
-lists with due counts and options, AnkiDroid's own review queue, card scheduler state, Anki-search
-card queries, and a write-back that confirms each answer actually landed. It has no Rust and no
-dependencies beyond the Kotlin stdlib. Calls are blocking, so make them off the main thread. Your
-app needs AnkiDroid installed and the `com.ichi2.anki.permission.READ_WRITE_DATABASE` runtime grant.
+`ankidroid-provider` gives an app access to AnkiDroid: decks with their due counts and options,
+AnkiDroid's review queue, card searches and scheduler states, and a way to answer cards that checks
+whether each answer was taken. It only depends on the Kotlin standard library. Its calls block, so
+make them off the main thread. Your app also needs the permission
+`com.ichi2.anki.permission.READ_WRITE_DATABASE`.
 
 Each `vX.Y.Z` tag publishes `fi.nikosavola:ankidroid-provider:X.Y.Z` to GitHub Packages. Reading
 from GitHub Packages needs a classic personal access token with `read:packages`, even for public
@@ -202,40 +128,21 @@ dependencyResolutionManagement {
 }
 
 // build.gradle.kts
-dependencies { implementation("fi.nikosavola:ankidroid-provider:0.1.0") }
+dependencies { implementation("fi.nikosavola:ankidroid-provider:X.Y.Z") }
 ```
 
-The same tags also build on [JitPack](https://jitpack.io) without a token, once the repository is
-public: add `maven("https://jitpack.io")` and depend on
-`com.github.nikosavola.Wear-for-AnkiDroid:ankidroid-provider:v0.1.0`.
+The same tags also build on [JitPack](https://jitpack.io), which needs no token: add
+`maven("https://jitpack.io")` and depend on
+`com.github.nikosavola.Wear-for-AnkiDroid:ankidroid-provider:vX.Y.Z`.
 
-The library is LGPL-3.0-or-later (see `ankidroid-provider/COPYING.LESSER`), the same license as
-AnkiDroid's own API library, so apps of any license can use it.
+## License
 
----
+AGPL-3.0-or-later, as Anki itself, see [LICENSE](LICENSE). Two parts differ:
 
-## 9. Contributing
+- `ankidroid-provider/` is LGPL-3.0-or-later, as AnkiDroid's own API library, so apps of any license
+  can use it. See [COPYING.LESSER](ankidroid-provider/COPYING.LESSER).
+- The phone app contains [MathJax](https://www.mathjax.org/) 3.2.2 under Apache-2.0, see
+  [its license](phone/src/main/assets/mathjax/LICENSE).
 
-See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for build, test and emulator setup, and
-[CODE_OF_CONDUCT.md](.github/CODE_OF_CONDUCT.md) for community expectations. Found a security
-issue? See [SECURITY.md](.github/SECURITY.md) instead of opening a public issue. Release steps,
-including the library publish on tags, are in [docs/RELEASING.md](docs/RELEASING.md). The Play
-submission checklist is in [docs/PLAY_STORE.md](docs/PLAY_STORE.md).
-
----
-
-## 10. License
-
-AGPL-3.0-or-later, the same license as Anki itself; see [LICENSE](LICENSE). The exception is the
-`ankidroid-provider/` library, which is LGPL-3.0-or-later (`ankidroid-provider/COPYING.LESSER`,
-which supplements the GPL in `ankidroid-provider/COPYING`). `core/vendor/anki/` holds files from
-Anki's `rslib` verbatim (Copyright Ankitects Pty Ltd and contributors, AGPL-3.0-or-later; pinned in
-`core/vendor/anki/UPSTREAM.toml`, checked by `scripts/vendor-rslib.sh --check`), and the queue
-builder in `core/src/pool.rs` ports logic from it.
-
-The phone app bundles [MathJax](https://www.mathjax.org/) 3.2.2 (Apache-2.0, see
-`phone/src/main/assets/mathjax/LICENSE`).
-
-The AnkiDroid and Anki names and logos are not covered by this license. They are used descriptively
-to say which app this project talks to, and this project is not affiliated with or endorsed by
-either. The launcher icon is original artwork drawn for this project.
+`core/vendor/anki/` holds files from Anki's `rslib`, Copyright Ankitects Pty Ltd and contributors.
+The launcher icon is original artwork.
