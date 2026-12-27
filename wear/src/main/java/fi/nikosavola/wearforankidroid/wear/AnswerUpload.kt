@@ -7,7 +7,6 @@ import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.PutDataRequest
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -19,28 +18,18 @@ private const val TAG = "AnswerUpload"
 internal const val PATH_ANSWERS = "/answers"
 internal const val KEY_ANSWERS_BYTES = "answers_bytes"
 
-/** Outcome of an upload attempt: nothing buffered, or [count] answers handed to the phone. */
-internal sealed interface UploadResult {
-  data object Empty : UploadResult
-
-  data class Sent(val count: Int) : UploadResult
-}
-
 /**
  * Hand every buffered answer to the phone over the Wearable Data Layer. putDataItem is persisted
  * and delivered by the Data Layer when the phone is next reachable, so this works fully offline.
  * Each send varies `synced_at` so re-sending the same buffered answers after a failed write-back
  * isn't dropped by DataClient's dedup. Grades from the demo deck are discarded instead, since the
- * phone has no such cards. Failures propagate; callers decide to toast or retry.
+ * phone has no such cards. Failures propagate to the caller.
  */
-internal suspend fun uploadBufferedAnswers(
-  context: Context,
-  ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-): UploadResult =
-  withContext(ioDispatcher) {
+internal suspend fun uploadBufferedAnswers(context: Context) =
+  withContext(Dispatchers.IO) {
     val (demo, answers) = getBufferedAnswers().partition { it.deckId == DEMO_DECK_ID }
     if (demo.isNotEmpty()) removeBufferedAnswers(demo.map { it.id })
-    if (answers.isEmpty()) return@withContext UploadResult.Empty
+    if (answers.isEmpty()) return@withContext
 
     val bytes = serializeAnswers(answers)
     val putDataReq =
@@ -53,8 +42,7 @@ internal suspend fun uploadBufferedAnswers(
         .asPutDataRequest()
 
     Wearable.getDataClient(context).putDataItem(putDataReq).await()
-    Log.i(TAG, "Broadcasted ${answers.size} answers to Phone Companion.")
-    UploadResult.Sent(answers.size)
+    Log.i(TAG, "Handed ${answers.size} answers to the Data Layer.")
   }
 
 /**

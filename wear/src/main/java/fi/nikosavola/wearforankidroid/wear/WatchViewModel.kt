@@ -93,8 +93,7 @@ class WatchViewModel(app: Application, private val savedState: SavedStateHandle)
     restoringDeckId = deckId
     viewModelScope.launch {
       try {
-        val nowMs = systemWatchClock.nowMs()
-        val session = withContext(Dispatchers.IO) { openSession(getApplication(), deckId, nowMs) }
+        val session = withContext(Dispatchers.IO) { openSession(getApplication(), deckId) }
         replaceSession(session, deckId)
         backStack.removeAll { it == WatchScreen.Settings || it == WatchScreen.About }
         if (WatchScreen.Review !in backStack) backStack.add(WatchScreen.Review)
@@ -170,16 +169,11 @@ class WatchViewModel(app: Application, private val savedState: SavedStateHandle)
 }
 
 /** Today's review of [deckId], from the sync server's collection or the phone's pool. Blocks. */
-internal suspend fun openSession(
-  context: Context,
-  deckId: Long,
-  nowMs: Long,
-): ReviewSessionInterface =
-  if (context.serverDecks.isActive) {
-    context.serverDecks.session(deckId)
-  } else {
-    ReviewSession.fromPool(deckId, nowMs, utcOffsetSecs(nowMs))
-  }
+internal suspend fun openSession(context: Context, deckId: Long): ReviewSessionInterface {
+  if (context.serverDecks.isActive) return context.serverDecks.session(deckId)
+  val nowMs = System.currentTimeMillis()
+  return ReviewSession.fromPool(deckId, nowMs, utcOffsetSecs(nowMs))
+}
 
 internal fun encodeScreen(screen: WatchScreen): String =
   when (screen) {

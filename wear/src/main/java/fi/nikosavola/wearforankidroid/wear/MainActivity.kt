@@ -292,10 +292,9 @@ class MainActivity : ComponentActivity() {
     // viewModelScope: a load in flight across a recreation still lands in the kept session.
     vm.viewModelScope.launch {
       try {
-        val nowMs = systemWatchClock.nowMs()
         // Building today's queue from the pool is blocking SQLite work; keep it off the main
         // thread.
-        val session = withContext(Dispatchers.IO) { openSession(app, deckId, nowMs) }
+        val session = withContext(Dispatchers.IO) { openSession(app, deckId) }
         vm.replaceSession(session, deckId)
         // Already on top when a learn-new-cards request reloads the deck.
         if (backStack.lastOrNull() != WatchScreen.Review) backStack.add(WatchScreen.Review)
@@ -401,12 +400,6 @@ class MainActivity : ComponentActivity() {
     }
   }
 
-  /**
-   * Epoch seconds at the device's local midnight today (passed to the Rust "reviews today" count).
-   */
-  private fun todayMidnightSecs(): Long =
-    java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond()
-
   private fun updateOutstandingCount() {
     scope.launch(Dispatchers.IO) {
       try {
@@ -417,33 +410,6 @@ class MainActivity : ComponentActivity() {
         Log.d(TAG, "Outstanding buffered reviews: ${stats.count}, oldest ${stats.oldestAgeSecs}s")
       } catch (e: Exception) {
         Log.e(TAG, "Failed to query buffered answers: ${e.message}")
-      }
-    }
-  }
-
-  /**
-   * Send every buffered answer to the phone over the Data Layer, with user-facing toasts. [quiet]
-   * suppresses them for background flushes where "No reviews to sync!" would be noise; failures are
-   * still logged and the answers stay buffered for the next attempt.
-   */
-  internal fun triggerAnswersSync(quiet: Boolean = false) {
-    scope.launch {
-      try {
-        val message =
-          when (uploadBufferedAnswers(this@MainActivity)) {
-            UploadResult.Empty -> "No reviews to sync!"
-            is UploadResult.Sent -> "Syncing reviews..."
-          }
-        if (!quiet) {
-          Toast.makeText(this@MainActivity, message, Toast.LENGTH_SHORT).show()
-        }
-      } catch (e: CancellationException) {
-        throw e
-      } catch (e: Exception) {
-        Log.e(TAG, "Sync back failed: ${e.message}", e)
-        if (!quiet) {
-          Toast.makeText(this@MainActivity, "Sync failed: ${e.message}", Toast.LENGTH_LONG).show()
-        }
       }
     }
   }

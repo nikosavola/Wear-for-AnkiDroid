@@ -45,7 +45,7 @@ internal fun MainActivity.reconcileIfStale(deckId: Long) {
     val stale =
       withContext(Dispatchers.IO) {
         try {
-          poolNeedsReconcile(deckId, systemWatchClock.nowMs())
+          poolNeedsReconcile(deckId, System.currentTimeMillis())
         } catch (e: CoreException) {
           Log.w(TAG, "Couldn't check deck $deckId's pool age: ${e.message}")
           false
@@ -112,7 +112,7 @@ internal fun MainActivity.requestNewCardsFromPhone(deckId: Long, count: Int) =
 
 /** The one Sync action: hands over buffered reviews and asks for the current deck list. */
 internal fun MainActivity.syncWithPhone() {
-  triggerAnswersSync(quiet = true)
+  AnswerUploadWorker.scheduleNow(this)
   refreshPhoneCompanion()
   scope.launch {
     val failure = sendToPhone(WearPaths.REQUEST_DECKS)
