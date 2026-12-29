@@ -83,8 +83,7 @@ internal class ServerDecks(
 
   /** Whether reviews stay on the watch because syncing has stopped working. */
   fun needsUser(nowMillis: Long = System.currentTimeMillis()): Boolean =
-    store.blocker != null ||
-      store.unsyncedSinceMillis in 1..nowMillis - TimeUnit.DAYS.toMillis(1)
+    store.blocker != null || store.unsyncedSinceMillis in 1..nowMillis - TimeUnit.DAYS.toMillis(1)
 
   @Synchronized
   private fun open(): AnkiCollection =
@@ -175,54 +174,84 @@ internal class ServerDecks(
     refreshCounts()
   }
 
+  /** [refreshCounts] for when cards may have come due, taking turns with a sync. */
+  suspend fun updateCounts() = exclusively {
+    try {
+      if (isActive) refreshCounts()
+    } catch (e: SQLException) {
+      Log.e(TAG, "The collection can't be read", e)
+    } catch (e: IOException) {
+      Log.e(TAG, "The counts can't be written", e)
+    }
+  }
+
   /** Reads the counts from the collection, for [counts] to give to everything that shows them. */
   fun refreshCounts() {
-    val decks =
-      open()
-        .decks(System.currentTimeMillis() / MILLIS_PER_SECOND)
-        // Anki hides its default deck while it is empty.
-        .filterNot { it.id == DEFAULT_DECK && it.totalCards == 0 }
-    val json = JSONArray()
-    decks.forEach {
-      json.put(
-        JSONObject()
-          .put("id", it.id)
-          .put("name", it.name)
-          .put("due", it.due)
-          .put(
-            "total",
-            it.totalCards,
-          ),
-      )
-    }
+    val collection = open()
+    val now = System.currentTimeMillis()
+    val decks = JSONArray()
+    collection
+      .decks(now / MILLIS_PER_SECOND)
+      // Anki hides its default deck while it is empty.
+      .filterNot { it.id == DEFAULT_DECK && it.totalCards == 0 }
+      .forEach {
+        decks.put(
+          JSONObject()
+            .put("id", it.id)
+            .put("name", it.name)
+            .put("due", it.due)
+            .put("total", it.totalCards),
+        )
+      }
+    val nextChange = collection.nextChangeMillis(now)
+    // A card in learning may wait in a deck reviewed before the last one.
+    val known = nextChangeMillis.takeIf { it > now } ?: nextChange
+    val json =
+      JSONObject()
+        .put(KEY_DECKS, decks)
+        .put(KEY_REVIEWED, collection.reviewedToday())
+        .put(KEY_NEXT_CHANGE, minOf(nextChange, known))
     val written = File(countsFile.path + ".tmp")
     written.writeText(json.toString())
     written.renameTo(countsFile)
   }
 
-  /** The decks as of the last sync or review. Cheap, so the tile needn't open the collection. */
-  fun counts(): List<PoolDeckSummary> =
+  private fun readCounts(): JSONObject? =
     try {
-      if (!countsFile.exists()) return emptyList()
-      val json = JSONArray(countsFile.readText())
-      List(json.length()) { json.getJSONObject(it) }
-        .map {
-          PoolDeckSummary(
-            deckId = it.getLong("id"),
-            name = it.getString("name"),
-            dueNow = it.getInt("due"),
-            learningLater = 0,
-            nextLearningDueSecs = null,
-            totalCards = it.getInt("total"),
-          )
-        }
+      if (countsFile.exists()) JSONObject(countsFile.readText()) else null
     } catch (e: JSONException) {
       Log.w(TAG, "Unreadable deck counts: ${e.message}")
-      emptyList()
+      null
     }
+
+  /** The decks as of [refreshCounts]. Cheap, so the tile needn't open the collection. */
+  fun counts(): List<PoolDeckSummary> {
+    val decks = readCounts()?.optJSONArray(KEY_DECKS) ?: return emptyList()
+    return List(decks.length()) { decks.getJSONObject(it) }
+      .map {
+        PoolDeckSummary(
+          deckId = it.getLong("id"),
+          name = it.getString("name"),
+          dueNow = it.getInt("due"),
+          learningLater = 0,
+          nextLearningDueSecs = null,
+          totalCards = it.getInt("total"),
+        )
+      }
+  }
+
+  val reviewedToday: Int
+    get() = readCounts()?.optInt(KEY_REVIEWED) ?: 0
+
+  /** When [counts] will be out of date, or 0. */
+  val nextChangeMillis: Long
+    get() = readCounts()?.optLong(KEY_NEXT_CHANGE) ?: 0L
 
   private companion object {
     const val TAG = "ServerDecks"
+    const val KEY_DECKS = "decks"
+    const val KEY_REVIEWED = "reviewed"
+    const val KEY_NEXT_CHANGE = "next_change"
     const val DEFAULT_DECK = 1L
     const val MILLIS_PER_SECOND = 1000
   }

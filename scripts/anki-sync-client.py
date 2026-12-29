@@ -6,6 +6,7 @@
 
     anki-sync-client.py seed   <folder> <url>   make a collection and put it on an empty server
     anki-sync-client.py add    <folder> <url>   sync, add one note, sync again
+    anki-sync-client.py hours  <folder> <url>   sync, make every learning step an hour, sync again
     anki-sync-client.py reset  <folder> <url>   change the note types, which forces a full sync
     anki-sync-client.py wipe   <folder> <url>   put an empty collection on the server
     anki-sync-client.py dump   <folder> <url>   download and print cards and reviews as JSON
@@ -60,6 +61,13 @@ def main() -> None:
         # Anki sees no change in one made in the same millisecond as the sync.
         time.sleep(0.01)
         note(col, "Basic", "Languages::Japanese", "front added", "back added")
+        sync(col, auth)
+    elif command == "hours":
+        sync(col, auth)
+        time.sleep(0.01)
+        for config in col.decks.all_config():
+            config["new"]["delays"] = [60.0, 60.0]
+            col.decks.update_config(config)
         sync(col, auth)
     elif command == "reset":
         sync(col, auth)

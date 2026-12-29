@@ -27,6 +27,7 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.wear.compose.foundation.padding
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.navigation3.rememberSwipeDismissableSceneStrategy
+import fi.nikosavola.wearforankidroid.wear.server.ServerCountsWorker
 import fi.nikosavola.wearforankidroid.wear.server.ServerSyncWorker
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -224,11 +225,21 @@ class MainActivity : ComponentActivity() {
     super.onStart()
     // Cards come due while the app is away.
     vm.loadDecks()
+    if (serverDecks.isActive) {
+      vm.viewModelScope.launch {
+        serverDecks.updateCounts()
+        vm.refreshDecks()
+        updateOutstandingCount()
+      }
+    }
   }
 
   override fun onStop() {
     super.onStop()
-    if (serverDecks.isActive) ServerSyncWorker.now(this)
+    if (serverDecks.isActive) {
+      ServerSyncWorker.now(this)
+      ServerCountsWorker.schedule(this)
+    }
     // Leaving mid-session hands the buffered grades over without waiting for the next launch.
     AnswerUploadWorker.scheduleNow(this)
     // Grades change the due counts the tile, complication and widget show, so refresh them once on
@@ -401,7 +412,7 @@ class MainActivity : ComponentActivity() {
         val stats = bufferedAnswerStats()
         outstandingAnswersCount = stats.count
         outstandingOldestSecs = stats.oldestAgeSecs
-        reviewedToday = reviewsSince(localMidnightSecs())
+        reviewedToday = reviewedTodayNow()
         Log.d(TAG, "Outstanding buffered reviews: ${stats.count}, oldest ${stats.oldestAgeSecs}s")
       } catch (e: Exception) {
         Log.e(TAG, "Failed to query buffered answers: ${e.message}")
