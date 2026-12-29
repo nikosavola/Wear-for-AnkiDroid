@@ -18,7 +18,7 @@ internal class Download(val deckId: Long, val newCards: Boolean)
 /**
  * Send [payload] to [path] on every connected phone. Returns what to tell the user if it failed.
  */
-private suspend fun MainActivity.sendToPhone(
+internal suspend fun MainActivity.sendToPhone(
   path: String,
   payload: ByteArray = ByteArray(0),
 ): String? =
