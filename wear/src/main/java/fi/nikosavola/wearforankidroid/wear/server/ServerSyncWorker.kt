@@ -24,7 +24,8 @@ class ServerSyncWorker(context: Context, params: WorkerParameters) :
     ServerCountsWorker.schedule(applicationContext)
     val triesAgain =
       when ((outcome as? SyncOutcome.Failed)?.reason) {
-        SyncOutcome.Reason.NETWORK -> true
+        SyncOutcome.Reason.NETWORK,
+        SyncOutcome.Reason.INTERRUPTED -> true
         // Such as a server that restarts behind a proxy. Anything else needs the user.
         SyncOutcome.Reason.OTHER -> runAttemptCount < TRIES
         SyncOutcome.Reason.SIGNED_OUT,

@@ -431,9 +431,13 @@ class MainActivity : ComponentActivity() {
     vm.viewModelScope.launch {
       try {
         Log.d(TAG, "Answering card with ease: $ease, duration: $duration")
-        withContext(Dispatchers.IO) {
-          session.answerCard(ease, duration)
-          if (serverDecks.isActive) serverDecks.reviewed()
+        if (serverDecks.isActive) {
+          serverDecks.aheadOfSync {
+            session.answerCard(ease, duration)
+            serverDecks.reviewed()
+          }
+        } else {
+          withContext(Dispatchers.IO) { session.answerCard(ease, duration) }
         }
         updateOutstandingCount()
         // The grade moved the card in the pool, so the picker's due counts are stale.
@@ -466,9 +470,13 @@ class MainActivity : ComponentActivity() {
   internal fun undoLastAnswer(session: ReviewSessionInterface) {
     vm.viewModelScope.launch {
       try {
-        withContext(Dispatchers.IO) {
-          session.undoLastAnswer()
-          if (serverDecks.isActive) serverDecks.refreshCounts()
+        if (serverDecks.isActive) {
+          serverDecks.aheadOfSync {
+            session.undoLastAnswer()
+            serverDecks.refreshCounts()
+          }
+        } else {
+          withContext(Dispatchers.IO) { session.undoLastAnswer() }
         }
         updateOutstandingCount()
         if (!serverDecks.isActive) launch { withdrawUndoneAnswer(applicationContext) }

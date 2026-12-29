@@ -13,6 +13,7 @@ import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.sun.net.httpserver.HttpServer
+import fi.nikosavola.wearforankidroid.collection.SyncOutcome
 import fi.nikosavola.wearforankidroid.synctest.SyncServerRule
 import fi.nikosavola.wearforankidroid.uitest.Journey
 import fi.nikosavola.wearforankidroid.wear.MainActivity
@@ -25,6 +26,10 @@ import fi.nikosavola.wearforankidroid.wear.serverDecks
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
+import java.net.ServerSocket
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -302,6 +307,30 @@ internal class SyncServerJourneyTest {
 
   private fun assertEquals(expected: Long, actual: Long, delta: Long) =
     assertTrue("$actual is not near $expected", actual in expected - delta..expected + delta)
+
+  @Test
+  fun `a grade doesn't wait long for a server that never answers`() {
+    signIn()
+    openLanguages()
+    server.stop()
+    // The activity is only reachable from this thread.
+    val decks = decks
+    ServerSocket(server.port).use {
+      val sync = CoroutineScope(Dispatchers.IO).async { decks.sync() }
+      rule.waitUntil(WAIT_MILLIS) { decks.state.value == ServerSyncState.Syncing }
+
+      grade("Good")
+
+      rule.waitUntil(WAIT_MILLIS) { sync.isCompleted }
+      val outcome = runBlocking { sync.await() } as SyncOutcome.Failed
+      assertEquals(SyncOutcome.Reason.INTERRUPTED, outcome.reason)
+    }
+    assertEquals(ServerSyncState.Idle, decks.state.value)
+
+    server.start()
+    assertEquals(Result.success(), syncInBackground())
+    assertEquals(listOf(3), gradesOnServer())
+  }
 
   @Test
   fun `reviews that found no server for a day are told of`() {

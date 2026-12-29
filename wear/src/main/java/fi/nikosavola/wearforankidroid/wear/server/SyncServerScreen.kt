@@ -230,7 +230,8 @@ internal fun SyncOutcome.message(): Int =
     SyncOutcome.NeedsServerCopy -> R.string.sync_conflict
     is SyncOutcome.Failed ->
       when (reason) {
-        SyncOutcome.Reason.NETWORK -> R.string.server_unreachable
+        SyncOutcome.Reason.NETWORK,
+        SyncOutcome.Reason.INTERRUPTED -> R.string.server_unreachable
         SyncOutcome.Reason.SIGNED_OUT -> R.string.server_signed_out
         SyncOutcome.Reason.OTHER -> R.string.sync_failed
       }

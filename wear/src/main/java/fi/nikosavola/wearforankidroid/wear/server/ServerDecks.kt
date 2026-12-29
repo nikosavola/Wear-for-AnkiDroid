@@ -13,10 +13,12 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -35,7 +37,11 @@ internal sealed interface ServerSyncState {
 }
 
 private fun SyncOutcome.toState(): ServerSyncState =
-  if (this is SyncOutcome.Synced) ServerSyncState.Idle else ServerSyncState.Problem(this)
+  when {
+    this is SyncOutcome.Synced -> ServerSyncState.Idle
+    this is SyncOutcome.Failed && reason == SyncOutcome.Reason.INTERRUPTED -> ServerSyncState.Idle
+    else -> ServerSyncState.Problem(this)
+  }
 
 /** Whether trying again can't help. */
 private val SyncOutcome.isBlocker: Boolean
@@ -63,6 +69,8 @@ internal class ServerDecks(
   // Taken on [ioDispatcher], so letting go of it never waits for the main thread.
   private val syncing = Mutex()
   private var collection: AnkiCollection? = null
+
+  @Volatile private var yieldsToReviews = false
 
   private val mutableAccount = MutableStateFlow(store.load())
   val account: StateFlow<SyncAccount?> = mutableAccount.asStateFlow()
@@ -108,6 +116,7 @@ internal class ServerDecks(
   suspend fun sync(replaceLocal: Boolean = false): SyncOutcome? = exclusively {
     val account = account.value ?: return@exclusively null
     mutableState.value = ServerSyncState.Syncing
+    yieldsToReviews = !replaceLocal
     val outcome =
       try {
         syncOpened(account, replaceLocal)
@@ -117,11 +126,30 @@ internal class ServerDecks(
       } catch (e: IOException) {
         Log.e(TAG, "The counts can't be written", e)
         SyncOutcome.Failed(SyncOutcome.Reason.OTHER, e.message)
+      } finally {
+        yieldsToReviews = false
       }
     mutableState.value = outcome.toState()
     mutableSyncs.update { it + 1 }
     outcome
   }
+
+  /**
+   * Runs [block], which uses the collection. The engine keeps it locked during a sync, and one with
+   * a server that doesn't answer goes on for a minute, so it is stopped when it takes long.
+   */
+  suspend fun <T> aheadOfSync(block: () -> T): T =
+    withContext(ioDispatcher) {
+      val patience = launch {
+        delay(SYNC_PATIENCE_MILLIS)
+        if (yieldsToReviews) collection?.abortSync()
+      }
+      try {
+        block()
+      } finally {
+        patience.cancel()
+      }
+    }
 
   private suspend fun <T> exclusively(block: () -> T): T =
     withContext(ioDispatcher) { syncing.withLock { block() } }
@@ -154,11 +182,10 @@ internal class ServerDecks(
     countsFile.delete()
   }
 
-  suspend fun session(deckId: Long): CollectionSession =
-    withContext(ioDispatcher) {
-      val name = counts().firstOrNull { it.deckId == deckId }?.name.orEmpty()
-      CollectionSession(open(), deckId, name)
-    }
+  suspend fun session(deckId: Long): CollectionSession = aheadOfSync {
+    val name = counts().firstOrNull { it.deckId == deckId }?.name.orEmpty()
+    CollectionSession(open(), deckId, name)
+  }
 
   /** [CollectionSession.reload], taking turns with [signOut], which closes the collection. */
   suspend fun reload(session: CollectionSession): Boolean = exclusively {
@@ -186,6 +213,7 @@ internal class ServerDecks(
   }
 
   /** Reads the counts from the collection, for [counts] to give to everything that shows them. */
+  @Synchronized // Reviews and syncs write them from different threads.
   fun refreshCounts() {
     val collection = open()
     val now = System.currentTimeMillis()
@@ -254,5 +282,6 @@ internal class ServerDecks(
     const val KEY_NEXT_CHANGE = "next_change"
     const val DEFAULT_DECK = 1L
     const val MILLIS_PER_SECOND = 1000
+    const val SYNC_PATIENCE_MILLIS = 2_000L
   }
 }

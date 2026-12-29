@@ -20,6 +20,8 @@ sealed interface SyncOutcome {
   enum class Reason {
     SIGNED_OUT,
     NETWORK,
+    /** By [AnkiCollection.abortSync]. */
+    INTERRUPTED,
     OTHER,
   }
 }
