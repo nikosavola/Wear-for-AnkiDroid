@@ -21,8 +21,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uniffi.wearos_core.CoreException
 import uniffi.wearos_core.PoolDeckSummary
 import uniffi.wearos_core.getBufferedAnswers
+import uniffi.wearos_core.poolCardIds
+import uniffi.wearos_core.poolForgetDecks
 import uniffi.wearos_core.reviewsSince
 
 /** The decks for using the watch without a phone. One per process. */
@@ -58,6 +61,7 @@ internal fun MainActivity.SyncServer() {
             signingIn = false
             if (problem == null) {
               clearSession()
+              forgetPhonesCards()
               ServerSyncWorker.startRegular(applicationContext)
               syncWithServer()
             } else {
@@ -73,12 +77,24 @@ internal fun MainActivity.SyncServer() {
             ServerSyncWorker.stop(applicationContext)
             server.signOut()
             vm.refreshDecks()
+            sendToPhone(WearPaths.REQUEST_DECKS)
             WearSurfaceUpdater.refresh(applicationContext)
           }
         },
       ),
   )
 }
+
+/** After signing out they would come back as they were, due again although reviewed since. */
+private suspend fun Context.forgetPhonesCards() =
+  withContext(Dispatchers.IO) {
+    try {
+      poolForgetDecks(listOf(DEMO_DECK_ID))
+      CardImageCache.pruneImages(this@forgetPhonesCards, poolCardIds().toSet())
+    } catch (e: CoreException) {
+      Log.w("ServerRequests", "The phone's cards are still stored: ${e.message}")
+    }
+  }
 
 /** Returns the string that tells the user what failed, if it did. */
 private suspend fun Context.signIn(request: suspend () -> SignInOutcome): Int? {

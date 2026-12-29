@@ -15,10 +15,12 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import com.sun.net.httpserver.HttpServer
 import fi.nikosavola.wearforankidroid.collection.SyncOutcome
 import fi.nikosavola.wearforankidroid.synctest.SyncServerRule
+import fi.nikosavola.wearforankidroid.uitest.FakeWearable
 import fi.nikosavola.wearforankidroid.uitest.Journey
 import fi.nikosavola.wearforankidroid.wear.MainActivity
 import fi.nikosavola.wearforankidroid.wear.R
 import fi.nikosavola.wearforankidroid.wear.WatchScreen
+import fi.nikosavola.wearforankidroid.wear.WearPaths
 import fi.nikosavola.wearforankidroid.wear.deckSummariesNow
 import fi.nikosavola.wearforankidroid.wear.pinchActions
 import fi.nikosavola.wearforankidroid.wear.reviewedTodayNow
@@ -48,6 +50,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowToast
+import uniffi.wearos_core.WearosCard
+import uniffi.wearos_core.WearosDueBatch
+import uniffi.wearos_core.poolStoreBatch
 
 /**
  * The watch app without a phone, by touch, against Anki's own sync server. The checks read what
@@ -58,6 +63,8 @@ import org.robolectric.shadows.ShadowToast
 @Config(qualifiers = "w227dp-h227dp-small-notlong-round-watch-xhdpi")
 internal class SyncServerJourneyTest {
   @get:Rule(order = 0) val folder = TemporaryFolder()
+
+  @get:Rule(order = 0) val link = FakeWearable()
 
   @get:Rule(order = 1) val server = SyncServerRule { folder.root }
 
@@ -349,8 +356,28 @@ internal class SyncServerJourneyTest {
     assertFalse(decks.needsUser(now + 25 * HOUR_MILLIS))
   }
 
+  private fun phonesBatch() =
+    WearosDueBatch(
+      deckId = 42,
+      deckName = "From the phone",
+      cards =
+        listOf(
+          WearosCard(
+            id = 1,
+            noteId = 1,
+            ord = 0,
+            front = "Q",
+            back = "A",
+            buttonCount = 4,
+            nextReviewTimes = listOf("1m", "6m", "10m", "4d"),
+          ),
+        ),
+      fetchedAtMs = System.currentTimeMillis(),
+    )
+
   @Test
   fun `signing out removes the decks and the password key`() {
+    poolStoreBatch(phonesBatch())
     signIn()
     rule.runOnUiThread { activity.pushScreen(WatchScreen.SyncServer) }
     journey.tap(Regex("^Sign out$"))
@@ -361,6 +388,10 @@ internal class SyncServerJourneyTest {
     rule.waitForIdle()
 
     assertEquals(emptyList<Any>(), activity.deckSummariesNow())
+    rule.waitUntil(WAIT_MILLIS) {
+      rule.waitForIdle()
+      link.messages.any { it.path == WearPaths.REQUEST_DECKS }
+    }
     assertFalse(File(activity.noBackupFilesDir, "collection").exists())
     assertEquals(null, ServerAccountStore(activity).load())
     assertEquals(SEEDED + 1, server.dump().getJSONArray("cards").length())
