@@ -107,6 +107,60 @@ jobs:
         with:
           name: lint-reports
           path: '*/build/reports/lint-results-debug.html'
+  watch-emulator:
+    name: Watch App on Wear OS (API ${{ matrix.api-level }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api-level: '33'
+            target: android-wear
+            profile: wearos_small_round
+          - api-level: '37.0'
+            target: android-wear-signed
+            profile: wearos_large_round
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up the build
+        uses: ./.github/actions/setup-build
+        with:
+          cargo-cache: emulator
+          rust-targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - name: Install cargo-ndk
+        run: command -v cargo-ndk >/dev/null || cargo install cargo-ndk --locked
+      - name: Build the Watch App and its Demo Decks
+        run: ./gradlew :wear:assembleDebug :wear:assembleDebugAndroidTest --parallel --max-workers=4
+      - name: Let the Emulator Use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Walk the Main Tasks
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          cores: 4
+          script: |
+            adb install wear/build/outputs/apk/debug/wear-debug.apk
+            adb install wear/build/outputs/apk/androidTest/debug/wear-debug-androidTest.apk
+            scripts/check-watch.py emulator-5554
+      - name: Upload Frames
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: watch-emulator-${{ matrix.api-level }}
+          path: wear/build/device-check/
+          retention-days: 14
   release-build:
     name: Release Build (R8, 16 KB pages)
     runs-on: ubuntu-latest

@@ -105,7 +105,7 @@ class Watch:
 
     def back(self) -> None:
         size = self.size()
-        self.shell(f"input swipe {size // 20} {size // 2} {size * 9 // 10} {size // 2} 250")
+        self.shell(f"input swipe {size // 20} {size // 2} {size * 9 // 10} {size // 2} 500")
         time.sleep(SETTLE_S)
 
     def pinch(self) -> None:

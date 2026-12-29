@@ -71,7 +71,7 @@ The full Rust FFI is callable from these tests. JNA loads the host-built `libwea
 
 ### Check a UI change
 1. Run `just sweep` (about a minute, no emulator) and look at the frames and storyboards of the screens you touched.
-2. Run `just check-watch <serial>` on a Wear emulator (about 90 seconds). It walks the main tasks, the tile and large text, checks where each step ends, and saves frames to `wear/build/device-check/`.
+2. Run `just check-watch <serial>` on a Wear emulator (about 90 seconds). It walks the main tasks, the tile and large text, checks where each step ends, and saves frames to `wear/build/device-check/`. CI does the same on emulators with API 33 and the newest Wear OS, and uploads the frames.
 3. For anything else on the emulator, drive the app by label with `scripts/watch.py <serial>`: `seed`, `launch`, `see`, `tap <label>`, `hold <label>`, `scroll`, `back`, `tile`, `font <scale>` and `shot <file>`. `see` lists what a screen reader finds, so a missing label shows up there first.
 4. Walk the matching file in `journeys/`. They use the [Android CLI journey format](https://developer.android.com/tools/agents/android-cli/journeys): plain steps and expectations that an agent or a person carries out.
 

@@ -17,7 +17,8 @@ from pathlib import Path
 from watch import PKG, SETTLE_S, Watch
 
 OUT = Path(__file__).resolve().parent.parent / "wear/build/device-check"
-WAIT_S = 10
+# The first start on a CI machine takes long.
+WAIT_S = 40
 # The largest size Wear OS offers.
 LARGE_FONT = 1.24
 PINCH_API = 37
@@ -75,6 +76,11 @@ def main() -> None:
     watch = Watch(sys.argv[1])
     check = Check(watch)
 
+    watch.require_emulator()
+    # The charging screen opens over the app, and on a fresh emulator it already has.
+    watch.shell("dumpsys battery unplug")
+    watch.shell("input keyevent KEYCODE_WAKEUP; input keyevent KEYCODE_HOME")
+    time.sleep(SETTLE_S)
     watch.seed()
     watch.launch()
     check.expect("deck list", "Decks", "Japanese")
@@ -107,9 +113,13 @@ def main() -> None:
     watch.press("Kanji")
     check.expect("deck from the tile", "0 of 6 done", "Tap to show answer")
 
-    if int(watch.shell("getprop ro.build.version.sdk")) >= PINCH_API:
-        # It is off the wrist and charging.
-        watch.shell("cmd IWearGestureService override-constraints offbody-state")
+    # It is off the wrist and charging. Some system images don't let the shell override that.
+    override = "cmd IWearGestureService override-constraints offbody-state"
+    if int(watch.shell("getprop ro.build.version.sdk")) < PINCH_API:
+        print("skip pinch: needs Wear OS 7")
+    elif not watch.shell(f"{override} >/dev/null 2>&1 && echo done || true").strip():
+        print("skip pinch: this system image doesn't allow it")
+    else:
         watch.pinch()
         check.expect("answer by pinch", "Again", "Good")
         watch.pinch()
