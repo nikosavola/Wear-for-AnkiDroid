@@ -15,6 +15,7 @@ The user is "user" and the password "pass".
 
 import json
 import sys
+import time
 from pathlib import Path
 
 from anki.collection import Collection
@@ -56,6 +57,8 @@ def main() -> None:
         full(col, auth, upload=True)
     elif command == "add":
         sync(col, auth)
+        # Anki sees no change in one made in the same millisecond as the sync.
+        time.sleep(0.01)
         note(col, "Basic", "Languages::Japanese", "front added", "back added")
         sync(col, auth)
     elif command == "reset":
