@@ -16,6 +16,7 @@ import java.io.File
 import net.ankiweb.rsdroid.Backend
 import net.ankiweb.rsdroid.BackendException
 import net.ankiweb.rsdroid.BackendFactory
+import net.ankiweb.rsdroid.exceptions.BackendInterruptedException
 import net.ankiweb.rsdroid.exceptions.BackendInvalidInputException
 import net.ankiweb.rsdroid.exceptions.BackendNetworkException
 import net.ankiweb.rsdroid.exceptions.BackendSyncException
@@ -228,7 +229,11 @@ private fun SyncAccount.auth(): SyncAuth =
   SyncAuth.newBuilder().setHkey(key).setEndpoint(server.value).build()
 
 private fun BackendException.reason(): SyncOutcome.Reason =
-  if (this is BackendNetworkException) SyncOutcome.Reason.NETWORK else SyncOutcome.Reason.OTHER
+  when (this) {
+    is BackendNetworkException -> SyncOutcome.Reason.NETWORK
+    is BackendInterruptedException -> SyncOutcome.Reason.INTERRUPTED
+    else -> SyncOutcome.Reason.OTHER
+  }
 
 private fun SchedulingStates.after(grade: Grade): SchedulingState =
   when (grade) {
