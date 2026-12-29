@@ -21,6 +21,7 @@ class ServerSyncWorker(context: Context, params: WorkerParameters) :
   override suspend fun doWork(): Result {
     val outcome = applicationContext.serverDecks.sync()
     WearSurfaceUpdater.refresh(applicationContext)
+    ServerCountsWorker.schedule(applicationContext)
     val triesAgain =
       when ((outcome as? SyncOutcome.Failed)?.reason) {
         SyncOutcome.Reason.NETWORK -> true
@@ -58,6 +59,7 @@ class ServerSyncWorker(context: Context, params: WorkerParameters) :
     }
 
     fun stop(context: Context) {
+      ServerCountsWorker.stop(context)
       WorkManager.getInstance(context).run {
         cancelUniqueWork(NOW)
         cancelUniqueWork(REGULAR)

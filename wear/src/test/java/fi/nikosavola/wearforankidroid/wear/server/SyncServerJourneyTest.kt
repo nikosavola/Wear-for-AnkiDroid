@@ -6,8 +6,10 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker.Result
+import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.sun.net.httpserver.HttpServer
@@ -18,12 +20,14 @@ import fi.nikosavola.wearforankidroid.wear.R
 import fi.nikosavola.wearforankidroid.wear.WatchScreen
 import fi.nikosavola.wearforankidroid.wear.deckSummariesNow
 import fi.nikosavola.wearforankidroid.wear.pinchActions
+import fi.nikosavola.wearforankidroid.wear.reviewedTodayNow
 import fi.nikosavola.wearforankidroid.wear.serverDecks
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -164,6 +168,7 @@ internal class SyncServerJourneyTest {
     rule.waitUntil(WAIT_MILLIS) { currentCard() == second }
     grade("Good")
 
+    assertEquals(2, activity.reviewedTodayNow())
     assertEquals(emptyList<Int>(), gradesOnServer())
     assertEquals(Result.success(), syncInBackground())
     assertEquals(listOf(4, 3), gradesOnServer())
@@ -258,6 +263,45 @@ internal class SyncServerJourneyTest {
     assertEquals(emptyList<Int>(), gradesOnServer())
     rule.waitUntil(WAIT_MILLIS) { !activity.vm.serverNeedsUser }
   }
+
+  /** As if the day had changed since the counts were written. */
+  private fun forgetWhatIsDue() {
+    val file = File(activity.noBackupFilesDir, "deck_counts.json")
+    val counts = JSONObject(file.readText())
+    val rows = counts.getJSONArray("decks")
+    repeat(rows.length()) { rows.getJSONObject(it).put("due", 0) }
+    file.writeText(counts.put("next_change", 1).toString())
+    assertEquals(0, dueIn("Science"))
+  }
+
+  @Test
+  fun `cards that came due are counted when the app opens, also without the server`() {
+    signIn()
+    server.stop()
+    rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+    forgetWhatIsDue()
+
+    rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+
+    rule.waitUntil(WAIT_MILLIS) { dueIn("Languages::Japanese") == SEEDED }
+    rule.waitUntil(WAIT_MILLIS) { activity.vm.cachedDecks.any { it.dueNow == SEEDED } }
+  }
+
+  @Test
+  fun `cards that came due are counted for the tile while the app is closed`() {
+    signIn()
+    forgetWhatIsDue()
+
+    runBlocking { TestListenableWorkerBuilder<ServerCountsWorker>(activity).build().doWork() }
+
+    assertEquals(SEEDED, dueIn("Languages::Japanese"))
+    val next =
+      WorkManager.getInstance(activity).getWorkInfosForUniqueWork("server-counts").get().single()
+    assertEquals(decks.nextChangeMillis, next.nextScheduleTimeMillis, delta = 60_000)
+  }
+
+  private fun assertEquals(expected: Long, actual: Long, delta: Long) =
+    assertTrue("$actual is not near $expected", actual in expected - delta..expected + delta)
 
   @Test
   fun `reviews that found no server for a day are told of`() {

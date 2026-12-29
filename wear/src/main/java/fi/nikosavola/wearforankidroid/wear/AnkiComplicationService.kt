@@ -14,7 +14,6 @@ import androidx.wear.watchface.complications.datasource.ComplicationRequest
 import androidx.wear.watchface.complications.datasource.SuspendingComplicationDataSourceService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import uniffi.wearos_core.reviewsSince
 
 /**
  * Watch-face complication showing the due-card count, same source of truth as [AnkiTileService].
@@ -32,7 +31,7 @@ class AnkiComplicationService : SuspendingComplicationDataSourceService() {
 
   private fun loadState(): DueState {
     val due = dueSnapshotNow().dueNow
-    val reviewed = runCatching { reviewsSince(localMidnightSecs()) }.getOrDefault(0)
+    val reviewed = runCatching { reviewedTodayNow() }.getOrDefault(0)
     return DueState(due, reviewed, if (due > 0) queueEta(due) else "")
   }
 

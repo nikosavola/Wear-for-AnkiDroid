@@ -118,6 +118,24 @@ class AnkiCollectionSyncTest {
   }
 
   @Test
+  fun `the counts change next when a learning card comes due, or with the day`() {
+    val account = signInToSeededServer()
+    val now = System.currentTimeMillis()
+    val dayEnd = watch.nextChangeMillis(now)
+    assertTrue("$dayEnd", dayEnd in now..now + 86_400_000)
+    assertEquals(0, watch.reviewedToday())
+
+    server.client("hours")
+    watch.sync(account)
+    gradeNext(deck("Languages").id, Grade.AGAIN, now)
+
+    // An hour and up to 5 random minutes, less the 20 that Anki shows a card early.
+    val minutes = (watch.nextChangeMillis(now) - now) / 60_000
+    assertTrue("$minutes", minutes in 38..45 || watch.nextChangeMillis(now) == dayEnd)
+    assertEquals(1, watch.reviewedToday())
+  }
+
+  @Test
   fun `an empty server is reported until another app fills it`() {
     val account = signIn()
     assertEquals(SyncOutcome.ServerEmpty, watch.sync(account))

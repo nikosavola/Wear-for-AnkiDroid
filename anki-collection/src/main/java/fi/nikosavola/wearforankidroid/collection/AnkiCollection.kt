@@ -2,9 +2,11 @@ package fi.nikosavola.wearforankidroid.collection
 
 import anki.card_rendering.RenderedTemplateNode
 import anki.decks.DeckTreeNode
+import anki.generic.Empty
 import anki.scheduler.CardAnswer
 import anki.scheduler.SchedulingState
 import anki.scheduler.SchedulingStates
+import anki.search.SortOrder
 import anki.sync.FullUploadOrDownloadRequest
 import anki.sync.SyncAuth
 import anki.sync.SyncCollectionResponse.ChangesRequired
@@ -41,6 +43,24 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
       node.childrenList.forEach { add(it, name) }
     }
     backend.deckTree(nowSeconds).childrenList.forEach { add(it, "") }
+  }
+
+  /** How many cards were reviewed today, on any device that has synced. */
+  fun reviewedToday(): Int = backend.searchCards("rated:1", unsorted).size
+
+  /**
+   * When [decks] changes without a review or a sync, because the day ends or a card in learning
+   * comes due in the deck reviewed last.
+   */
+  fun nextChangeMillis(nowMillis: Long): Long {
+    val dayEnd = backend.schedTimingToday().nextDayAt * MILLIS_PER_SECOND
+    // Zero without a card in learning, and a minute for one that is counted already.
+    val seconds = backend.congratsInfo().secsUntilNextLearn
+    return if (seconds <= SECONDS_TO_COUNTED_CARD) {
+      dayEnd
+    } else {
+      minOf(dayEnd, nowMillis + seconds.toLong() * MILLIS_PER_SECOND)
+    }
   }
 
   /** The next [limit] cards of [deckId] and its subdecks, in the order Anki shows them. */
@@ -178,6 +198,8 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
 
   companion object {
     private const val MILLIS_PER_SECOND = 1000
+    private const val SECONDS_TO_COUNTED_CARD = 60
+    private val unsorted = SortOrder.newBuilder().setNone(Empty.getDefaultInstance()).build()
 
     /**
      * Opens the collection in [directory], or an empty one. Only one may be open at a time.

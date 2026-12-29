@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.wearos_core.PoolDeckSummary
 import uniffi.wearos_core.getBufferedAnswers
+import uniffi.wearos_core.reviewsSince
 
 /** The decks for using the watch without a phone. One per process. */
 internal val Context.serverDecks: ServerDecks
@@ -31,6 +32,10 @@ internal val Context.serverDecks: ServerDecks
 /** Every deck on the watch with its cards due now, from the phone or the sync server. */
 internal fun Context.deckSummariesNow(): List<PoolDeckSummary> =
   if (serverDecks.isActive) serverDecks.counts() else poolSummariesNow()
+
+/** How much was reviewed today, on the watch or, with a sync server, on any device. */
+internal fun Context.reviewedTodayNow(): Int =
+  if (serverDecks.isActive) serverDecks.reviewedToday else reviewsSince(localMidnightSecs())
 
 @Composable
 internal fun MainActivity.SyncServer() {
