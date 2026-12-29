@@ -9,6 +9,8 @@ import fi.nikosavola.wearforankidroid.collection.SyncAccount
 import fi.nikosavola.wearforankidroid.collection.SyncOutcome
 import fi.nikosavola.wearforankidroid.collection.SyncServerUrl
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +37,16 @@ internal sealed interface ServerSyncState {
 private fun SyncOutcome.toState(): ServerSyncState =
   if (this is SyncOutcome.Synced) ServerSyncState.Idle else ServerSyncState.Problem(this)
 
+/** Whether trying again can't help. */
+private val SyncOutcome.isBlocker: Boolean
+  get() =
+    when (this) {
+      SyncOutcome.NeedsServerCopy,
+      SyncOutcome.ServerEmpty -> true
+      is SyncOutcome.Failed -> reason == SyncOutcome.Reason.SIGNED_OUT
+      is SyncOutcome.Synced -> false
+    }
+
 /**
  * The decks when the watch works on its own with a sync server. While an account is signed in, the
  * collection here is the only source of cards and the phone is ignored, or one review could reach
@@ -55,7 +67,7 @@ internal class ServerDecks(
   private val mutableAccount = MutableStateFlow(store.load())
   val account: StateFlow<SyncAccount?> = mutableAccount.asStateFlow()
 
-  private val mutableState = MutableStateFlow<ServerSyncState>(ServerSyncState.Idle)
+  private val mutableState = MutableStateFlow(store.blocker?.toState() ?: ServerSyncState.Idle)
   val state: StateFlow<ServerSyncState> = mutableState.asStateFlow()
 
   private val mutableSyncs = MutableStateFlow(0)
@@ -68,6 +80,11 @@ internal class ServerDecks(
 
   val lastSyncMillis: Long
     get() = store.lastSyncMillis
+
+  /** Whether reviews stay on the watch because syncing has stopped working. */
+  fun needsUser(nowMillis: Long = System.currentTimeMillis()): Boolean =
+    store.blocker != null ||
+      store.unsyncedSinceMillis in 1..nowMillis - TimeUnit.DAYS.toMillis(1)
 
   @Synchronized
   private fun open(): AnkiCollection =
@@ -98,6 +115,9 @@ internal class ServerDecks(
       } catch (e: SQLException) {
         Log.e(TAG, "The collection can't be read", e)
         SyncOutcome.Failed(SyncOutcome.Reason.OTHER, e.message)
+      } catch (e: IOException) {
+        Log.e(TAG, "The counts can't be written", e)
+        SyncOutcome.Failed(SyncOutcome.Reason.OTHER, e.message)
       }
     mutableState.value = outcome.toState()
     mutableSyncs.update { it + 1 }
@@ -111,7 +131,13 @@ internal class ServerDecks(
     val collection = open()
     val outcome =
       if (replaceLocal) collection.replaceWithServerCopy(account) else collection.sync(account)
-    if (outcome is SyncOutcome.Synced) store.lastSyncMillis = System.currentTimeMillis()
+    if (outcome is SyncOutcome.Synced) {
+      store.lastSyncMillis = System.currentTimeMillis()
+      store.unsyncedSinceMillis = 0
+      store.blocker = null
+    } else if (outcome.isBlocker) {
+      store.blocker = outcome
+    }
     refreshCounts()
     return outcome
   }
@@ -142,6 +168,12 @@ internal class ServerDecks(
 
   suspend fun allowMoreNewCards(deckId: Long, count: Int) =
     withContext(ioDispatcher) { open().allowMoreNewCards(deckId, count) }
+
+  /** Follows a review into the counts. Blocks. */
+  fun reviewed() {
+    if (store.unsyncedSinceMillis == 0L) store.unsyncedSinceMillis = System.currentTimeMillis()
+    refreshCounts()
+  }
 
   /** Reads the counts from the collection, for [counts] to give to everything that shows them. */
   fun refreshCounts() {

@@ -220,6 +220,25 @@ private fun TransformingLazyColumnScope.staleReviewsItem(
   }
 }
 
+/** Background syncs fail without a word, so the reviews they leave behind are told of here. */
+private fun TransformingLazyColumnScope.unsyncedServerItem(
+  transformSpec: TransformationSpec,
+  onOpenServer: () -> Unit,
+) {
+  item {
+    Button(
+      onClick = onOpenServer,
+      colors = ButtonDefaults.filledTonalButtonColors(),
+      transformation = SurfaceTransformation(transformSpec),
+      modifier = Modifier.fillMaxWidth(0.95f).transformedHeight(this, transformSpec),
+      secondaryLabel = {
+        Text(stringResource(R.string.see_why), color = MaterialTheme.colorScheme.error)
+      },
+      label = { ButtonLabel(stringResource(R.string.reviews_not_syncing)) },
+    )
+  }
+}
+
 /** The deck picker for one level of the `::` hierarchy; [folderPath] is "" at the root. */
 @Composable
 internal fun MainActivity.WelcomeScreen(folderPath: String) {
@@ -288,6 +307,9 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
       } else {
         if (outstandingAnswersCount > 0 && outstandingOldestSecs >= STALE_REVIEW_SECS) {
           staleReviewsItem(outstandingAnswersCount, outstandingOldestSecs, transformSpec, sync)
+        }
+        if (vm.serverNeedsUser) {
+          unsyncedServerItem(transformSpec) { pushScreen(WatchScreen.SyncServer) }
         }
 
         // Studying the folder itself, then its children; pooled rows long-press into the menu.

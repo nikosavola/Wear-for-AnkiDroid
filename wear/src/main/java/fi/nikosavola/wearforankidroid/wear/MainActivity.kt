@@ -422,7 +422,7 @@ class MainActivity : ComponentActivity() {
         Log.d(TAG, "Answering card with ease: $ease, duration: $duration")
         withContext(Dispatchers.IO) {
           session.answerCard(ease, duration)
-          if (serverDecks.isActive) serverDecks.refreshCounts()
+          if (serverDecks.isActive) serverDecks.reviewed()
         }
         updateOutstandingCount()
         // The grade moved the card in the pool, so the picker's due counts are stale.

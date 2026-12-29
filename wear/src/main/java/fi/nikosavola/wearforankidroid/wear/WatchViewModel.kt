@@ -130,6 +130,10 @@ class WatchViewModel(app: Application, private val savedState: SavedStateHandle)
   var decksLoaded by mutableStateOf(false)
     private set
 
+  /** Whether reviews can't reach the sync server without the user's help. */
+  var serverNeedsUser by mutableStateOf(false)
+    private set
+
   fun loadDecks() {
     viewModelScope.launch { refreshDecks() }
   }
@@ -147,6 +151,7 @@ class WatchViewModel(app: Application, private val savedState: SavedStateHandle)
         }
       cachedDecks = cached
       knownDecks = known
+      serverNeedsUser = app.serverDecks.run { isActive && needsUser() }
       Log.d(TAG, "Loaded ${cached.size} pooled decks, ${known.size} known decks.")
     } finally {
       decksLoaded = true
