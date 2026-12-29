@@ -3,6 +3,7 @@ package fi.nikosavola.wearforankidroid.wear.server
 import android.content.Context
 import androidx.core.content.edit
 import fi.nikosavola.wearforankidroid.collection.SyncAccount
+import fi.nikosavola.wearforankidroid.collection.SyncOutcome
 import fi.nikosavola.wearforankidroid.collection.SyncServerUrl
 
 /** The signed-in sync server account. Kept out of backups, see the backup rules. */
@@ -32,7 +33,28 @@ internal class ServerAccountStore(context: Context) {
     get() = prefs.getLong(KEY_LAST_SYNC, 0L)
     set(value) = prefs.edit { putLong(KEY_LAST_SYNC, value) }
 
+  /** When the oldest review was given that no sync has taken along yet, or 0. */
+  var unsyncedSinceMillis: Long
+    get() = prefs.getLong(KEY_UNSYNCED_SINCE, 0L)
+    set(value) = prefs.edit { putLong(KEY_UNSYNCED_SINCE, value) }
+
+  /** What keeps every sync from working until the user does something about it. */
+  var blocker: SyncOutcome?
+    get() = blockers[prefs.getString(KEY_BLOCKER, null)]
+    set(value) = prefs.edit {
+      putString(KEY_BLOCKER, blockers.entries.firstOrNull { it.value == value }?.key)
+    }
+
   private companion object {
+    val blockers =
+      mapOf(
+        "conflict" to SyncOutcome.NeedsServerCopy,
+        "server_empty" to SyncOutcome.ServerEmpty,
+        "signed_out" to SyncOutcome.Failed(SyncOutcome.Reason.SIGNED_OUT, null),
+      )
+
+    const val KEY_UNSYNCED_SINCE = "unsynced_since"
+    const val KEY_BLOCKER = "blocker"
     const val KEY_URL = "url"
     const val KEY_USERNAME = "username"
     const val KEY_KEY = "key"

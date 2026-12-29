@@ -114,6 +114,10 @@ internal class SyncServerJourneyTest {
         activity.reviewSession?.isRevealed() == false
     }
 
+  private fun backToDecks() {
+    repeat(activity.backStack.size - 1) { journey.back() }
+  }
+
   private fun currentCard(): Long? = activity.reviewSession?.getCurrentCard()?.id
 
   private fun grade(label: String) {
@@ -238,7 +242,11 @@ internal class SyncServerJourneyTest {
     syncInBackground()
     assertEquals(SEEDED - 1, dueIn("Languages::Japanese"))
 
-    rule.runOnUiThread { activity.pushScreen(WatchScreen.SyncServer) }
+    // Also after the process has ended in between.
+    assertTrue(ServerDecks(activity).needsUser())
+    assertTrue(ServerDecks(activity).state.value is ServerSyncState.Problem)
+    backToDecks()
+    journey.tap(Regex("Reviews aren't syncing"))
     journey.await(Regex("Can't merge"))
     journey.tap(Regex("Use server's copy"))
     journey.await(Regex("Unsynced reviews are lost"))
@@ -248,6 +256,24 @@ internal class SyncServerJourneyTest {
     rule.waitUntil(WAIT_MILLIS) { dueIn("Languages::Japanese") == SEEDED }
     journey.await(Regex("Synced"))
     assertEquals(emptyList<Int>(), gradesOnServer())
+    rule.waitUntil(WAIT_MILLIS) { !activity.vm.serverNeedsUser }
+  }
+
+  @Test
+  fun `reviews that found no server for a day are told of`() {
+    signIn()
+    openLanguages()
+    server.stop()
+    grade("Good")
+    syncInBackground()
+    val now = System.currentTimeMillis()
+
+    assertFalse(decks.needsUser(now + HOUR_MILLIS))
+    assertTrue(decks.needsUser(now + 25 * HOUR_MILLIS))
+
+    server.start()
+    syncInBackground()
+    assertFalse(decks.needsUser(now + 25 * HOUR_MILLIS))
   }
 
   @Test
@@ -269,6 +295,7 @@ internal class SyncServerJourneyTest {
 
   private companion object {
     const val WAIT_MILLIS = 10_000L
+    const val HOUR_MILLIS = 3_600_000L
     const val EASE = 2
 
     // Cards that scripts/anki-sync-client.py puts in Languages::Japanese. One more is in Science.

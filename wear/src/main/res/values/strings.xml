@@ -67,6 +67,8 @@
     <string name="use_server_copy_warning">Unsynced reviews are lost.</string>
     <string name="keep_waiting">Not now</string>
     <string name="use_server_copy">Use server\'s copy</string>
+    <string name="reviews_not_syncing">Reviews aren\'t syncing</string>
+    <string name="see_why">Tap to see why</string>
     <string name="sync_failed">Sync failed.</string>
     <string name="syncing">Syncing…</string>
     <string name="synced">Synced just now</string>
