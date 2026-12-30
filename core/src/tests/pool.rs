@@ -1000,3 +1000,28 @@ fn undone_grades_do_not_fill_up_their_day() {
 
     assert_eq!(pooled_card(1).unwrap().due_day, Some(today + 25));
 }
+
+#[test]
+fn decks_are_listed_while_a_sync_takes_them_away() {
+    let _db = TestDb::new();
+    let store = || {
+        for id in 1..=8 {
+            let card = pool_card_full(id, "Q", Some(POOL_DAY), None, None);
+            pool_store_batch(pool_batch(id, "Deck", vec![card])).unwrap();
+        }
+    };
+    store();
+
+    std::thread::scope(|threads| {
+        let sync = threads.spawn(|| {
+            for _ in 0..40 {
+                pool_forget_decks(vec![]).unwrap();
+                store();
+            }
+        });
+        while !sync.is_finished() {
+            let decks = pool_deck_summaries(POOL_NOW_MS, 0).unwrap();
+            assert!(decks.iter().all(|deck| deck.total_cards == 1));
+        }
+    });
+}
