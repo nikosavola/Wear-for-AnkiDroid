@@ -6,5 +6,7 @@
     <exclude domain="file" path="wearos_buffer.db" />
     <exclude domain="file" path="wearos_buffer.db-wal" />
     <exclude domain="file" path="wearos_buffer.db-shm" />
+    <exclude domain="file" path="card_images" />
+    <exclude domain="file" path="decks_cache.pb" />
     <exclude domain="sharedpref" path="sync_server.xml" />
 </full-backup-content>
