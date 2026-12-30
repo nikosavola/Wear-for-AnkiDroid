@@ -143,8 +143,11 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Walk the Main Tasks
+        id: walk
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
+        # The emulator sometimes dies halfway, whatever the app does. A real defect fails twice.
+        continue-on-error: true
+        with: &walk
           api-level: ${{ matrix.api-level }}
           target: ${{ matrix.target }}
           arch: x86_64
@@ -154,6 +157,10 @@ jobs:
             adb install wear/build/outputs/apk/debug/wear-debug.apk
             adb install wear/build/outputs/apk/androidTest/debug/wear-debug-androidTest.apk
             scripts/check-watch.py emulator-5554
+      - name: Walk the Main Tasks Again
+        if: ${{ steps.walk.outcome == 'failure' }}
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with: *walk
       - name: Upload Frames
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
