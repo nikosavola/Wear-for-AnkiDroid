@@ -96,6 +96,13 @@ android {
   }
 }
 
+// No watch has an x86 processor. Anki's engine alone takes 26 MB for it.
+androidComponents {
+  onVariants(selector().withBuildType("release")) {
+    it.packaging.jniLibs.excludes.add("lib/x86_64/**")
+  }
+}
+
 kotlin { jvmToolchain(27) }
 
 // Anki's engine for this computer, from the jar that carries it for every system.
