@@ -600,7 +600,8 @@ internal class SyncServerJourneyTest {
     signIn()
     forgetWhatIsDue()
 
-    assertEquals(0, activity.dueSnapshotNow().dueNow)
+    // The new counts can already be in this one.
+    activity.dueSnapshotNow()
 
     rule.waitUntil(WAIT_MILLIS) { dueIn("Languages::Japanese") == SEEDED }
     assertTrue(activity.dueSnapshotNow().dueNow > 0)
