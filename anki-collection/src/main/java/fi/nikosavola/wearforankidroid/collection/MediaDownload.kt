@@ -56,12 +56,12 @@ class MediaDownload(private val account: SyncAccount) {
     }
 
   // The files are numbered, and the last entry tells their names.
-  private fun unzip(input: InputStream): Map<String, ByteArray> {
+  internal fun unzip(input: InputStream): Map<String, ByteArray> {
     val files = mutableMapOf<String, ByteArray>()
     val zip = ZipInputStream(input)
     generateSequence { zip.nextEntry }
-      // Anki's server stops long before this.
-      .onEach { if (files.values.sumOf { it.size } > MAX_BYTES) throw IOException("Too much") }
+      // Anki's server stops after the file that takes it past 2.5 MB, which can be a large one.
+      .onEach { if (files.values.sumOf { it.size } > 2 * MAX_BYTES) throw IOException("Too much") }
       .forEach { files[it.name] = zip.readFile() }
     val names =
       try {

@@ -40,6 +40,8 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.ServerSocket
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -49,6 +51,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -278,6 +281,42 @@ internal class SyncServerJourneyTest {
 
     journey.back()
     rule.waitUntil(WAIT_MILLIS) { !players.last().isReallyPlaying }
+  }
+
+  @Test
+  fun `only the first card waits for a server that never answers`() {
+    signIn("media")
+    activity.settings.ttsEnabled = true
+    server.stop()
+    ServerSocket(server.port).use {
+      fun read(name: String) = measureTime {
+        runBlocking { activity.readSide("text", setOf(name)) }
+      }
+
+      assertTrue(read("1.wav") > 2.seconds)
+      assertTrue(read("2.wav") < 1.seconds)
+    }
+  }
+
+  @Test
+  fun `a pass over the cards isn't repeated after every sync`() {
+    signIn("media")
+
+    fun passes() =
+      WorkManager.getInstance(activity).getWorkInfosForUniqueWork("server-media").get().map {
+        it.id
+      }
+
+    ServerMediaWorker.stop(activity)
+    syncInBackground()
+    val first = passes()
+    runBlocking { TestListenableWorkerBuilder<ServerMediaWorker>(activity).build().doWork() }
+    syncInBackground()
+    assertEquals(first, passes())
+
+    ServerMediaWorker.stop(activity)
+    syncInBackground()
+    assertNotEquals(first, passes())
   }
 
   @Test

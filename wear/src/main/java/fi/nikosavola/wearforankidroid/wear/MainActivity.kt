@@ -32,6 +32,7 @@ import fi.nikosavola.wearforankidroid.wear.server.ServerMediaWorker
 import fi.nikosavola.wearforankidroid.wear.server.ServerSyncWorker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -488,13 +489,19 @@ class MainActivity : ComponentActivity() {
     if (on && serverDecks.isActive) ServerMediaWorker.start(applicationContext)
   }
 
+  private var slowDownload: Job? = null
+
   /** Reads one side of a card, after waiting a moment for recordings that aren't here yet. */
   internal suspend fun readSide(text: String, soundNames: Set<String>) {
     readAloud.stop()
     if (settings.ttsEnabled && soundNames.isNotEmpty()) {
       // In its own job, because a request can't be broken off.
       val download = scope.launch { serverSounds.fetch(soundNames) }
-      withTimeoutOrNull(MAX_WAIT_FOR_SOUND_MILLIS) { download.join() }
+      // Away from the server it runs into a timeout, and not every card has to wait for that.
+      if (slowDownload?.isActive != true) {
+        withTimeoutOrNull(MAX_WAIT_FOR_SOUND_MILLIS) { download.join() }
+          ?: run { slowDownload = download }
+      }
     }
     readAloud.read(text, soundNames)
   }

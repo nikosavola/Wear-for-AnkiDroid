@@ -22,7 +22,7 @@ class ServerSyncWorker(context: Context, params: WorkerParameters) :
     val outcome = applicationContext.serverDecks.sync()
     WearSurfaceUpdater.refresh(applicationContext)
     ServerCountsWorker.schedule(applicationContext)
-    if (outcome is SyncOutcome.Synced) ServerMediaWorker.start(applicationContext)
+    if (outcome is SyncOutcome.Synced) ServerMediaWorker.startIfDue(applicationContext)
     val triesAgain =
       when ((outcome as? SyncOutcome.Failed)?.reason) {
         SyncOutcome.Reason.NETWORK,

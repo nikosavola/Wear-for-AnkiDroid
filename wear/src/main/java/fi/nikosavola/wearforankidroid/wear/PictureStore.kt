@@ -13,10 +13,14 @@ import java.nio.ByteBuffer
 import kotlin.math.roundToInt
 
 /**
- * The pictures of a sync server's cards, made to fit a screen [maxWidth] pixels wide. One that
- * can't be shown is kept as an empty file.
+ * The pictures of a sync server's cards, made to fit a screen of [maxSize] pixels. One that can't
+ * be shown is kept as an empty file.
  */
-internal class PictureStore(directory: File, private val maxWidth: Int) : MediaFiles(directory) {
+internal class PictureStore(
+  directory: File,
+  private val maxSize: Int,
+  maxBytes: Long = MAX_BYTES,
+) : MediaFiles(directory, maxBytes) {
   private val decoded = LruCache<String, SideImage>(MAX_DECODED)
 
   fun cached(name: String): SideImage? = decoded.get(name)
@@ -36,12 +40,12 @@ internal class PictureStore(directory: File, private val maxWidth: Int) : MediaF
     }
   }
 
-  @Synchronized
+  // Fitting takes a while, and mustn't keep a card from loading its pictures.
   @WorkerThread
-  override fun save(name: String, content: ByteArray) {
-    super.save(name, if (content.isEmpty()) content else fitted(content))
-    decoded.remove(name)
-  }
+  override fun save(name: String, content: ByteArray, isWanted: () -> Boolean): Boolean =
+    super.save(name, if (content.isEmpty()) content else fitted(content), isWanted).also {
+      decoded.remove(name)
+    }
 
   /** The picture at the size of the screen, unchanged when it isn't larger. */
   private fun fitted(picture: ByteArray): ByteArray =
@@ -62,7 +66,7 @@ internal class PictureStore(directory: File, private val maxWidth: Int) : MediaF
     val bitmap =
       ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
         val (width, height) = info.size.width to info.size.height
-        val scale = minOf(maxWidth.toFloat() / width, MAX_HEIGHT.toFloat() / height)
+        val scale = maxSize.toFloat() / maxOf(width, height)
         shrinks = scale < 1
         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         if (shrinks) {
@@ -85,8 +89,6 @@ internal class PictureStore(directory: File, private val maxWidth: Int) : MediaF
     const val TAG = "PictureStore"
     // Both sides of the current card and the next couple of cards.
     const val MAX_DECODED = 16
-    // The smallest limit for a texture among the GPUs in use.
-    const val MAX_HEIGHT = 4096
     const val QUALITY = 85
   }
 }
