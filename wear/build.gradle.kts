@@ -96,6 +96,9 @@ android {
         // The app loads Anki's engine by name, as on the watch.
         it.systemProperty("java.library.path", hostEngine.get().destinationDir.absolutePath)
         it.dependsOn(hostEngine)
+        // The tests with a sync server skip themselves without this Python.
+        it.inputs.property("ankiPython", providers.environmentVariable("ANKI_PYTHON").orElse(""))
+        it.inputs.file(rootProject.file("scripts/anki-sync-client.py"))
       }
     }
   }
