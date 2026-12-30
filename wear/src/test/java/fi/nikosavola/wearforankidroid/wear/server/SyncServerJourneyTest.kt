@@ -242,6 +242,20 @@ internal class SyncServerJourneyTest {
   }
 
   @Test
+  fun `a review can't be undone once it is synced`() {
+    signIn()
+    openLanguages()
+    grade("Easy")
+    val undo = hasContentDescription("Undo")
+    rule.waitUntil(WAIT_MILLIS) { rule.onAllNodes(undo).fetchSemanticsNodes().isNotEmpty() }
+
+    syncInBackground()
+
+    rule.waitUntil(WAIT_MILLIS) { rule.onAllNodes(undo).fetchSemanticsNodes().isEmpty() }
+    assertEquals(listOf(4), gradesOnServer())
+  }
+
+  @Test
   fun `pictures are there when the server is away`() {
     signIn("media")
     val names = runBlocking { decks.upcomingMedia(3, withSounds = false) }.pictures

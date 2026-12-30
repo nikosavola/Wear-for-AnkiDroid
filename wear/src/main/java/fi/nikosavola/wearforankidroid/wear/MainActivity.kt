@@ -27,6 +27,7 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.wear.compose.foundation.padding
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.navigation3.rememberSwipeDismissableSceneStrategy
+import fi.nikosavola.wearforankidroid.wear.server.CollectionSession
 import fi.nikosavola.wearforankidroid.wear.server.ServerCountsWorker
 import fi.nikosavola.wearforankidroid.wear.server.ServerMediaWorker
 import fi.nikosavola.wearforankidroid.wear.server.ServerSyncWorker
@@ -69,6 +70,9 @@ class MainActivity : ComponentActivity() {
 
   internal val reviewSession: ReviewSessionInterface?
     get() = vm.reviewSession
+
+  /** Counts how often a sync had the review on screen look at its collection again. */
+  internal var sessionReloads by mutableIntStateOf(0)
 
   internal var cardCompletedTrigger: Int
     get() = vm.cardCompletedTrigger
@@ -416,6 +420,7 @@ class MainActivity : ComponentActivity() {
 
   internal fun answerCardSafely(
     session: ReviewSessionInterface,
+    card: WearosCard,
     ease: Int,
     duration: Long,
     onDone: () -> Unit = {},
@@ -425,9 +430,9 @@ class MainActivity : ComponentActivity() {
     vm.viewModelScope.launch {
       try {
         Log.d(TAG, "Answering card with ease: $ease, duration: $duration")
-        if (serverDecks.isActive) {
+        if (session is CollectionSession) {
           serverDecks.aheadOfSync {
-            session.answerCard(ease, duration)
+            session.answerCard(card.id, ease, duration)
             serverDecks.reviewed()
           }
         } else {
@@ -458,17 +463,21 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  private var undoing: Job? = null
+
   /**
    * Undo the last grade: Rust steps the queue back and drops the buffered answer; refresh the UI.
    */
   internal fun undoLastAnswer(session: ReviewSessionInterface) {
-    vm.viewModelScope.launch {
+    // A second tap would take back another one.
+    if (undoing?.isActive == true) return
+    undoing = vm.viewModelScope.launch {
       try {
-        if (serverDecks.isActive) {
-          serverDecks.aheadOfSync {
-            session.undoLastAnswer()
-            serverDecks.refreshCounts()
+        if (session is CollectionSession) {
+          val undone = serverDecks.aheadOfSync {
+            session.undoLastAnswer().also { serverDecks.reviewed() }
           }
+          if (undone == null) toast(getString(R.string.undo_too_late))
         } else {
           withContext(Dispatchers.IO) { session.undoLastAnswer() }
         }

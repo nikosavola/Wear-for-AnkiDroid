@@ -74,7 +74,7 @@ class AnkiCollectionSyncTest {
 
     val first = gradeNext(deckId, Grade.EASY, now - 60_000)
     gradeNext(deckId, Grade.AGAIN, now - 30_000)
-    assertTrue(watch.undo())
+    assertTrue(watch.undoAnswer())
     val second = gradeNext(deckId, Grade.GOOD, now - 10_000)
     assertEquals(SyncOutcome.Synced(downloadedAll = false), watch.sync(account))
 
@@ -86,7 +86,23 @@ class AnkiCollectionSyncTest {
     )
     assertEquals(now - 60_000, reviews.getJSONArray(0).getLong(0))
     assertEquals(4_000, reviews.getJSONArray(0).getInt(3))
-    assertFalse(watch.undo())
+    assertFalse(watch.undoAnswer())
+  }
+
+  @Test
+  fun `only an answer can be undone, not the choice of a deck after a sync`() {
+    val account = signInToSeededServer()
+    gradeNext(deck("Languages").id, Grade.EASY, System.currentTimeMillis())
+    assertTrue(watch.canUndoAnswer())
+    watch.sync(account)
+
+    watch.queue(deck("Science").id, 1)
+
+    assertFalse(watch.canUndoAnswer())
+    assertFalse(watch.undoAnswer())
+    gradeNext(deck("Science").id, Grade.GOOD, System.currentTimeMillis())
+    assertTrue(watch.undoAnswer())
+    assertFalse(watch.canUndoAnswer())
   }
 
   @Test

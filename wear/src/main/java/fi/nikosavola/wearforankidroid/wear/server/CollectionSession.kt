@@ -47,7 +47,7 @@ internal class CollectionSession(
     return State(
       cards = queue.cards.map { Front(it, it.toWearosCard()) },
       remaining = remaining,
-      canUndo = grades.isNotEmpty() && collection.canUndo(),
+      canUndo = grades.isNotEmpty() && collection.canUndoAnswer(),
       grades = grades,
     )
   }
@@ -71,14 +71,27 @@ internal class CollectionSession(
     return current == shown
   }
 
-  /** The grade is in the collection already, so there is nothing to send to a phone. */
-  @Synchronized
   override fun answerCard(ease: Int, timeTakenMs: Long) {
-    val front = state.cards.firstOrNull() ?: return
+    answerCard(getCurrentCard()?.id ?: return, ease, timeTakenMs)
+  }
+
+  /**
+   * Grades the card with the id [shown]. Fails when a sync or an undo has put another one in front
+   * since the user saw it.
+   */
+  @Synchronized
+  fun answerCard(shown: Long, ease: Int, timeTakenMs: Long) {
     val grade = Grade.entries[ease - 1]
-    if (!collection.answer(front.studyCard, grade, System.currentTimeMillis(), timeTakenMs)) {
+    val now = System.currentTimeMillis()
+
+    fun answer(): Boolean {
+      val front = state.cards.firstOrNull()?.takeIf { it.card.id == shown } ?: return false
+      return collection.answer(front.studyCard, grade, now, timeTakenMs)
+    }
+    // The engine refuses the card at first when it was busy with another deck since.
+    if (!answer()) {
       reload()
-      error("The queue changed, so the card wasn't graded")
+      check(answer()) { "The queue changed, so the card wasn't graded" }
     }
     val before = state
     val queue = load(before.grades)
@@ -89,7 +102,7 @@ internal class CollectionSession(
   @Synchronized
   override fun undoLastAnswer(): WearosCard? {
     if (state.grades.isEmpty()) return null
-    val undone = collection.undo()
+    val undone = collection.undoAnswer()
     show(load(if (undone) state.grades.dropLast(1) else state.grades))
     return getCurrentCard().takeIf { undone }
   }

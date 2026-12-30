@@ -235,7 +235,7 @@ internal class ServerDecks(
   suspend fun allowMoreNewCards(deckId: Long, count: Int) =
     withContext(ioDispatcher) { open().allowMoreNewCards(deckId, count) }
 
-  /** Follows a review into the counts. Blocks. */
+  /** Follows a review, or taking one back, into the counts. Blocks. */
   fun reviewed() {
     if (!isActive) return
     if (store.unsyncedSinceMillis == 0L) store.unsyncedSinceMillis = System.currentTimeMillis()

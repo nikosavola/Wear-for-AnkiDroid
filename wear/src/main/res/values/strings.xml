@@ -72,6 +72,7 @@
     <string name="use_server_copy_question">Use the server\'s copy?</string>
     <string name="use_server_copy_warning">Unsynced reviews are lost.</string>
     <string name="keep_waiting">Not now</string>
+    <string name="undo_too_late">Too late to undo, it is synced</string>
     <string name="use_server_copy">Use server\'s copy</string>
     <string name="reviews_not_syncing">Reviews aren\'t syncing</string>
     <string name="see_why">Tap to see why</string>

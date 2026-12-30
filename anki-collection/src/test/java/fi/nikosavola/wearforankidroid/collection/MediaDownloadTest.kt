@@ -130,6 +130,6 @@ class MediaDownloadTest {
       collection.cardsWithMedia(days = 3, withSounds = true).forEach(collection::mediaOf)
 
       assertTrue(collection.answer(card, Grade.GOOD, System.currentTimeMillis(), 1_000))
-      assertTrue(collection.canUndo())
+      assertTrue(collection.canUndoAnswer())
     }
 }

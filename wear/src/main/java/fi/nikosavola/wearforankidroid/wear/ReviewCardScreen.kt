@@ -95,9 +95,7 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
   // swipe/back gesture off for the next card's front.
   DisposableEffect(Unit) { onDispose { typeAnswerFocused = false } }
 
-  // Asked again when the phone confirms answers, which ends the undo.
-  val canUndo =
-    remember(session, cardCompletedTrigger, outstandingAnswersCount) { session.canUndo() }
+  val canUndo = canUndo(session)
   val showClock = !settings.hideClock && atTop(scrollState)
   PrefetchUpcoming(session, card, withSounds = settings.ttsEnabled)
   val progress: @Composable () -> Unit = {
@@ -156,7 +154,7 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
           // A short haptic tick confirms the grade without looking.
           haptics.performHapticFeedback(HapticFeedbackType.LongPress)
           val duration = System.currentTimeMillis() - cardStartTime
-          answerCardSafely(session, ease, duration) { isAnswering = false }
+          answerCardSafely(session, card, ease, duration) { isAnswering = false }
         }
       }
     }
@@ -175,6 +173,13 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
     }
   }
 }
+
+/** Asked again when the phone confirms answers and after a sync, which both end the undo. */
+@Composable
+internal fun MainActivity.canUndo(session: ReviewSessionInterface): Boolean =
+  remember(session, cardCompletedTrigger, outstandingAnswersCount, sessionReloads) {
+    session.canUndo()
+  }
 
 @Composable
 private fun ReviewScrollIndicator(
