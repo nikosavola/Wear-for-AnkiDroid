@@ -1,8 +1,10 @@
 package fi.nikosavola.wearforankidroid.wear.server
 
 import fi.nikosavola.wearforankidroid.collection.AnkiCollection
+import fi.nikosavola.wearforankidroid.collection.CardPictures
 import fi.nikosavola.wearforankidroid.collection.Grade
 import fi.nikosavola.wearforankidroid.collection.StudyCard
+import fi.nikosavola.wearforankidroid.wear.PictureMarks
 import uniffi.wearos_core.NoteField
 import uniffi.wearos_core.ReviewSessionInterface
 import uniffi.wearos_core.SessionSummary
@@ -141,8 +143,8 @@ internal class CollectionSession(
       id = id,
       noteId = noteId,
       ord = templateIndex,
-      front = sides.front.withoutPictures(),
-      back = sides.back.withoutPictures(),
+      front = sides.front.withPictureMarks(),
+      back = sides.back.withPictureMarks(),
       buttonCount = Grade.entries.size,
       nextReviewTimes = intervals,
     )
@@ -156,9 +158,7 @@ internal class CollectionSession(
 
     const val TYPE_ANSWER = "[[type:"
 
-    val PICTURE = Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE)
-
-    // Media isn't synced, and a card that is only a picture would look blank.
-    fun String.withoutPictures(): String = replace(PICTURE, "[picture]")
+    fun String.withPictureMarks(): String =
+      CardPictures.replace(this) { it?.let(PictureMarks::mark) ?: PictureMarks.PLACEHOLDER }
   }
 }

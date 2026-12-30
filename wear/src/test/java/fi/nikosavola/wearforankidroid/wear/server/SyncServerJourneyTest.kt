@@ -2,8 +2,12 @@ package fi.nikosavola.wearforankidroid.wear.server
 
 import android.Manifest
 import android.content.Context
+import android.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.Lifecycle
@@ -20,14 +24,17 @@ import fi.nikosavola.wearforankidroid.uitest.FakeWearable
 import fi.nikosavola.wearforankidroid.uitest.Journey
 import fi.nikosavola.wearforankidroid.wear.MainActivity
 import fi.nikosavola.wearforankidroid.wear.R
+import fi.nikosavola.wearforankidroid.wear.SideImage
 import fi.nikosavola.wearforankidroid.wear.WatchScreen
 import fi.nikosavola.wearforankidroid.wear.WearPaths
 import fi.nikosavola.wearforankidroid.wear.appfunctions.WatchAppFunctionService
 import fi.nikosavola.wearforankidroid.wear.deckSummariesNow
 import fi.nikosavola.wearforankidroid.wear.dueSnapshotNow
+import fi.nikosavola.wearforankidroid.wear.pictures
 import fi.nikosavola.wearforankidroid.wear.pinchActions
 import fi.nikosavola.wearforankidroid.wear.reviewedTodayNow
 import fi.nikosavola.wearforankidroid.wear.serverDecks
+import fi.nikosavola.wearforankidroid.wear.serverPictures
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
@@ -100,6 +107,7 @@ internal class SyncServerJourneyTest {
   @After
   fun signOut() {
     runBlocking { decks.signOut() }
+    activity.pictures.clear()
   }
 
   private fun type(field: Int, text: String) {
@@ -113,8 +121,8 @@ internal class SyncServerJourneyTest {
     journey.tap(Regex("^Sign in$"))
   }
 
-  private fun signIn() {
-    server.client("seed")
+  private fun signIn(seed: String = "seed") {
+    server.client(seed)
     rule.runOnUiThread { activity.pushScreen(WatchScreen.SyncServer) }
     signInAs("pass")
     journey.await(Regex("Synced"))
@@ -207,6 +215,29 @@ internal class SyncServerJourneyTest {
     assertEquals(card, currentCard())
     assertTrue(activity.reviewSession?.isRevealed() == true)
     assertEquals(SEEDED + 2, server.dump().getJSONArray("cards").ids().distinct().size)
+  }
+
+  @Test
+  fun `pictures are there when the server is away`() {
+    signIn("media")
+    val names = runBlocking { decks.upcomingPictures(3) }
+    assertEquals(6, names.size)
+    runBlocking { assertTrue(activity.serverPictures.fetchUpcoming(names)) }
+    server.stop()
+    runBlocking { assertFalse(activity.serverPictures.fetch(setOf("another.png"))) }
+
+    journey.tap(Regex("Geography"))
+    awaitQuestion()
+
+    val shown = names.filter { activity.pictures.load(it) is SideImage.Ready }
+    assertEquals(names - "gone.png", shown.toSet())
+    assertFalse("asked for again", activity.pictures.lacks("gone.png"))
+    rule.waitUntil(WAIT_MILLIS) {
+      val screen = rule.onRoot().captureToImage().asAndroidBitmap()
+      val middle = screen.height / 2
+      (0 until screen.width).count { screen.getPixel(it, middle) == MAP_COLOR } > screen.width / 3
+    }
+    journey.finish("pictures offline")
   }
 
   @Test
@@ -447,6 +478,10 @@ internal class SyncServerJourneyTest {
 
   private companion object {
     const val WAIT_MILLIS = 10_000L
+
+    // Of map.png from scripts/anki-sync-client.py.
+    val MAP_COLOR = Color.rgb(0x30, 0x90, 0xE0)
+
     const val HOUR_MILLIS = 3_600_000L
     const val EASE = 2
 

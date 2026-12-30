@@ -24,8 +24,8 @@ Google Play services, and the developer does not receive it.
 You can sign in to an Anki sync server that you or someone you know runs. This is off until you do
 it, and the watch then works without the phone app. The watch sends your username and password to
 the address you typed, and keeps the key the server gives back, but not the password. It downloads
-your whole Anki collection without its media, and sends your reviews to that server. With an
-address that starts with `http://` others on the network can read what is sent, and the app says so.
+your whole Anki collection and the pictures of the cards that come up next, and sends your reviews
+to that server. With an address that starts with `http://` others on the network can read what is sent, and the app says so.
 
 Whoever runs the server can read your collection. The developer has no access to it.
 

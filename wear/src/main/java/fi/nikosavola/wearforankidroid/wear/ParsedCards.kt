@@ -47,8 +47,8 @@ internal object ParsedCards {
       typeExpected = typeAnswerExpected(card.back),
       displayFront = htmlForDisplay(card.front),
       displayBack = htmlForDisplay(answerBack),
-      cleanFront = cleanHtml(card.front),
-      cleanBack = cleanHtml(answerBack),
+      cleanFront = PictureMarks.toPlaceholders(cleanHtml(card.front)),
+      cleanBack = PictureMarks.toPlaceholders(cleanHtml(answerBack)),
     )
   }
 }

@@ -2,6 +2,8 @@ package fi.nikosavola.wearforankidroid.wear.server
 
 import anki.notes.Note
 import fi.nikosavola.wearforankidroid.collection.AnkiCollection
+import fi.nikosavola.wearforankidroid.wear.ParsedCards
+import fi.nikosavola.wearforankidroid.wear.PictureMarks
 import java.io.File
 import net.ankiweb.rsdroid.Backend
 import net.ankiweb.rsdroid.testing.RustBackendLoader
@@ -60,9 +62,12 @@ class CollectionSessionTest {
   }
 
   @Test
-  fun `a picture leaves a note where it would be`() {
+  fun `a picture keeps its place and its name`() {
     val card = session().upcomingCards(2u).first()
-    assertTrue(card.front, "[picture]" in card.front)
+    val parsed = ParsedCards.parsed(card)
+    assertEquals(setOf("cat.jpg"), PictureMarks.names(parsed.displayFront))
+    assertEquals("[picture]", parsed.cleanFront)
+    assertEquals(emptySet<String>(), PictureMarks.names(parsed.displayBack))
   }
 
   @Test

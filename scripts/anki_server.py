@@ -91,7 +91,7 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
     with AnkiServer(args.port, lan=args.lan) as server:
-        server.client("seed")
+        server.client("media")
         host = lan_address() if args.lan else "10.0.2.2"
         print(f"\nServer address: {host}:{args.port}\nUsername: user\nPassword: pass")
         print("\nEnter shows the reviews it has. Ctrl-C stops it.", flush=True)
