@@ -8,6 +8,8 @@ plugins {
   alias(libs.plugins.ksp)
 }
 
+val mockAgent: Configuration by configurations.creating { isTransitive = false }
+
 android {
   namespace = "fi.nikosavola.wearforankidroid.wear"
   // Compose 1.13 needs the 37.1+ minor SDK.
@@ -88,6 +90,9 @@ android {
         it.systemProperty("jna.library.path", rootProject.file("core/target/debug").absolutePath)
         // Build the host .so before running tests that call into the core.
         it.dependsOn(":compileRustHost")
+        // MockK would attach its agent to the running process, which fails now and then.
+        val agent: FileCollection = mockAgent
+        it.jvmArgumentProviders.add { agent.map { jar -> "-javaagent:$jar" } }
         // The app loads Anki's engine by name, as on the watch.
         it.systemProperty("java.library.path", hostEngine.get().destinationDir.absolutePath)
         it.dependsOn(hostEngine)
@@ -177,6 +182,7 @@ dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.robolectric)
   testImplementation(libs.mockk)
+  mockAgent(libs.byte.buddy.agent)
   testImplementation(libs.androidx.test.core)
   testImplementation(libs.androidx.test.ext.junit)
   testImplementation(libs.androidx.work.testing)
