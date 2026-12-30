@@ -5,6 +5,7 @@ import uniffi.wearos_core.WearosCard
 import uniffi.wearos_core.answerHtml
 import uniffi.wearos_core.cleanHtml
 import uniffi.wearos_core.htmlForDisplay
+import uniffi.wearos_core.questionHtml
 import uniffi.wearos_core.typeAnswerExpected
 
 /**
@@ -43,7 +44,7 @@ internal object ParsedCards {
   }
 
   private fun parse(card: WearosCard): ParsedCard {
-    val front = SoundMarks.remove(card.front)
+    val front = SoundMarks.remove(questionHtml(card.front))
     val backWithSounds = answerHtml(card.back)
     val answerBack = SoundMarks.remove(backWithSounds)
     val frontSounds = SoundMarks.names(card.front)

@@ -286,6 +286,21 @@ pub struct NoteField {
     pub value: String,
 }
 
+/// Anki covers parts of the picture in here with a script, which the watch can't run.
+const IMAGE_OCCLUSION: &str = "id=\"image-occlusion-container\"";
+
+/// The question with a note in place of the picture, which would show the answer.
+fn without_occluded_image(front: &str) -> String {
+    let Some(start) = front.find(IMAGE_OCCLUSION) else { return front.to_string() };
+    let Some(open) = front[start..].find("<img").map(|at| start + at) else {
+        return front.to_string();
+    };
+    let Some(end) = front[open..].find('>').map(|at| open + at + 1) else {
+        return front.to_string();
+    };
+    format!("{}[covered picture, look at this card in Anki]{}", &front[..open], &front[end..])
+}
+
 /// The sides as AnkiDroid's reviewer shows them when nothing was typed.
 ///
 /// The `[[type:..]]` placeholder is gone from the question and holds the expected answer on the
@@ -305,6 +320,12 @@ pub fn reviewer_sides(
         });
         front = fill_type_answer(front, None);
         back = fill_type_answer(back, expected);
+    } else {
+        // The question can lack the field that the answer has, for example in an empty section.
+        back = fill_type_answer(back, None);
+    }
+    if front.contains(IMAGE_OCCLUSION) {
+        front = without_occluded_image(&front);
     }
     if let Some(css) = css {
         front = inline_card_css(front, css.clone(), ord);
@@ -450,5 +471,21 @@ mod tests {
             compare_typed_answer(back, "a < b".into()),
             Some("Q<hr id=answer><code id=typeans><span>a &lt; b</span></code>".to_string())
         );
+    }
+
+    #[test]
+    fn reviewer_sides_leave_no_placeholder_on_the_back() {
+        let got = sides("Q", "Q<hr id=answer>[[type:Back]]", "kissa");
+        assert_eq!(got.back, "Q<hr id=answer>");
+    }
+
+    #[test]
+    fn reviewer_sides_dont_show_the_answer_under_a_mask() {
+        let card = "<div>The heart</div>\n<div id=\"image-occlusion-container\">\n    \
+            <img src=\"heart.png\">\n    <canvas id=\"image-occlusion-canvas\"></canvas>\n</div>";
+        let got = sides(card, card, "");
+        assert!(!got.front.contains("heart.png"), "{}", got.front);
+        assert!(got.front.contains("covered picture"), "{}", got.front);
+        assert!(got.back.contains("heart.png"));
     }
 }
