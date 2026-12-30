@@ -78,7 +78,7 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
       add("\"<img\"")
       // A bare colon would search a field.
       if (withSounds) add("\"[sound\\:\"")
-      addAll(notetypesWithMedia(withSounds).map { "mid:$it" })
+      addAll(fieldsWithMedia(withSounds))
     }
     val any = media.joinToString(" OR ", "(", ")")
 
@@ -92,16 +92,22 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
     return (reviews + new).distinct()
   }
 
-  /** Those with it in a template, such as a picture whose name is all that a field has. */
-  private fun notetypesWithMedia(withSounds: Boolean): List<Long> =
-    backend
-      .getNotetypeNames()
-      .map { it.id }
-      .filter { id ->
-        val templates = backend.getNotetype(id).templatesList.map { it.config }
-        val media = mediaIn(templates.joinToString("") { it.qFormat + it.aFormat })
-        media.pictures.isNotEmpty() || withSounds && media.sounds.isNotEmpty()
-      }
+  /**
+   * Finds the notes with the name of a file in a field, where the template makes it a picture or a
+   * sound. One that a template has on every card would only crowd out the cards with their own.
+   */
+  private fun fieldsWithMedia(withSounds: Boolean): List<String> =
+    backend.getNotetypeNames().flatMap { type ->
+      val notetype = backend.getNotetype(type.id)
+      val templates = notetype.templatesList.map { it.config }
+      val media = mediaIn(templates.joinToString("") { it.qFormat + it.aFormat })
+      val names = if (withSounds) media.pictures + media.sounds else media.pictures
+      val used = names.mapNotNull { FIELD.find(it)?.groupValues?.last() }
+      notetype.fieldsList
+        .map { it.name }
+        .filter { it in used }
+        .map { field -> "(mid:${type.id} \"${SPECIAL.replace(field, """\\$0""")}:_*\")" }
+    }
 
   /** What both sides of a card need. */
   fun mediaOf(cardId: Long): CardMedia = render(cardId).let { mediaIn(it.front + it.back) }
@@ -264,6 +270,10 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
     // Far more than anyone has, since each is read on its own.
     private const val MAX_LEARNING = 1_000
     private const val QUEUE_LEARNING = 1
+    // The name of a field in a template, behind any filters.
+    private val FIELD = Regex("""\{\{(?:[^}:]*:)*([^}]+)}}""")
+    // What a search takes for more than a character of a field's name.
+    private val SPECIAL = Regex("""[\\*_]""")
     private val unsorted = SortOrder.newBuilder().setNone(Empty.getDefaultInstance()).build()
 
     private val byDue =
