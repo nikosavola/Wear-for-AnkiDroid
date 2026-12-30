@@ -6,6 +6,7 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import org.json.JSONArray
 import org.json.JSONException
@@ -19,10 +20,11 @@ import org.json.JSONObject
 class MediaDownload(private val account: SyncAccount) {
   /**
    * The files called [names], at most [MAX_NAMES]. The server leaves out the last ones when they
-   * get large. Null when it doesn't have one of them, without a word on which. Blocks.
+   * get large, and those over [MAX_BYTES] have no content. Null when it doesn't have one of them,
+   * without a word on which. Blocks.
    */
   @Throws(IOException::class)
-  fun fetch(names: List<String>): Map<String, ByteArray>? {
+  fun fetch(names: List<String>): Map<String, ByteArray?>? {
     val request = JSONObject().put("files", JSONArray(names)).toString()
     val connection = URL(account.server.value + "msync/downloadFiles").openConnection()
     return with(connection as HttpURLConnection) {
@@ -56,12 +58,14 @@ class MediaDownload(private val account: SyncAccount) {
     }
 
   // The files are numbered, and the last entry tells their names.
-  internal fun unzip(input: InputStream): Map<String, ByteArray> {
-    val files = mutableMapOf<String, ByteArray>()
+  internal fun unzip(input: InputStream): Map<String, ByteArray?> {
+    val files = mutableMapOf<String, ByteArray?>()
     val zip = ZipInputStream(input)
-    generateSequence { zip.nextEntry }
+    generateSequence { zip.nextNamedEntry() }
       // Anki's server stops after the file that takes it past 2.5 MB, which can be a large one.
-      .onEach { if (files.values.sumOf { it.size } > 2 * MAX_BYTES) throw IOException("Too much") }
+      .onEach {
+        if (files.values.sumOf { it?.size ?: 0 } > 2 * MAX_BYTES) throw IOException("Too much")
+      }
       .forEach { files[it.name] = zip.readFile() }
     val names =
       try {
@@ -72,22 +76,31 @@ class MediaDownload(private val account: SyncAccount) {
     return files.mapKeys { (number, _) -> names.optString(number) }
   }
 
-  // One over the limit counts as empty. The next entry skips what is left of it.
-  private fun ZipInputStream.readFile(): ByteArray {
+  private fun ZipInputStream.nextNamedEntry(): ZipEntry? =
+    try {
+      nextEntry
+    } catch (e: IllegalArgumentException) {
+      throw IOException("A name in the server's answer can't be read", e)
+    }
+
+  // Null for one over the limit. The next entry skips what is left of it.
+  private fun ZipInputStream.readFile(): ByteArray? {
     val file = ByteArrayOutputStream()
     val buffer = ByteArray(BUFFER_BYTES)
     generateSequence { read(buffer).takeIf { it >= 0 } }
       .takeWhile { file.size() <= MAX_BYTES }
       .forEach { file.write(buffer, 0, it) }
-    return if (file.size() <= MAX_BYTES) file.toByteArray() else ByteArray(0)
+    return if (file.size() <= MAX_BYTES) file.toByteArray() else null
   }
 
   companion object {
     /** The most files that the server gives at once. */
     const val MAX_NAMES = 25
 
+    /** The largest file that is kept. */
+    const val MAX_BYTES = 16 * 1024 * 1024
+
     private const val NAMES = "_meta"
-    private const val MAX_BYTES = 16 * 1024 * 1024
     private const val BUFFER_BYTES = 64 * 1024
     private const val TIMEOUT_MILLIS = 20_000
   }

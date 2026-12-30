@@ -1,11 +1,14 @@
 package fi.nikosavola.wearforankidroid.wear
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.util.Log
 import android.util.LruCache
 import androidx.annotation.WorkerThread
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.createBitmap
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -13,8 +16,8 @@ import java.nio.ByteBuffer
 import kotlin.math.roundToInt
 
 /**
- * The pictures of a sync server's cards, made to fit a screen of [maxSize] pixels. One that can't
- * be shown is kept as an empty file.
+ * The pictures of a sync server's cards, made to fit a screen of [maxSize] pixels and to be seen on
+ * black. One that can't be shown is kept as an empty file.
  */
 internal class PictureStore(
   directory: File,
@@ -47,10 +50,10 @@ internal class PictureStore(
       decoded.remove(name)
     }
 
-  /** The picture at the size of the screen, unchanged when it isn't larger. */
+  /** The picture at the size of the screen, unchanged when it is fine as it is. */
   private fun fitted(picture: ByteArray): ByteArray =
     try {
-      shrunk(picture)?.let { small ->
+      changed(picture)?.let { small ->
         ByteArrayOutputStream()
           .also { small.compress(Bitmap.CompressFormat.WEBP_LOSSY, QUALITY, it) }
           .toByteArray()
@@ -60,24 +63,46 @@ internal class PictureStore(
       ByteArray(0)
     }
 
-  private fun shrunk(picture: ByteArray): Bitmap? {
-    var shrinks = false
+  private fun changed(picture: ByteArray): Bitmap? {
+    // Such as an animation, of which only the first picture is shown.
+    var shrinks = picture.size > MAX_UNCHANGED_BYTES
     val source = ImageDecoder.createSource(ByteBuffer.wrap(picture))
     val bitmap =
       ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
         val (width, height) = info.size.width to info.size.height
         val scale = maxSize.toFloat() / maxOf(width, height)
-        shrinks = scale < 1
+        shrinks = shrinks || scale < 1
         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-        if (shrinks) {
+        if (scale < 1) {
           decoder.setTargetSize(
             (width * scale).roundToInt().coerceAtLeast(1),
             (height * scale).roundToInt().coerceAtLeast(1),
           )
         }
       }
-    return bitmap.takeIf { shrinks }
+    return if (bitmap.isDarkOnNothing()) bitmap.onWhite() else bitmap.takeIf { shrinks }
   }
+
+  /** Whether it is something dark with a transparent background, such as a formula. */
+  private fun Bitmap.isDarkOnNothing(): Boolean {
+    if (!hasAlpha()) return false
+    val pixels =
+      List(SAMPLES * SAMPLES) {
+        getPixel(it % SAMPLES * width / SAMPLES, it / SAMPLES * height / SAMPLES)
+      }
+    val (drawn, nothing) = pixels.partition { Color.alpha(it) > OPAQUE_ENOUGH }
+    return drawn.isNotEmpty() &&
+      nothing.size > pixels.size / 10 &&
+      drawn.map { Color.luminance(it) }.average() < DARK_LUMINANCE
+  }
+
+  private fun Bitmap.onWhite(): Bitmap =
+    createBitmap(width, height).also {
+      Canvas(it).run {
+        drawColor(Color.WHITE)
+        drawBitmap(this@onWhite, 0f, 0f, null)
+      }
+    }
 
   @Synchronized
   override fun clear() {
@@ -90,5 +115,9 @@ internal class PictureStore(
     // Both sides of the current card and the next couple of cards.
     const val MAX_DECODED = 16
     const val QUALITY = 85
+    const val MAX_UNCHANGED_BYTES = 256 * 1024
+    const val SAMPLES = 64
+    const val OPAQUE_ENOUGH = 128
+    const val DARK_LUMINANCE = 0.2
   }
 }

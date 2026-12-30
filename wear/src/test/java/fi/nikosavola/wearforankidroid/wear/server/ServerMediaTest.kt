@@ -7,6 +7,7 @@ import fi.nikosavola.wearforankidroid.wear.PictureStore
 import fi.nikosavola.wearforankidroid.wear.pngOf
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -38,7 +40,7 @@ class ServerMediaTest {
     )
   private val requests = mutableListOf<List<String>>()
 
-  private fun pictures(answer: suspend (List<String>) -> Map<String, ByteArray>?) =
+  private fun pictures(answer: suspend (List<String>) -> Map<String, ByteArray?>?) =
     ServerMedia(account, store) { _, names ->
       synchronized(requests) { requests += names }
       runBlocking { answer(names) }
@@ -119,6 +121,45 @@ class ServerMediaTest {
 
     assertEquals(emptyList<List<String>>(), requests)
     assertEquals(names(30).toList(), names(60).filterNot(small::lacks))
+  }
+
+  @Test
+  fun `a file that is too large isn't asked for again the next day`() = runBlocking {
+    val pictures = pictures { names -> names.associateWith { null } }
+
+    assertTrue(pictures.fetch(setOf("lecture.png")))
+
+    assertNull(store.find("lecture.png"))
+    val file = directory.listFiles()!!.single()
+    file.setLastModified(file.lastModified() - TimeUnit.DAYS.toMillis(2))
+    assertFalse(store.lacks("lecture.png"))
+  }
+
+  @Test
+  fun `large files end a pass, which isn't repeated at once`() = runBlocking {
+    val pictures = pictures { names -> mapOf(names.first() to null) }
+
+    assertTrue(pictures.fetchUpcoming(names(10)))
+    assertEquals(2, requests.size)
+
+    assertTrue(pictures.fetchUpcoming(names(10)))
+    assertEquals(names(10).drop(2), requests[2])
+  }
+
+  @Test
+  fun `a file that another request brought meanwhile isn't downloaded twice`() = runBlocking {
+    val asked = CompletableDeferred<Unit>()
+    val pictures = pictures { names ->
+      asked.complete(Unit)
+      delay(200)
+      names.associateWith { pngOf(5, 5) }
+    }
+    val early = async { pictures.fetch(setOf("a.png")) }
+    asked.await()
+    val late = async { pictures.fetch(setOf("a.png")) }
+
+    assertTrue(early.await() && late.await())
+    assertEquals(1, requests.size)
   }
 
   @Test

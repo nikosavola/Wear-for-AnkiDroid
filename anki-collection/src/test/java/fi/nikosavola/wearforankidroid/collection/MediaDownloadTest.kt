@@ -53,7 +53,7 @@ class MediaDownloadTest {
       assertEquals(setOf("map.png", TIP, "gone.png") + PHOTOS, names)
       val files = checkNotNull(download.fetch(listOf("map.png", TIP)))
       assertEquals(setOf("map.png", TIP), files.keys)
-      val map = files.getValue("map.png")
+      val map = checkNotNull(files["map.png"])
       assertEquals(300, BitmapFactory.decodeByteArray(map, 0, map.size).width)
     }
 
@@ -67,7 +67,7 @@ class MediaDownloadTest {
     assertEquals(setOf(ANIMALS, PERCENT, "gone.mp3"), names)
     val files = checkNotNull(MediaDownload(account).fetch(listOf(ANIMALS, PERCENT)))
     assertEquals(setOf(ANIMALS, PERCENT), files.keys)
-    assertEquals("RIFF", files.getValue(ANIMALS).decodeToString(0, 4))
+    assertEquals("RIFF", files[ANIMALS]?.decodeToString(0, 4))
   }
 
   @Test
@@ -107,11 +107,21 @@ class MediaDownloadTest {
     val answer = download.unzip(answerWith(2_000_000, large))
     assertEquals(
       listOf(2_000_000, large),
-      listOf("0.png", "1.png").map { answer.getValue(it).size },
+      listOf("0.png", "1.png").map { answer.getValue(it)?.size },
     )
 
-    assertEquals(0, download.unzip(answerWith(2 * large)).getValue("0.png").size)
+    assertEquals(mapOf("0.png" to null), download.unzip(answerWith(2 * large)))
     assertThrows(IOException::class.java) { download.unzip(answerWith(large, large, large)) }
+  }
+
+  @Test
+  fun `an answer with an unreadable name is a failed request`() {
+    val download = MediaDownload(SyncAccount(server.url, "user", "key"))
+    val answer = answerWith(1).readBytes()
+    // The name of the first entry follows its header of 30 bytes, and isn't UTF-8 any more.
+    answer[30] = 0xFF.toByte()
+
+    assertThrows(IOException::class.java) { download.unzip(answer.inputStream()) }
   }
 
   @Test

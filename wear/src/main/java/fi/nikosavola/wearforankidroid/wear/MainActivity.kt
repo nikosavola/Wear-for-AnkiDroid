@@ -20,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import androidx.navigation3.runtime.entryProvider
@@ -31,6 +32,9 @@ import fi.nikosavola.wearforankidroid.wear.server.CollectionSession
 import fi.nikosavola.wearforankidroid.wear.server.ServerCountsWorker
 import fi.nikosavola.wearforankidroid.wear.server.ServerMediaWorker
 import fi.nikosavola.wearforankidroid.wear.server.ServerSyncWorker
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -59,7 +63,7 @@ internal sealed interface WatchScreen {
 class MainActivity : ComponentActivity() {
   companion object {
     private const val TAG = "WatchMainActivity"
-    private const val MAX_WAIT_FOR_SOUND_MILLIS = 3_000L
+    private val MAX_WAIT_FOR_SOUND = 3.seconds
     /** Deck to open on launch, set by the AppFunctions "startReview" intent. */
     internal const val EXTRA_OPEN_DECK_ID = "open_deck_id"
   }
@@ -233,7 +237,7 @@ class MainActivity : ComponentActivity() {
   override fun onStop() {
     super.onStop()
     // The screen going dark is no reason to cut a card off.
-    if (getSystemService(PowerManager::class.java).isInteractive) readAloud.stop()
+    if (isScreenOn()) readAloud.stop()
     if (serverDecks.isActive) {
       ServerSyncWorker.now(this)
       ServerCountsWorker.schedule(this)
@@ -481,27 +485,28 @@ class MainActivity : ComponentActivity() {
   internal fun undoLastAnswer(session: ReviewSessionInterface) {
     // A second tap would take back another one.
     if (undoing?.isActive == true) return
-    undoing = vm.viewModelScope.launch {
-      try {
-        if (session is CollectionSession) {
-          val undone = serverDecks.aheadOfSync {
-            session.undoLastAnswer().also { serverDecks.reviewed() }
+    undoing =
+      vm.viewModelScope.launch {
+        try {
+          if (session is CollectionSession) {
+            val undone = serverDecks.aheadOfSync {
+              session.undoLastAnswer().also { serverDecks.reviewed() }
+            }
+            if (undone == null) toast(getString(R.string.undo_too_late))
+          } else {
+            withContext(Dispatchers.IO) { session.undoLastAnswer() }
           }
-          if (undone == null) toast(getString(R.string.undo_too_late))
-        } else {
-          withContext(Dispatchers.IO) { session.undoLastAnswer() }
+          updateOutstandingCount()
+          if (!serverDecks.isActive) launch { withdrawUndoneAnswer(applicationContext) }
+          // Undo reverted the card in the pool, so the picker's due counts are stale.
+          vm.loadDecks()
+          cardCompletedTrigger++ // recompose the review screen onto the restored card
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          Log.e(TAG, "Undo failed: ${e.message}", e)
         }
-        updateOutstandingCount()
-        if (!serverDecks.isActive) launch { withdrawUndoneAnswer(applicationContext) }
-        // Undo reverted the card in the pool, so the picker's due counts are stale.
-        vm.loadDecks()
-        cardCompletedTrigger++ // recompose the review screen onto the restored card
-      } catch (e: CancellationException) {
-        throw e
-      } catch (e: Exception) {
-        Log.e(TAG, "Undo failed: ${e.message}", e)
       }
-    }
   }
 
   internal fun setReadAloud(on: Boolean) {
@@ -511,7 +516,8 @@ class MainActivity : ComponentActivity() {
     if (on && serverDecks.isActive) ServerMediaWorker.start(applicationContext)
   }
 
-  private var slowDownload: Job? = null
+  // The download that a side waits for, and since when.
+  private var awaited: Pair<Job, TimeMark>? = null
 
   /** Reads one side of a card, after waiting a moment for recordings that aren't here yet. */
   internal suspend fun readSide(text: String, soundNames: Set<String>) {
@@ -520,13 +526,17 @@ class MainActivity : ComponentActivity() {
       // In its own job, because a request can't be broken off.
       val download = scope.launch { serverSounds.fetch(soundNames) }
       // Away from the server it runs into a timeout, and not every card has to wait for that.
-      if (slowDownload?.isActive != true) {
-        withTimeoutOrNull(MAX_WAIT_FOR_SOUND_MILLIS) { download.join() }
-          ?: run { slowDownload = download }
-      }
+      val since =
+        awaited?.takeIf { (request) -> request.isActive }?.second
+          ?: TimeSource.Monotonic.markNow().also { awaited = download to it }
+      withTimeoutOrNull(MAX_WAIT_FOR_SOUND - since.elapsedNow()) { download.join() }
     }
-    readAloud.read(text, soundNames)
+    // Not when the user has left meanwhile. The screen going dark is no reason to be silent.
+    val isHere = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || !isScreenOn()
+    if (isHere) readAloud.read(text, soundNames)
   }
+
+  private fun isScreenOn() = getSystemService(PowerManager::class.java).isInteractive
 
   @Composable
   internal fun WearAppScreen() {

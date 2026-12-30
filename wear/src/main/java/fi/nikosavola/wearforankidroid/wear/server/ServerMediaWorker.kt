@@ -13,6 +13,7 @@ import fi.nikosavola.wearforankidroid.wear.WatchSettings
 import fi.nikosavola.wearforankidroid.wear.serverDecks
 import fi.nikosavola.wearforankidroid.wear.serverPictures
 import fi.nikosavola.wearforankidroid.wear.serverSounds
+import fi.nikosavola.wearforankidroid.wear.sounds
 import java.util.concurrent.TimeUnit
 
 /**
@@ -25,6 +26,7 @@ class ServerMediaWorker(context: Context, params: WorkerParameters) :
     val withSounds = WatchSettings(applicationContext).ttsEnabled
     val media = applicationContext.serverDecks.upcomingMedia(DAYS_AHEAD, withSounds)
     val gotPictures = applicationContext.serverPictures.fetchUpcoming(media.pictures)
+    if (!withSounds) applicationContext.sounds.clear()
     val gotSounds = !withSounds || applicationContext.serverSounds.fetchUpcoming(media.sounds)
     val gotAll = gotPictures && gotSounds
     if (!gotAll && runAttemptCount < TRIES) return Result.retry()
