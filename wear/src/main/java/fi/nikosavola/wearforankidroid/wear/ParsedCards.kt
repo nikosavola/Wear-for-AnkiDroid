@@ -43,30 +43,44 @@ internal object ParsedCards {
     cards.forEach(::parsed)
   }
 
-  private fun parse(card: WearosCard): ParsedCard {
-    val front = SoundMarks.remove(questionHtml(card.front))
-    val backWithSounds = answerHtml(card.back)
-    val answerBack = SoundMarks.remove(backWithSounds)
-    val frontSounds = SoundMarks.names(card.front)
-    val backSounds = SoundMarks.names(backWithSounds)
-    val cleanFront = PictureMarks.toPlaceholders(cleanHtml(front))
-    val cleanBack = PictureMarks.toPlaceholders(cleanHtml(answerBack))
-    // Nothing else would show on a side with only a recording.
-    val onlySoundInFront = cleanFront.isBlank() && hasSound(card.front)
-    val onlySoundInBack = cleanBack.isBlank() && hasSound(backWithSounds)
-    return ParsedCard(
-      answerBack = answerBack,
-      typeExpected = typeAnswerExpected(card.back),
-      displayFront = if (onlySoundInFront) SoundMarks.placeholder else htmlForDisplay(front),
-      displayBack = if (onlySoundInBack) SoundMarks.placeholder else htmlForDisplay(answerBack),
-      cleanFront = if (onlySoundInFront) SoundMarks.placeholder else cleanFront,
-      cleanBack = if (onlySoundInBack) SoundMarks.placeholder else cleanBack,
-      frontSounds = frontSounds,
-      // Without a marker for the answer, the back still has the question in it.
-      backSounds = if (backWithSounds == card.back) backSounds - frontSounds else backSounds,
-    )
+  /** One side as it is shown and as it is read out. */
+  private class Side(html: String) {
+    private val clean = PictureMarks.toPlaceholders(cleanHtml(SoundMarks.remove(html)))
+    // Nothing else would show on a side with only a recording or a {{tts}} field. Cards from the
+    // phone still have the tag of the sound, which isn't on the watch.
+    private val onlyHeard =
+      clean.isBlank() &&
+        ("[sound:" in html || SPOKEN in html || SoundMarks.names(html).isNotEmpty())
+
+    val display =
+      if (onlyHeard) SoundMarks.placeholder else htmlForDisplay(SoundMarks.remove(html))
+    val spoken =
+      if (onlyHeard) {
+        SPOKEN.findAll(html).joinToString(" ") { cleanHtml(it.groupValues[1]) }.ifBlank { display }
+      } else {
+        clean
+      }
   }
 
-  // Cards from the phone still have the tag of the sound, which isn't on the watch.
-  private fun hasSound(html: String) = "[sound:" in html || SoundMarks.names(html).isNotEmpty()
+  // What {{tts}} becomes.
+  private val SPOKEN =
+    Regex("""\[anki:tts[^]]*](.*?)\[/anki:tts]""", RegexOption.DOT_MATCHES_ALL)
+
+  private fun parse(card: WearosCard): ParsedCard {
+    val answer = answerHtml(card.back)
+    val front = Side(questionHtml(card.front))
+    val back = Side(answer)
+    return ParsedCard(
+      answerBack = SoundMarks.remove(answer),
+      typeExpected = typeAnswerExpected(card.back),
+      displayFront = front.display,
+      displayBack = back.display,
+      cleanFront = front.spoken,
+      cleanBack = back.spoken,
+      frontSounds = SoundMarks.names(card.front),
+      // Without a marker for the answer the question can be in front of it, and isn't played again.
+      // On a cloze card it is another text, whose recordings Anki plays again.
+      backSounds = SoundMarks.names(answer.removePrefix(card.front)),
+    )
+  }
 }
