@@ -1,6 +1,6 @@
 # Wear for AnkiDroid privacy policy
 
-Effective 30 December 2026.
+Effective 31 December 2026.
 
 Wear for AnkiDroid is two apps, a phone companion and a watch app. This policy describes what they
 do with your information.
@@ -89,7 +89,7 @@ What the apps store is on your devices, and you can remove it yourself:
 
 ## Children
 
-The apps are not directed at children and collect nothing from anyone.
+The apps are not directed at children, and the developer receives no data from anyone.
 
 ## Changes
 
