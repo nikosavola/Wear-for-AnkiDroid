@@ -365,7 +365,7 @@ private fun BringAnswerIntoView(
 @Composable
 internal fun BoxScope.ReviewAnswer(
   card: WearosCard,
-  displayFront: String,
+  displayFront: String?,
   displayBack: String,
   spokenFront: String,
   spokenBack: String,
@@ -413,22 +413,24 @@ internal fun BoxScope.ReviewAnswer(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,
   ) {
-    CardSideContent(
-      cardId = card.id,
-      side = "front",
-      fallbackHtml = displayFront,
-      spokenText = spokenFront,
-      fontScale = fontScale,
-      cardFont = cardFont,
-      modifier = Modifier.fillMaxWidth(),
-    )
-    Spacer(
-      modifier =
-        Modifier.padding(vertical = 6.dp)
-          .fillMaxWidth(0.5f)
-          .height(1.dp)
-          .background(Color.DarkGray),
-    )
+    if (displayFront != null) {
+      CardSideContent(
+        cardId = card.id,
+        side = "front",
+        fallbackHtml = displayFront,
+        spokenText = spokenFront,
+        fontScale = fontScale,
+        cardFont = cardFont,
+        modifier = Modifier.fillMaxWidth(),
+      )
+      Spacer(
+        modifier =
+          Modifier.padding(vertical = 6.dp)
+            .fillMaxWidth(0.5f)
+            .height(1.dp)
+            .background(Color.DarkGray),
+      )
+    }
     // At large text the grades belong to what has to come into view.
     Column(
       Modifier.onPlaced {

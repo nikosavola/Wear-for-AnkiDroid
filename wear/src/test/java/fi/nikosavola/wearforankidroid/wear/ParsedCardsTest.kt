@@ -2,6 +2,7 @@ package fi.nikosavola.wearforankidroid.wear
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,7 +61,18 @@ class ParsedCardsTest {
     val parsed = ParsedCards.parsed(card.copy(front = "dog $hint", back = "dog<hr id=answer>Hund"))
 
     assertFalse("pet" in parsed.displayFront || "pet" in parsed.cleanFront)
-    assertTrue("pet" in parsed.displayFrontOpen && "pet" in parsed.cleanFrontOpen)
+    assertTrue("pet" in parsed.displayFrontOpen.orEmpty() && "pet" in parsed.cleanFrontOpen)
+  }
+
+  @Test
+  fun `the question is above the answer unless the back has all of the card`() {
+    val cloze = card.copy(front = "Der [...] bellt", back = "Der Hund bellt")
+
+    assertNull(ParsedCards.parsed(cloze).displayFrontOpen)
+    assertEquals(
+      "dog",
+      ParsedCards.parsed(card.copy(front = "dog", back = "dog<hr id=answer>Hund")).displayFrontOpen,
+    )
   }
 
   @Test

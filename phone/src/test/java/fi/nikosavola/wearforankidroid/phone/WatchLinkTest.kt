@@ -280,6 +280,7 @@ class WatchLinkTest {
   private inner class FakeRenderer(var png: ByteArray? = byteArrayOf(1, 2)) :
     CardBitmapRenderer(context) {
     val textZooms = mutableListOf<Int>()
+    val drawn = mutableListOf<String>()
 
     override suspend fun render(
       html: String,
@@ -287,7 +288,11 @@ class WatchLinkTest {
       css: String?,
       width: Int,
       textZoom: Int,
-    ): ByteArray? = png.also { textZooms += textZoom }
+    ): ByteArray? {
+      textZooms += textZoom
+      drawn += html
+      return png
+    }
   }
 
   @Test
@@ -296,6 +301,18 @@ class WatchLinkTest {
 
     assertEquals(setOf("/card_image/11/front"), link.paths)
     assertArrayEquals(byteArrayOf(1, 2), link.asset("/card_image/11/front", "image_asset"))
+  }
+
+  @Test
+  fun `the picture of an answer doesn't repeat the question`() = runBlocking {
+    val renderer = FakeRenderer()
+    val answer = """<b style="border: 1px solid">answer</b>"""
+
+    renderer.syncBitmapsForBatch(
+      batchOf(card("plain").copy(back = "$BORDERED<hr id=answer>$answer")),
+    )
+
+    assertEquals(listOf(answer), renderer.drawn)
   }
 
   @Test

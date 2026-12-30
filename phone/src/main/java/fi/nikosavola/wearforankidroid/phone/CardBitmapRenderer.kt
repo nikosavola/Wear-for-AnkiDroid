@@ -26,6 +26,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import uniffi.wearos_core.answerPage
 
 open class CardBitmapRenderer(private val context: Context) {
   companion object {
@@ -477,7 +478,8 @@ open class CardBitmapRenderer(private val context: Context) {
       val css by lazy {
         cssByNote.getOrPut(card.noteId) { Optional.ofNullable(noteCss(card.noteId)) }
       }
-      for ((side, rawHtml) in listOf("front" to card.front, "back" to card.back)) {
+      // The watch shows the question above the answer, so the answer comes without it.
+      for ((side, rawHtml) in listOf("front" to card.front, "back" to answerPage(card.back))) {
         val html = prepareForRender(rawHtml, isMediaReadable(rawHtml))
         val path = "$IMAGE_PATH_PREFIX${card.id}/$side"
         if (hasRichSignals(html)) {
