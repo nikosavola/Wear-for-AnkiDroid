@@ -61,6 +61,7 @@ private val SyncOutcome.isBlocker: Boolean
  */
 internal class ServerDecks(
   context: Context,
+  private val clearMedia: () -> Unit = {},
   private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
   private val directory = File(context.noBackupFilesDir, "collection")
@@ -100,7 +101,7 @@ internal class ServerDecks(
 
   /** Also for the account that is signed in, when the server wants its password again. */
   suspend fun signIn(server: SyncServerUrl, username: String, password: String): SignInOutcome =
-    withContext(ioDispatcher) {
+    exclusively {
       val outcome =
         try {
           open().signIn(server, username, password)
@@ -173,17 +174,24 @@ internal class ServerDecks(
     return outcome
   }
 
-  /** Removes the account and the collection. Reviews that weren't synced are lost. */
-  suspend fun signOut() = exclusively {
-    synchronized(this) {
-      collection?.close()
-      collection = null
-    }
-    store.clear()
+  /**
+   * Removes the account with its collection and media. Reviews that weren't synced are lost. The
+   * stored account goes last: if the app is killed before, it only downloads its cards again.
+   */
+  suspend fun signOut() {
     mutableAccount.value = null
-    mutableState.value = ServerSyncState.Idle
-    directory.deleteRecursively()
-    countsFile.delete()
+    withContext(ioDispatcher) { synchronized(this@ServerDecks) { collection?.abortSync() } }
+    exclusively {
+      synchronized(this) {
+        collection?.close()
+        collection = null
+        directory.deleteRecursively()
+        countsFile.delete()
+      }
+      clearMedia()
+      store.clear()
+      mutableState.value = ServerSyncState.Idle
+    }
   }
 
   suspend fun session(deckId: Long): CollectionSession = aheadOfSync {
@@ -220,6 +228,7 @@ internal class ServerDecks(
 
   /** Follows a review into the counts. Blocks. */
   fun reviewed() {
+    if (!isActive) return
     if (store.unsyncedSinceMillis == 0L) store.unsyncedSinceMillis = System.currentTimeMillis()
     refreshCounts()
   }
@@ -227,7 +236,7 @@ internal class ServerDecks(
   /** [refreshCounts] for when cards may have come due, taking turns with a sync. */
   suspend fun updateCounts() = exclusively {
     try {
-      if (isActive) refreshCounts()
+      refreshCounts()
     } catch (e: SQLException) {
       Log.e(TAG, "The collection can't be read", e)
     } catch (e: IOException) {
@@ -238,6 +247,7 @@ internal class ServerDecks(
   /** Reads the counts from the collection, for [counts] to give to everything that shows them. */
   @Synchronized // Reviews and syncs write them from different threads.
   fun refreshCounts() {
+    if (!isActive) return
     val collection = open()
     val now = System.currentTimeMillis()
     val decks = JSONArray()

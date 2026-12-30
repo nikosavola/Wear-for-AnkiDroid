@@ -156,6 +156,8 @@ class MainActivity : ComponentActivity() {
     refreshPhoneCompanion()
     scope.launch { sendTextScale(this@MainActivity) }
     scope.launch { followServerSyncs() }
+    // The app may have been killed right after signing in.
+    if (serverDecks.isActive) ServerSyncWorker.startRegular(this)
 
     // Catch-up flush for grades from an earlier session that never got an explicit sync (backed out
     // of a review, or the send failed out of range). They would otherwise sit buffered until the

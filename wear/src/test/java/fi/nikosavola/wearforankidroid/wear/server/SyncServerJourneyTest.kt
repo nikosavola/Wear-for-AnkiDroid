@@ -4,13 +4,17 @@ import android.Manifest
 import android.content.Context
 import android.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker.Result
 import androidx.work.WorkInfo
@@ -26,6 +30,7 @@ import fi.nikosavola.wearforankidroid.wear.MainActivity
 import fi.nikosavola.wearforankidroid.wear.R
 import fi.nikosavola.wearforankidroid.wear.SideImage
 import fi.nikosavola.wearforankidroid.wear.WatchScreen
+import fi.nikosavola.wearforankidroid.wear.WatchSettings
 import fi.nikosavola.wearforankidroid.wear.WearPaths
 import fi.nikosavola.wearforankidroid.wear.appfunctions.WatchAppFunctionService
 import fi.nikosavola.wearforankidroid.wear.deckSummariesNow
@@ -45,7 +50,10 @@ import kotlin.time.measureTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -103,8 +111,11 @@ internal class SyncServerJourneyTest {
   private val activity
     get() = rule.activity
 
+  // Outlives the activity, and may be used from any thread.
+  private val app: Context = ApplicationProvider.getApplicationContext()
+
   private val decks
-    get() = activity.serverDecks
+    get() = app.serverDecks
 
   @Before
   fun allowNotifications() {
@@ -115,9 +126,7 @@ internal class SyncServerJourneyTest {
   @After
   fun signOut() {
     runBlocking { decks.signOut() }
-    activity.pictures.clear()
-    activity.sounds.clear()
-    activity.settings.ttsEnabled = false
+    WatchSettings(app).ttsEnabled = false
   }
 
   private fun type(field: Int, text: String) {
@@ -433,6 +442,21 @@ internal class SyncServerJourneyTest {
     journey.finish("sign in again")
   }
 
+  @Test
+  fun `the server's refusal is over once the password is right`() {
+    signIn()
+    server.stop()
+    server.password = "changed"
+    server.start()
+    syncInBackground()
+    assertTrue(decks.needsUser())
+
+    runBlocking { decks.signIn(server.url, "user", "changed") }
+
+    assertFalse(decks.needsUser())
+    assertEquals(ServerSyncState.Idle, decks.state.value)
+  }
+
   /** As if the day had changed since the counts were written. */
   private fun forgetWhatIsDue() {
     val file = File(activity.noBackupFilesDir, "deck_counts.json")
@@ -505,8 +529,6 @@ internal class SyncServerJourneyTest {
     signIn()
     openLanguages()
     server.stop()
-    // The activity is only reachable from this thread.
-    val decks = decks
     ServerSocket(server.port).use {
       val sync = CoroutineScope(Dispatchers.IO).async { decks.sync() }
       rule.waitUntil(WAIT_MILLIS) { decks.state.value == ServerSyncState.Syncing }
@@ -577,6 +599,68 @@ internal class SyncServerJourneyTest {
     )
 
   @Test
+  fun `signing out ends a sync that hangs, and is done although the app was closed`() {
+    signIn("media")
+    activity.sounds.save("a.mp3", ByteArray(1))
+    val files = File(activity.noBackupFilesDir, "collection")
+    server.stop()
+    ServerSocket(server.port).use {
+      val sync = CoroutineScope(Dispatchers.Default).async { decks.sync(replaceLocal = true) }
+      rule.waitUntil(WAIT_MILLIS) { decks.state.value == ServerSyncState.Syncing }
+      Thread.sleep(HANGING_MILLIS)
+      rule.runOnUiThread { activity.pushScreen(WatchScreen.SyncServer) }
+      journey.tap(Regex("^Sign out$"))
+      journey.await(Regex("Unsynced reviews are lost"))
+      val yes = rule.onNode(hasContentDescription("Sign out") and hasClickAction())
+      val tap = yes.fetchSemanticsNode().config[SemanticsActions.OnClick].action
+      rule.runOnUiThread {
+        tap?.invoke()
+        activity.vm.viewModelScope.cancel()
+      }
+      rule.activityRule.scenario.moveToState(Lifecycle.State.DESTROYED)
+
+      val done = measureTime {
+        runBlocking {
+          withTimeout(WAIT_MILLIS) { while (files.exists()) delay(POLL_MILLIS) }
+          sync.await()
+          // Waits for the rest of it.
+          decks.updateCounts()
+        }
+      }
+      assertTrue("took $done", done < 5.seconds)
+      assertNull(app.sounds.find("a.mp3"))
+      assertNull(ServerAccountStore(app).load())
+    }
+  }
+
+  @Test
+  fun `a review that comes after signing out brings nothing back`() {
+    signIn()
+    runBlocking { decks.signOut() }
+
+    decks.reviewed()
+    decks.refreshCounts()
+
+    assertFalse(File(activity.noBackupFilesDir, "collection").exists())
+    assertEquals(0L, ServerAccountStore(activity).unsyncedSinceMillis)
+  }
+
+  @Test
+  fun `an account goes on syncing after the app was killed while signing in`() {
+    signIn()
+    val work = WorkManager.getInstance(activity)
+    work.cancelUniqueWork("server-sync-regular").result.get()
+
+    fun isScheduled() =
+      work.getWorkInfosForUniqueWork("server-sync-regular").get().any { !it.state.isFinished }
+    assertFalse(isScheduled())
+
+    rule.activityRule.scenario.recreate()
+
+    assertTrue(isScheduled())
+  }
+
+  @Test
   fun `signing out removes the decks and the password key`() {
     poolStoreBatch(phonesBatch())
     signIn()
@@ -602,6 +686,10 @@ internal class SyncServerJourneyTest {
 
   private companion object {
     const val WAIT_MILLIS = 10_000L
+    const val POLL_MILLIS = 20L
+
+    // Until the engine waits for the server's answer.
+    const val HANGING_MILLIS = 1_000L
 
     // Of map.png from scripts/anki-sync-client.py.
     val MAP_COLOR = Color.rgb(0x30, 0x90, 0xE0)
