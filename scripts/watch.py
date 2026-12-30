@@ -112,8 +112,13 @@ class Watch:
 
     def back(self) -> None:
         size = self.size()
-        self.shell(f"input swipe {size // 20} {size // 2} {size * 9 // 10} {size // 2} 500")
-        time.sleep(SETTLE_S)
+        before = self.elements()
+        # A busy emulator sometimes drops the first one.
+        for _ in range(2):
+            self.shell(f"input swipe {size // 20} {size // 2} {size * 9 // 10} {size // 2} 500")
+            time.sleep(SETTLE_S)
+            if self.elements() != before:
+                return
 
     def pinch(self) -> None:
         """Double pinch, which needs Wear OS 7."""
