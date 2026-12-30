@@ -99,6 +99,7 @@ internal fun SignInScreen(
         ServerFields(form)
       } else {
         Note(again.shownText())
+        if (again.server.isUnencrypted) Note(stringResource(R.string.server_unencrypted))
       }
       PasswordField(form, onDone)
       if (!LocalContext.current.mayUseHomeNetwork()) {

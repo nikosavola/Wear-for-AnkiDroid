@@ -91,9 +91,13 @@ internal class ServerDecks(
   val lastSyncMillis: Long
     get() = store.lastSyncMillis
 
+  /** What keeps every sync from working until the user does something about it. */
+  val blocker: SyncOutcome?
+    get() = store.blocker
+
   /** Whether reviews stay on the watch because syncing has stopped working. */
   fun needsUser(nowMillis: Long = System.currentTimeMillis()): Boolean =
-    store.blocker != null || store.unsyncedSinceMillis in 1..nowMillis - TimeUnit.DAYS.toMillis(1)
+    blocker != null || store.unsyncedSinceMillis in 1..nowMillis - TimeUnit.DAYS.toMillis(1)
 
   @Synchronized
   private fun open(): AnkiCollection =

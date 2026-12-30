@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -493,6 +494,14 @@ internal class SyncServerJourneyTest {
     backToDecks()
     journey.tap(Regex("Reviews aren't syncing"))
     journey.tap(Regex("Sign in again"))
+
+    // A sync in the background that gets no further leaves the form alone.
+    server.stop()
+    type(0, "half a pass")
+    assertEquals(Result.retry(), syncInBackground())
+    rule.waitForIdle()
+    rule.onAllNodes(hasSetTextAction()).assertCountEquals(1)
+    server.start()
 
     type(0, "pass")
     journey.tap(Regex("^Sign in$"))
