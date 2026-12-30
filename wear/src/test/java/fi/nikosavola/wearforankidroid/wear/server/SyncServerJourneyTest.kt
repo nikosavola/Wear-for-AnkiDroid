@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker.Result
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -21,6 +22,7 @@ import fi.nikosavola.wearforankidroid.wear.MainActivity
 import fi.nikosavola.wearforankidroid.wear.R
 import fi.nikosavola.wearforankidroid.wear.WatchScreen
 import fi.nikosavola.wearforankidroid.wear.WearPaths
+import fi.nikosavola.wearforankidroid.wear.appfunctions.WatchAppFunctionService
 import fi.nikosavola.wearforankidroid.wear.deckSummariesNow
 import fi.nikosavola.wearforankidroid.wear.pinchActions
 import fi.nikosavola.wearforankidroid.wear.reviewedTodayNow
@@ -45,6 +47,7 @@ import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -354,6 +357,22 @@ internal class SyncServerJourneyTest {
     server.start()
     syncInBackground()
     assertFalse(decks.needsUser(now + 25 * HOUR_MILLIS))
+  }
+
+  @Test
+  fun `an assistant can open and refresh a deck from the server`() {
+    signIn()
+    val deck = activity.deckSummariesNow().first { it.name == "Science" }.deckId
+    val service = Robolectric.buildService(WatchAppFunctionService::class.java).create().get()
+    server.client("add")
+
+    val intent = runBlocking { shadowOf(service.startReview(deck)).savedIntent }
+    runBlocking { service.refreshDeck(deck) }
+
+    assertEquals(deck, intent.getLongExtra(MainActivity.EXTRA_OPEN_DECK_ID, -1))
+    val sync = WorkManager.getInstance(activity).getWorkInfosForUniqueWork("server-sync").get()
+    assertEquals(WorkInfo.State.ENQUEUED, sync.single().state)
+    assertEquals(emptyList<String>(), link.messages.map { it.path })
   }
 
   private fun phonesBatch() =
