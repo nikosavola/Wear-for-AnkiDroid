@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -29,7 +30,7 @@ private const val WATCH_CHECK_MS = 5_000L
 class MainActivity : ComponentActivity() {
   // UI state + light orchestration live in the ViewModel (survives config changes); this Activity
   // is just the framework boundary (permissions, service start, clipboard).
-  private val vm: PhoneViewModel by viewModels()
+  internal val vm: PhoneViewModel by viewModels()
 
   private val cardAccessRequest =
     registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -200,7 +201,15 @@ class MainActivity : ComponentActivity() {
       requestCardAccess()
       return
     }
-    vm.loadDecks(asked = true)
+    vm.loadDecks(asked = true) { answered ->
+      val reader = getSystemService(AccessibilityManager::class.java)
+      if (!answered) {
+        Toast.makeText(this, PhoneViewModel.NO_ANSWER, Toast.LENGTH_LONG).show()
+      } else if (reader.isTouchExplorationEnabled) {
+        // Others see the indicator go.
+        Toast.makeText(this, "Decks reloaded", Toast.LENGTH_SHORT).show()
+      }
+    }
   }
 
   /** Sync in [SyncService], which goes on when the app is left. */
