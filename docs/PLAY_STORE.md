@@ -58,12 +58,12 @@ ratio and wants 24-bit images with no alpha channel.
   cards and grades only move between the user's phone and watch through the Wear OS Data Layer. Since
   1.2.0 the watch can also sign in to a sync server that the user runs, and sends the username, the
   password and the reviews there. Google calls any data that leaves the device collected, also when
-  the developer never gets it. So decide on one answer before the release, and use it everywhere:
-  - Collected, optional, for app functionality and not shared: user IDs, and other user-generated
-    content for the reviews. This follows Google's definition to the letter.
-  - Nothing collected. Many apps for self-hosted servers answer this, because no company receives
-    the data.
-  Don't claim "encrypted in transit", since a server at home can use plain http.
+  the developer never gets it. So the answers are:
+  - Collects data: yes. Shares data: no.
+  - User IDs, for the username, and other user-generated content, for the reviews. Both are
+    collected, optional and for app functionality.
+  - Encrypted in transit: no, since a server at home can use plain http.
+  - A way to ask for deletion: no, since the data is on the user's own server.
 - Content rating: Utility, Productivity, Communication or Other. Answer No to violence, sexuality,
   language, controlled substances, gambling, user-generated content, ads and purchases. Expect an
   Everyone or PEGI 3 rating.
