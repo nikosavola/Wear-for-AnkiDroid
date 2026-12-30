@@ -243,7 +243,7 @@ pub fn parse_font_size(value: &str) -> Option<FontSize> {
 }
 
 /// A colour as `#rrggbb`, which every HTML importer understands, or `None` if it isn't one.
-fn normalize_color(value: &str) -> Option<String> {
+pub fn normalize_color(value: &str) -> Option<String> {
     if let Some(hex) = value.strip_prefix('#') {
         let full: String = match hex.len() {
             3 | 4 => hex.chars().take(3).flat_map(|c| [c, c]).collect(),

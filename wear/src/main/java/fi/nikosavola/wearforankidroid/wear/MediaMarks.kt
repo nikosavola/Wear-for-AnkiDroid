@@ -28,6 +28,18 @@ internal sealed class MediaMarks(
   fun remove(text: String): String = mark.replace(text, "")
 }
 
-internal data object PictureMarks : MediaMarks('\uFDD0', '\uFDD1', "[picture]")
+/** What it marks is the name of a picture, which can have masks after it. */
+internal data object PictureMarks : MediaMarks('\uFDD0', '\uFDD1', "[picture]") {
+  // Anki takes it out of names.
+  private const val BEFORE_MASKS = '\n'
+
+  /** [masks] is how the core describes what covers the picture. */
+  fun mark(name: String, masks: String): String =
+    mark(if (masks.isEmpty()) name else name + BEFORE_MASKS + masks)
+
+  fun nameIn(picture: String): String = picture.substringBefore(BEFORE_MASKS)
+
+  fun masksIn(picture: String): String = picture.substringAfter(BEFORE_MASKS, "")
+}
 
 internal data object SoundMarks : MediaMarks('\uFDD2', '\uFDD3', "[sound]")

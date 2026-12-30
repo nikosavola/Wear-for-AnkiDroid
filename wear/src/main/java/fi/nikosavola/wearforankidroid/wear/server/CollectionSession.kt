@@ -12,6 +12,7 @@ import uniffi.wearos_core.ReviewSessionInterface
 import uniffi.wearos_core.SessionSummary
 import uniffi.wearos_core.WearosCard
 import uniffi.wearos_core.reviewerSides
+import uniffi.wearos_core.sideParts
 
 /**
  * A review of [deckId] straight from the collection on the watch, where Anki's engine picks the
@@ -153,7 +154,8 @@ internal class CollectionSession(
       } else {
         emptyList()
       }
-    val sides = reviewerSides(frontHtml, backHtml, css, templateIndex.toUInt(), fields)
+    val sides =
+      reviewerSides(frontHtml, backHtml, css, templateIndex.toUInt(), fields, drawsMasks = true)
     return WearosCard(
       id = id,
       noteId = noteId,
@@ -175,8 +177,10 @@ internal class CollectionSession(
 
     fun String.withMarks(): String {
       val withSounds = CardSounds.replace(this) { it?.let(SoundMarks::mark) ?: "[video]" }
-      return CardPictures.replace(withSounds) {
-        it?.let(PictureMarks::mark) ?: PictureMarks.placeholder
+      return sideParts(withSounds).joinToString("") { part ->
+        CardPictures.replace(part.html) { name ->
+          name?.let { PictureMarks.mark(it, part.masks) } ?: PictureMarks.placeholder
+        }
       }
     }
   }

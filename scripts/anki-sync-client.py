@@ -6,6 +6,7 @@
 
     anki-sync-client.py seed   <folder> <url>   make a collection and put it on an empty server
     anki-sync-client.py media  <folder> <url>   like seed, with pictures and sounds on some cards
+    anki-sync-client.py occlusion <folder> <url>   like seed, with an image occlusion note
     anki-sync-client.py add    <folder> <url>   sync, add one note, sync again
     anki-sync-client.py hours  <folder> <url>   sync, learn new cards after an hour and a day, sync again
     anki-sync-client.py reset  <folder> <url>   change the note types, which forces a full sync
@@ -90,6 +91,22 @@ def add_media(col: Collection, auth) -> None:
     col.media.write_data("100%25.wav", wav(300))
     note(col, "Basic", "Listening", "[sound:cat &amp; dog.wav]", "cat, dog [sound:100%25.wav]")
     note(col, "Basic", "Listening", "Silent [sound:gone.mp3]", "[sound:clip.mp4]")
+    sync_media(col, auth)
+
+
+def add_occlusion(col: Collection, auth) -> None:
+    col.add_image_occlusion_notetype()
+    col.media.write_data("heart.png", png(300, 200))
+    covers = [
+        "{{c1::image-occlusion:rect:left=.1:top=.1:width=.35:height=.8:oi=1}}",
+        "{{c2::image-occlusion:rect:left=.55:top=.1:width=.35:height=.8:oi=1}}",
+    ]
+    picture = '<img src="heart.png">'
+    note(col, "Image Occlusion", "Anatomy", "".join(covers), picture, "The heart", "Chambers")
+    sync_media(col, auth)
+
+
+def sync_media(col: Collection, auth) -> None:
     col.sync_media(auth)
     while col.media_sync_status().active:
         time.sleep(0.05)
@@ -100,12 +117,14 @@ def main() -> None:
     Path(folder).mkdir(parents=True, exist_ok=True)
     col = Collection(str(Path(folder) / "collection.anki2"))
     auth = col.sync_login("user", os.environ.get("SYNC_PASSWORD", "pass"), url)
-    if command in ("seed", "media"):
+    if command in ("seed", "media", "occlusion"):
         for i in range(1, 6):
             note(col, "Basic", "Languages::Japanese", f"front {i}", f"back {i}")
         note(col, "Cloze", "Science", "Water is {{c1::H2O}}")
         if command == "media":
             add_media(col, auth)
+        elif command == "occlusion":
+            add_occlusion(col, auth)
         full(col, auth, upload=True)
     elif command == "wipe":
         full(col, auth, upload=True)

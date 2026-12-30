@@ -9,6 +9,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::css::inline_card_css;
 use crate::html::decode_entities;
+use crate::occlusion::{without_mask_controls, without_uncovered};
 
 const OPEN: &str = "[[type:";
 const CLOSE: &str = "]]";
@@ -286,25 +287,11 @@ pub struct NoteField {
     pub value: String,
 }
 
-/// Anki covers parts of the picture in here with a script, which the watch can't run.
-const IMAGE_OCCLUSION: &str = "id=\"image-occlusion-container\"";
-
-/// The question with a note in place of the picture, which would show the answer.
-fn without_occluded_image(front: &str) -> String {
-    let Some(start) = front.find(IMAGE_OCCLUSION) else { return front.to_string() };
-    let Some(open) = front[start..].find("<img").map(|at| start + at) else {
-        return front.to_string();
-    };
-    let Some(end) = front[open..].find('>').map(|at| open + at + 1) else {
-        return front.to_string();
-    };
-    format!("{}[covered picture, look at this card in Anki]{}", &front[..open], &front[end..])
-}
-
 /// The sides as AnkiDroid's reviewer shows them when nothing was typed.
 ///
 /// The `[[type:..]]` placeholder is gone from the question and holds the expected answer on the
-/// back. The note type's class rules are written inline, because the watch has no stylesheets.
+/// back. The note type's class rules are written inline, because the watch has no stylesheets. The
+/// picture of an image occlusion question goes, unless [`draws_masks`] and all of it can be covered.
 #[uniffi::export]
 pub fn reviewer_sides(
     question: String,
@@ -312,6 +299,7 @@ pub fn reviewer_sides(
     css: Option<String>,
     ord: u32,
     fields: Vec<NoteField>,
+    draws_masks: bool,
 ) -> CardSides {
     let (mut front, mut back) = (question, answer);
     if let Some(wanted) = type_answer_field(front.clone()) {
@@ -324,9 +312,8 @@ pub fn reviewer_sides(
         // The question can lack the field that the answer has, for example in an empty section.
         back = fill_type_answer(back, None);
     }
-    if front.contains(IMAGE_OCCLUSION) {
-        front = without_occluded_image(&front);
-    }
+    front = without_uncovered(&front, draws_masks);
+    back = without_mask_controls(&back);
     if let Some(css) = css {
         front = inline_card_css(front, css.clone(), ord);
         back = inline_card_css(back, css, ord);
@@ -340,7 +327,7 @@ mod tests {
 
     fn sides(question: &str, answer: &str, value: &str) -> CardSides {
         let field = NoteField { name: "Back".into(), value: value.into() };
-        reviewer_sides(question.into(), answer.into(), None, 0, vec![field])
+        reviewer_sides(question.into(), answer.into(), None, 0, vec![field], false)
     }
 
     #[test]
@@ -477,15 +464,5 @@ mod tests {
     fn reviewer_sides_leave_no_placeholder_on_the_back() {
         let got = sides("Q", "Q<hr id=answer>[[type:Back]]", "kissa");
         assert_eq!(got.back, "Q<hr id=answer>");
-    }
-
-    #[test]
-    fn reviewer_sides_dont_show_the_answer_under_a_mask() {
-        let card = "<div>The heart</div>\n<div id=\"image-occlusion-container\">\n    \
-            <img src=\"heart.png\">\n    <canvas id=\"image-occlusion-canvas\"></canvas>\n</div>";
-        let got = sides(card, card, "");
-        assert!(!got.front.contains("heart.png"), "{}", got.front);
-        assert!(got.front.contains("covered picture"), "{}", got.front);
-        assert!(got.back.contains("heart.png"));
     }
 }

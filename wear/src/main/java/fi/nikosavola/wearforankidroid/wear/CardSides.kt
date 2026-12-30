@@ -541,7 +541,7 @@ internal fun PrefetchUpcoming(
         }
       pictures.forEach(context.pictures::load)
       // The order of new cards can't be foreseen after a sync, so some may be missing.
-      context.serverPictures.fetch(pictures)
+      context.serverPictures.fetch(pictures.mapTo(mutableSetOf(), PictureMarks::nameIn))
       pictures.forEach(context.pictures::load)
       if (withSounds) {
         val texts = upcoming.map { it.front + it.back } + card.back

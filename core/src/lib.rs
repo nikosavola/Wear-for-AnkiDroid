@@ -11,6 +11,7 @@ mod db;
 mod decks;
 mod html;
 mod models;
+mod occlusion;
 mod pool;
 mod proto;
 mod queue;
@@ -35,6 +36,9 @@ pub use db::{
 pub use decks::*;
 pub use html::*;
 pub use models::*;
+pub use occlusion::{
+    MaskKind, MaskPoint, MaskShape, OcclusionMask, SidePart, occlusion_masks, side_parts,
+};
 pub use pool::*;
 pub use sched::*;
 pub use session::*;

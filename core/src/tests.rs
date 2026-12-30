@@ -5,6 +5,7 @@ mod common;
 mod db;
 mod decks;
 mod html;
+mod occlusion;
 mod pool;
 mod released;
 mod sched;
