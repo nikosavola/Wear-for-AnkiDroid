@@ -3,6 +3,7 @@ package fi.nikosavola.wearforankidroid.phone
 import android.app.Application
 import android.content.pm.PackageInfo
 import android.content.pm.PermissionInfo
+import android.os.Looper
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
@@ -101,6 +102,22 @@ class PhoneJourneyTest {
 
     journey.await(Regex("Done: 1 deck,"))
     assertFalse("/due_batch/2" in link.paths)
+  }
+
+  @Test
+  fun `the decks stay when AnkiDroid doesn't answer a reload`() {
+    journey.await(Regex("Japani"))
+    ankiDroid.exposeDecks = false
+    val answers = mutableListOf<Boolean>()
+
+    rule.runOnUiThread { rule.activity.vm.loadDecks(asked = true, onReloaded = answers::add) }
+
+    rule.waitUntil(20_000) {
+      shadowOf(Looper.getMainLooper()).idle()
+      answers.isNotEmpty()
+    }
+    assertEquals(listOf(false), answers)
+    assertTrue(journey.isShown(Regex("Japani")))
   }
 
   @Test

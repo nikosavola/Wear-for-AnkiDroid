@@ -93,11 +93,12 @@ data class PhoneSettings(
  */
 class PhoneViewModel(app: Application, private val savedState: SavedStateHandle) :
   AndroidViewModel(app) {
-  private companion object {
-    const val KEY_FILTER = "deck_filter"
-    const val KEY_EXPANDED = "expanded_folders"
-    const val KEY_DIALOG = "active_dialog"
-    const val DONE_HOLD_MS = 5_000L
+  companion object {
+    internal const val NO_ANSWER = "AnkiDroid didn't answer. Open it once, then try again."
+    private const val KEY_FILTER = "deck_filter"
+    private const val KEY_EXPANDED = "expanded_folders"
+    private const val KEY_DIALOG = "active_dialog"
+    private const val DONE_HOLD_MS = 5_000L
   }
 
   val bridge = AnkiDroidBridge(app)
@@ -234,19 +235,26 @@ class PhoneViewModel(app: Application, private val savedState: SavedStateHandle)
 
   /**
    * Load decks and due counts off the main thread once card-access permission is granted. Mirrors
-   * the persisted selection so the checkboxes reflect what is synced.
+   * the persisted selection so the checkboxes reflect what is synced. [onReloaded] hears whether
+   * AnkiDroid answered.
    */
-  fun loadDecks(asked: Boolean = false) {
+  fun loadDecks(asked: Boolean = false, onReloaded: (Boolean) -> Unit = {}) {
     viewModelScope.launch {
       isLoadingDecks = asked || allDecks.isEmpty()
       try {
         val listed = withContext(Dispatchers.IO) { bridge.fetchDeckList() }
-        val decks = listed.orEmpty()
-        showDecks(decks, withContext(Dispatchers.IO) { readSelection(decks) })
-        noDecksReason =
-          if (listed == null) "AnkiDroid didn't answer. Open it once, then try again." else null
-        // Due counts (if the provider exposes them) can be slow; load them after the tree is drawn.
-        deckCounts = withContext(Dispatchers.IO) { bridge.fetchDeckCounts() }
+        // Decks on screen are better than none.
+        if (listed != null || allDecks.isEmpty()) {
+          val decks = listed.orEmpty()
+          val selection = withContext(Dispatchers.IO) { readSelection(decks) }
+          // With the counts from before, or the rows would jump until the new ones are here.
+          showDecks(decks, selection, deckCounts)
+          noDecksReason = if (listed == null) NO_ANSWER else null
+          // Due counts (if the provider exposes them) can be slow; load them after the tree is
+          // drawn.
+          deckCounts = withContext(Dispatchers.IO) { bridge.fetchDeckCounts() }
+        }
+        onReloaded(listed != null)
       } finally {
         isLoadingDecks = false
       }
