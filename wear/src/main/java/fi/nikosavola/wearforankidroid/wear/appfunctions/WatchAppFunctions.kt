@@ -13,9 +13,10 @@ import fi.nikosavola.wearforankidroid.wear.MainActivity
 import fi.nikosavola.wearforankidroid.wear.WearPaths
 import fi.nikosavola.wearforankidroid.wear.deckSummariesNow
 import fi.nikosavola.wearforankidroid.wear.sendToConnectedPhones
+import fi.nikosavola.wearforankidroid.wear.server.ServerSyncWorker
+import fi.nikosavola.wearforankidroid.wear.serverDecks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import uniffi.wearos_core.poolHasDeck
 
 /** A flashcard deck stored on the watch for offline review. */
 @AppFunctionSerializable(isDescribedByKDoc = true)
@@ -91,7 +92,10 @@ abstract class BaseWatchAppFunctionService : AppFunctionService() {
   }
 
   /**
-   * Fetch a deck's latest due cards from the paired phone, for after the user studied elsewhere.
+   * Fetch a deck's latest due cards, for after the user studied elsewhere.
+   *
+   * They come from the paired phone, or from the user's sync server if the watch is signed in to
+   * one.
    *
    * The cards arrive in the background within a few seconds; "listCachedDecks" then shows the new
    * counts.
@@ -107,6 +111,10 @@ abstract class BaseWatchAppFunctionService : AppFunctionService() {
   @AppFunctionDeclaration(isDescribedByKDoc = true)
   suspend fun refreshDeck(deckId: Long) {
     requireStoredDeck(deckId)
+    if (serverDecks.isActive) {
+      ServerSyncWorker.now(this)
+      return
+    }
     val reached =
       withContext(Dispatchers.IO) {
         sendToConnectedPhones(
@@ -119,7 +127,7 @@ abstract class BaseWatchAppFunctionService : AppFunctionService() {
   }
 
   private suspend fun requireStoredDeck(deckId: Long) {
-    if (!withContext(Dispatchers.IO) { poolHasDeck(deckId) }) {
+    if (withContext(Dispatchers.IO) { deckSummariesNow().none { it.deckId == deckId } }) {
       throw AppFunctionElementNotFoundException("Deck $deckId is not stored on the watch.")
     }
   }
