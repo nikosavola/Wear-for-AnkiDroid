@@ -3,6 +3,7 @@ package fi.nikosavola.wearforankidroid.wear.server
 import android.Manifest
 import android.content.Context
 import android.graphics.Color
+import android.os.Looper
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
@@ -10,7 +11,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
@@ -307,6 +308,8 @@ internal class SyncServerJourneyTest {
       val file = requireNotNull(activity.sounds.find(name))
       val source = DataSource.toDataSource(file.path)
       rule.waitUntil(WAIT_MILLIS) {
+        // The player gets ready on the main thread.
+        shadowOf(Looper.getMainLooper()).idle()
         players.lastOrNull()?.let { it.dataSource == source && it.isReallyPlaying } == true
       }
     }
