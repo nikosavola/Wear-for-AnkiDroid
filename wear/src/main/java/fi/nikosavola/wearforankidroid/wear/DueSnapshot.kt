@@ -2,6 +2,7 @@ package fi.nikosavola.wearforankidroid.wear
 
 import android.content.Context
 import android.util.Log
+import fi.nikosavola.wearforankidroid.wear.server.ServerCountsWorker
 import uniffi.wearos_core.PoolDeckSummary
 import uniffi.wearos_core.averageAnswerTimeMs
 import uniffi.wearos_core.formatQueueEta
@@ -29,6 +30,7 @@ internal const val WIDGET_MAX_DECKS = 3
 /** What is due now. Blocks. */
 internal fun Context.dueSnapshotNow(): DueSnapshot =
   try {
+    ServerCountsWorker.catchUp(this)
     dueSnapshot(deckSummariesNow())
   } catch (e: Exception) {
     Log.w("DueSnapshot", "Couldn't read what is due: ${e.message}")

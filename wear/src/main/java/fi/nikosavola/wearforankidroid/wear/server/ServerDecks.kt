@@ -275,6 +275,9 @@ internal class ServerDecks(
   val nextChangeMillis: Long
     get() = readCounts()?.optLong(KEY_NEXT_CHANGE) ?: 0L
 
+  val countsAreOld: Boolean
+    get() = isActive && nextChangeMillis in 1..System.currentTimeMillis()
+
   private companion object {
     const val TAG = "ServerDecks"
     const val KEY_DECKS = "decks"
