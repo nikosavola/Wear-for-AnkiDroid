@@ -200,7 +200,9 @@ pub fn pool_deck_summaries(
     now_ms: i64,
     utc_offset_secs: i32,
 ) -> Result<Vec<PoolDeckSummary>, CoreError> {
-    let conn = get_db_connection()?;
+    let mut conn = get_db_connection()?;
+    // A sync can take decks away between two reads.
+    let conn = conn.transaction()?;
     let mut stmt = conn.prepare("SELECT deck_id FROM pool_decks")?;
     let decks = stmt.query_map([], |r| r.get(0))?.collect::<Result<Vec<i64>, _>>()?;
     drop(stmt);
@@ -251,7 +253,8 @@ pub fn pool_study_queue(
     now_ms: i64,
     utc_offset_secs: i32,
 ) -> Result<StudyDay, CoreError> {
-    let conn = get_db_connection()?;
+    let mut conn = get_db_connection()?;
+    let conn = conn.transaction()?;
     let day = DeckDay::load(&conn, deck_id, now_ms, utc_offset_secs)?;
     let balancer = day.balancer(&conn, utc_offset_secs)?;
     Ok(day.into_study_day(balancer, utc_offset_secs))
