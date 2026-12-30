@@ -274,3 +274,31 @@ fn test_answer_html_splits_at_the_first_marker() {
     assert_eq!(answer_html("front<hr id=answer>".to_string()), "");
     assert_eq!(answer_html("Q<hr id=answer>A1<hr id=answer>A2".to_string()), "A1<hr id=answer>A2");
 }
+
+/// As Anki renders `{{Front}} {{hint:Extra}}`.
+const HINT: &str = "dog <a class=hint href=\"#\"\nonclick=\"this.style.display='none';\n\
+    document.getElementById('hint8f').style.display='block';\nreturn false;\" draggable=false>\n\
+    Extra</a>\n<div id=\"hint8f\" class=hint style=\"display: none\">a <div>pet</div> <br></div> end";
+
+#[test]
+fn test_question_html_leaves_out_what_is_hidden() {
+    assert_eq!(clean_html(question_html(HINT.to_string())), "dog\nExtra\n end");
+    // The answer has it, since the watch can't open a hint.
+    assert!(clean_html(HINT.to_string()).contains("pet"));
+}
+
+#[test]
+fn test_question_html_keeps_the_rest() {
+    for shown in [
+        "<div style=\"display: block\">dog</div>",
+        // Nothing else to show, so a script must.
+        "<div style=\"display:none\">dog</div>",
+        // Never closed.
+        "cat <div style='display:none'>dog",
+        "2 < 3",
+    ] {
+        assert_eq!(question_html(shown.to_string()), shown);
+    }
+    let picture = "<p style='DISPLAY:NONE'>cat</p><img src=dog.png>";
+    assert_eq!(question_html(picture.to_string()), "<img src=dog.png>");
+}

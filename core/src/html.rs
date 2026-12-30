@@ -157,6 +157,72 @@ pub fn html_for_display(raw_html: String) -> String {
     annotate_font_sizes(&normalize_ruby(&visible_html(&raw_html))).trim().to_string()
 }
 
+/// The question without the elements that its own markup hides, such as the text behind a
+/// `{{hint:}}`. The whole question if nothing else is in it, because a script may show those.
+#[uniffi::export]
+pub fn question_html(front: String) -> String {
+    let shown = without_hidden(&front);
+    let has_content = shown.contains("<img") || !clean_html(shown.clone()).is_empty();
+    if has_content { shown } else { front }
+}
+
+/// Drop each element with an inline `display: none`, up to its closing tag.
+fn without_hidden(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(lt) = rest.find('<') {
+        let Some(len) = rest[lt..].find('>') else { break };
+        let after = lt + len + 1;
+        let inner = &rest[lt + 1..after - 1];
+        let name = inner.split([' ', '\n', '\t', '/']).next().unwrap_or("").to_ascii_lowercase();
+        let end = if is_hidden(inner) { closing_end(&rest[after..], &name) } else { None };
+        out.push_str(&rest[..end.map_or(after, |_| lt)]);
+        rest = &rest[after + end.unwrap_or(0)..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn is_hidden(tag: &str) -> bool {
+    !tag.starts_with('/')
+        && attr_value(tag, "style").is_some_and(|style| {
+            style.split(';').filter_map(|d| d.split_once(':')).any(|(property, value)| {
+                property.trim().eq_ignore_ascii_case("display")
+                    && value.trim().to_ascii_lowercase().starts_with("none")
+            })
+        })
+}
+
+/// Where the element called `name` ends that `html` continues, past its closing tag. `None` when it
+/// isn't closed.
+fn closing_end(html: &str, name: &str) -> Option<usize> {
+    if VOID_ELEMENTS.contains(&name) {
+        return Some(0);
+    }
+    let lower = html.to_ascii_lowercase();
+    let (open, close) = (format!("<{name}"), format!("</{name}"));
+    let mut depth = 1;
+    let mut at = 0;
+    while let Some(lt) = lower[at..].find('<') {
+        let start = at + lt;
+        at = start + 1;
+        let is_tag = |prefix: &str| {
+            lower[start..]
+                .strip_prefix(prefix)
+                .is_some_and(|left| left.starts_with(|c: char| !c.is_ascii_alphanumeric()))
+        };
+        if is_tag(&open) {
+            depth += 1;
+        } else if is_tag(&close) {
+            depth -= 1;
+            if depth == 0 {
+                return lower[start..].find('>').map(|len| start + len + 1);
+            }
+        }
+    }
+    None
+}
+
 /// Extract just the answer portion of a card's back.
 ///
 /// Anki emits the question, then `<hr id=answer>`, then the answer. This returns everything after
