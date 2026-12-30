@@ -1,5 +1,6 @@
 package fi.nikosavola.wearforankidroid.wear
 
+import android.view.ViewConfiguration
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.border
@@ -41,6 +42,7 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
   val cardStartTime = remember { System.currentTimeMillis() }
   var isRevealed by remember { mutableStateOf(session.isRevealed()) }
   var isAnswering by remember { mutableStateOf(false) }
+  val mayGrade by rememberMayGrade(isRevealed)
   val scrollState = rememberScrollState()
   val haptics = LocalHapticFeedback.current
 
@@ -149,7 +151,7 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
         // The back bitmap shows the nothing-typed answer; a diff must not sit under it.
         suppressBackImage = typedDiff != null,
       ) { ease ->
-        if (!isAnswering) {
+        if (mayGrade && !isAnswering) {
           isAnswering = true
           // A short haptic tick confirms the grade without looking.
           haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -173,6 +175,15 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
     }
   }
 }
+
+/** The grades appear where the question was tapped, and the tap may be a double one. */
+@Composable
+private fun rememberMayGrade(isRevealed: Boolean): State<Boolean> =
+  produceState(initialValue = false, isRevealed) {
+    val shown = withFrameMillis { it }
+    while (withFrameMillis { it } - shown < ViewConfiguration.getDoubleTapTimeout()) Unit
+    value = isRevealed
+  }
 
 /** Asked again when the phone confirms answers and after a sync, which both end the undo. */
 @Composable

@@ -2,9 +2,13 @@ package fi.nikosavola.wearforankidroid.wear
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -170,6 +174,30 @@ class JourneyTest(private val screenDp: Int) {
   }
 
   @Test
+  fun `a double tap on the question only shows the answer`() {
+    openFromTile(4)
+    val before = activity.cardCompletedTrigger
+    rule.mainClock.autoAdvance = false
+    journey.tapCenter()
+    rule.mainClock.advanceTimeBy(100)
+    // Touches are only looked at when the clock goes on, so this calls what the button does.
+    val good = hasClickAction() and hasContentDescription("Good", substring = true)
+    rule.onNode(good).performSemanticsAction(SemanticsActions.OnClick)
+    rule.mainClock.advanceTimeBy(100)
+    rule.mainClock.autoAdvance = true
+
+    // Grading goes through another thread, so give a wrong grade time to show up.
+    repeat(20) {
+      rule.waitForIdle()
+      Thread.sleep(25)
+    }
+    assertEquals(before, activity.cardCompletedTrigger)
+    assertTrue(activity.reviewSession?.isRevealed() == true)
+    journey.tap(Regex("\\bGood\\b"))
+    rule.waitUntil(20_000) { activity.cardCompletedTrigger > before }
+  }
+
+  @Test
   fun `review a deck to the end`() {
     openFromTile(3)
     repeat(DUE[2]) { grade("Easy") }
@@ -292,7 +320,7 @@ class JourneyTest(private val screenDp: Int) {
     rule.mainClock.autoAdvance = false
     journey.tap(Regex("^Good"))
     rule.mainClock.advanceTimeBy(100)
-    journey.tap(Regex("^Next: "))
+    journey.tap(Regex("^Next: "), atOnce = true)
     rule.mainClock.autoAdvance = true
     // A deck opens in the background, so give a wrong one time to show up.
     repeat(20) {
