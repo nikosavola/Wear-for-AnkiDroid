@@ -19,6 +19,8 @@ internal data class DueSnapshot(
   val nextLearningDueMs: Long?,
   /** Decks with cards due now, most due first. */
   val topDecks: List<DueDeck>,
+  /** Whether the decks come from a sync server and not from the phone. */
+  val usesServer: Boolean = false,
 ) {
   companion object {
     val NoDecks = DueSnapshot(false, 0, 0, null, emptyList())
@@ -30,12 +32,13 @@ internal const val WIDGET_MAX_DECKS = 3
 /** What is due now. Blocks. */
 internal fun Context.dueSnapshotNow(): DueSnapshot =
   try {
-    ServerCountsWorker.catchUp(this)
-    dueSnapshot(deckSummariesNow())
-  } catch (e: Exception) {
-    Log.w("DueSnapshot", "Couldn't read what is due: ${e.message}")
-    DueSnapshot.NoDecks
-  }
+      ServerCountsWorker.catchUp(this)
+      dueSnapshot(deckSummariesNow())
+    } catch (e: Exception) {
+      Log.w("DueSnapshot", "Couldn't read what is due: ${e.message}")
+      DueSnapshot.NoDecks
+    }
+    .copy(usesServer = serverDecks.isActive)
 
 /** How long [count] cards take at the user's usual pace. Blocks. */
 internal fun queueEta(count: Int): String =
@@ -78,7 +81,7 @@ internal fun laterLine(snapshot: DueSnapshot, formatTime: (Long) -> String): Str
   if (snapshot.hasDecks) {
     moreLater(snapshot.learningLater, snapshot.nextLearningDueMs, formatTime)
   } else {
-    "Sync from phone"
+    if (snapshot.usesServer) "Open to sync" else "Sync from phone"
   }
 
 /** Absolute, because neither the widget nor the finished screen keeps a countdown current. */

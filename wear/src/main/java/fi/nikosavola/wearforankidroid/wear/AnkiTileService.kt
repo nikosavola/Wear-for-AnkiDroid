@@ -75,7 +75,12 @@ class AnkiTileService : Material3TileService() {
         .addContent(text("Not synced yet".layoutString, typography = Typography.TITLE_MEDIUM))
         .addContent(
           text(
-            "Open Wear for AnkiDroid on your phone and sync".layoutString,
+            (if (data.due.usesServer) {
+                "Open the app to sync with your server"
+              } else {
+                "Open Wear for AnkiDroid on your phone and sync"
+              })
+              .layoutString,
             typography = Typography.BODY_SMALL,
             color = colorScheme.onSurfaceVariant,
             maxLines = 3,
@@ -133,7 +138,7 @@ class AnkiTileService : Material3TileService() {
     return TileData(
       due = due,
       eta = queueEta(due.dueNow),
-      neverSynced = !due.hasDecks && !serverDecks.isActive && loadKnownDecks(filesDir).isEmpty(),
+      neverSynced = !due.hasDecks && (due.usesServer || loadKnownDecks(filesDir).isEmpty()),
     )
   }
 }
