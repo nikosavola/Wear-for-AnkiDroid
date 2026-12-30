@@ -11,6 +11,7 @@ import anki.sync.FullUploadOrDownloadRequest
 import anki.sync.SyncAuth
 import anki.sync.SyncCollectionResponse.ChangesRequired
 import anki.sync.SyncLoginRequest
+import android.database.SQLException
 import java.io.Closeable
 import java.io.File
 import net.ankiweb.rsdroid.Backend
@@ -257,6 +258,19 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
     }
   }
 }
+
+/**
+ * [use] of an [AnkiCollection], or [onFailure] when it can't be read or written, such as a damaged
+ * one or when the storage is full.
+ */
+fun <T> usingCollection(onFailure: (RuntimeException) -> T, use: () -> T): T =
+  try {
+    use()
+  } catch (e: SQLException) {
+    onFailure(e)
+  } catch (e: BackendException) {
+    onFailure(e)
+  }
 
 // The engine talks to AnkiWeb when the endpoint is missing, so it is always set.
 private fun SyncAccount.auth(): SyncAuth =

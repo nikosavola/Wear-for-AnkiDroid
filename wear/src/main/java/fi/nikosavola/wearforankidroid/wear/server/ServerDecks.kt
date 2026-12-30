@@ -1,7 +1,6 @@
 package fi.nikosavola.wearforankidroid.wear.server
 
 import android.content.Context
-import android.database.SQLException
 import android.util.Log
 import fi.nikosavola.wearforankidroid.collection.AnkiCollection
 import fi.nikosavola.wearforankidroid.collection.CardMedia
@@ -9,6 +8,7 @@ import fi.nikosavola.wearforankidroid.collection.SignInOutcome
 import fi.nikosavola.wearforankidroid.collection.SyncAccount
 import fi.nikosavola.wearforankidroid.collection.SyncOutcome
 import fi.nikosavola.wearforankidroid.collection.SyncServerUrl
+import fi.nikosavola.wearforankidroid.collection.usingCollection
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -111,10 +111,8 @@ internal class ServerDecks(
   ): SignInOutcome? = exclusively {
     if (!mayReplacePhone()) return@exclusively null
     val outcome =
-      try {
+      usingCollection({ SignInOutcome.Failed(SyncOutcome.Reason.OTHER, it.message) }) {
         open().signIn(server, username, password)
-      } catch (e: SQLException) {
-        SignInOutcome.Failed(SyncOutcome.Reason.OTHER, e.message)
       }
     if (outcome is SignInOutcome.SignedIn) {
       if (!mayReplacePhone()) return@exclusively null
@@ -133,10 +131,10 @@ internal class ServerDecks(
     yieldsToReviews = !replaceLocal
     val outcome =
       try {
-        syncOpened(account, replaceLocal)
-      } catch (e: SQLException) {
-        Log.e(TAG, "The collection can't be read", e)
-        SyncOutcome.Failed(SyncOutcome.Reason.OTHER, e.message)
+        val failed = { e: RuntimeException ->
+          unreadable(e, SyncOutcome.Failed(SyncOutcome.Reason.OTHER, e.message))
+        }
+        usingCollection(failed) { syncOpened(account, replaceLocal) }
       } catch (e: IOException) {
         Log.e(TAG, "The counts can't be written", e)
         SyncOutcome.Failed(SyncOutcome.Reason.OTHER, e.message)
@@ -210,7 +208,7 @@ internal class ServerDecks(
 
   /** [CollectionSession.reload], taking turns with [signOut], which closes the collection. */
   suspend fun reload(session: CollectionSession): Boolean = exclusively {
-    !isActive || session.reload()
+    !isActive || usingCollection({ unreadable(it, true) }) { session.reload() }
   }
 
   /** The files of the cards for the next [days], those needed first in front. */
@@ -224,16 +222,21 @@ internal class ServerDecks(
   }
 
   private suspend fun <T> reading(block: (AnkiCollection) -> T): T? = exclusively {
-    try {
-      if (isActive) block(open()) else null
-    } catch (e: SQLException) {
-      Log.e(TAG, "The collection can't be read", e)
-      null
-    }
+    usingCollection({ unreadable(it, null) }) { if (isActive) block(open()) else null }
   }
 
-  suspend fun allowMoreNewCards(deckId: Long, count: Int) =
-    withContext(ioDispatcher) { open().allowMoreNewCards(deckId, count) }
+  private fun <T> unreadable(e: RuntimeException, result: T): T {
+    Log.e(TAG, "The collection can't be read", e)
+    return result
+  }
+
+  /** False when the collection can't take the change. */
+  suspend fun allowMoreNewCards(deckId: Long, count: Int): Boolean = aheadOfSync {
+    usingCollection({ unreadable(it, false) }) {
+      open().allowMoreNewCards(deckId, count)
+      true
+    }
+  }
 
   /** Follows a review, or taking one back, into the counts. Blocks. */
   fun reviewed() {
@@ -247,9 +250,7 @@ internal class ServerDecks(
 
   private fun tryToRefreshCounts() {
     try {
-      refreshCounts()
-    } catch (e: SQLException) {
-      Log.e(TAG, "The collection can't be read", e)
+      usingCollection({ unreadable(it, Unit) }) { refreshCounts() }
     } catch (e: IOException) {
       Log.e(TAG, "The counts can't be written", e)
     }
