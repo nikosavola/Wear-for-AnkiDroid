@@ -175,8 +175,7 @@ fn without_hidden(html: &str) -> String {
         let Some(len) = rest[lt..].find('>') else { break };
         let after = lt + len + 1;
         let inner = &rest[lt + 1..after - 1];
-        let name = inner.split([' ', '\n', '\t', '/']).next().unwrap_or("").to_ascii_lowercase();
-        let end = if is_hidden(inner) { closing_end(&rest[after..], &name) } else { None };
+        let end = if is_hidden(inner) { closing_end(&rest[after..], inner) } else { None };
         out.push_str(&rest[..end.map_or(after, |_| lt)]);
         rest = &rest[after + end.unwrap_or(0)..];
     }
@@ -194,10 +193,19 @@ fn is_hidden(tag: &str) -> bool {
         })
 }
 
-/// Where the element called `name` ends that `html` continues, past its closing tag. `None` when it
-/// isn't closed.
-fn closing_end(html: &str, name: &str) -> Option<usize> {
-    if VOID_ELEMENTS.contains(&name) {
+/// The inside of each tag, with where the tag starts.
+pub fn tags(html: &str) -> impl Iterator<Item = (usize, &str)> {
+    html.match_indices('<').filter_map(|(at, _)| {
+        let inner = &html[at + 1..];
+        Some((at, &inner[..inner.find('>')?]))
+    })
+}
+
+/// Where the element ends that `html` continues after its opening `tag`, past its closing one.
+/// `None` when it isn't closed.
+pub fn closing_end(html: &str, tag: &str) -> Option<usize> {
+    let name = tag.split([' ', '\n', '\t', '/']).next().unwrap_or("").to_ascii_lowercase();
+    if VOID_ELEMENTS.contains(&name.as_str()) {
         return Some(0);
     }
     let lower = html.to_ascii_lowercase();
@@ -243,6 +251,24 @@ pub fn answer_html(back: String) -> String {
         return back[marker + rel_end + 1..].to_string();
     }
     back
+}
+
+/// [`answer_html`] for a page of its own: with the style sheets before it, and inside the elements
+/// that the whole back is in.
+#[uniffi::export]
+pub fn answer_page(back: String) -> String {
+    let answer = answer_html(back.clone());
+    let before = strip_tag_blocks(&back[..back.len() - answer.len()], "script");
+    let mut page = String::new();
+    for (at, tag) in tags(&before) {
+        let after = at + tag.len() + 2;
+        let end = closing_end(&before[after..], tag);
+        let is_style = tag.get(..5).is_some_and(|name| name.eq_ignore_ascii_case("style"));
+        if is_style || (end.is_none() && tag.starts_with(|c: char| c.is_ascii_alphabetic())) {
+            page.push_str(&before[at..after + end.unwrap_or(0)]);
+        }
+    }
+    page + &answer
 }
 
 /// Wrap card text runs in `<annotation fs=...>` tags carrying each element's effective font-size

@@ -53,7 +53,8 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
   val curvedStyle = remember(labelStyle) { curvedLabelStyle(labelStyle.copy(fontSize = 12.sp)) }
 
   // Anki answers embed the question followed by <hr id=answer>; the Rust core returns just the
-  // part after it so the answer view doesn't duplicate the front (whole back if no marker).
+  // part after it so the answer view doesn't duplicate the front. Without a marker it is the whole
+  // back, and shown without the front.
   // All the HTML passes for a card parse once in the background (ParsedCards prefetches the
   // upcoming ones), so the card-transition frame swaps already-built strings.
   val parsed = remember { ParsedCards.parsed(card) }

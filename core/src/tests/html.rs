@@ -304,3 +304,18 @@ fn test_question_html_keeps_the_rest() {
         assert_eq!(question_html(with_hidden), media);
     }
 }
+
+#[test]
+fn an_answer_on_its_own_page_keeps_what_styles_it() {
+    let style = "<style>.extra { border: 1px solid }</style>";
+    let back = format!(
+        "<!-- old --><div class=\"all\"><p>dog</p>{style}<br><script>if (a<b) c()</script>\
+         <hr id=answer><i class=\"extra\">Hund</i></div>"
+    );
+
+    assert_eq!(
+        answer_page(back),
+        format!("<div class=\"all\">{style}<i class=\"extra\">Hund</i></div>")
+    );
+    assert_eq!(answer_page("Der <b>Hund".into()), "Der <b>Hund");
+}

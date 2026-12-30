@@ -28,8 +28,9 @@ internal object ParsedCards {
     val displayBack: String,
     val cleanFront: String,
     val cleanBack: String,
-    // The question as it is above the answer, with what it hides until then.
-    val displayFrontOpen: String,
+    // The question as it is above the answer, with what it hides until then. Null when the back has
+    // no marker, because Anki then shows only the back, which has all of a cloze card.
+    val displayFrontOpen: String?,
     val cleanFrontOpen: String,
     val frontSounds: Set<String>,
     val backSounds: Set<String>,
@@ -79,7 +80,7 @@ internal object ParsedCards {
       displayBack = back.display,
       cleanFront = front.spoken,
       cleanBack = back.spoken,
-      displayFrontOpen = open.display,
+      displayFrontOpen = open.display.takeIf { answer != card.back },
       cleanFrontOpen = open.spoken,
       frontSounds = SoundMarks.names(card.front),
       backSounds = SoundMarks.names(if (answer == card.back) withoutQuestion(card) else answer),
