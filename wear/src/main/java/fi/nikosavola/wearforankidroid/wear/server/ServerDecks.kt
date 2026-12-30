@@ -230,11 +230,13 @@ internal class ServerDecks(
   fun reviewed() {
     if (!isActive) return
     if (store.unsyncedSinceMillis == 0L) store.unsyncedSinceMillis = System.currentTimeMillis()
-    refreshCounts()
+    tryToRefreshCounts()
   }
 
   /** [refreshCounts] for when cards may have come due, taking turns with a sync. */
-  suspend fun updateCounts() = exclusively {
+  suspend fun updateCounts() = exclusively { tryToRefreshCounts() }
+
+  private fun tryToRefreshCounts() {
     try {
       refreshCounts()
     } catch (e: SQLException) {
