@@ -331,6 +331,34 @@ internal class SyncServerJourneyTest {
   }
 
   @Test
+  fun `a server that lacks the media isn't asked after every sync`() {
+    signIn("media")
+
+    fun passes() =
+      WorkManager.getInstance(app).getWorkInfosForUniqueWork("server-media").get().map { it.id }
+
+    fun fetchMedia(attemptsBefore: Int) = runBlocking {
+      TestListenableWorkerBuilder<ServerMediaWorker>(app, runAttemptCount = attemptsBefore)
+        .build()
+        .doWork()
+    }
+
+    ServerMediaWorker.stop(app)
+    syncInBackground()
+    val waiting = passes()
+    syncInBackground()
+    assertEquals("the tries were counted from the start", waiting, passes())
+
+    server.stop()
+    assertEquals(Result.retry(), fetchMedia(attemptsBefore = 0))
+    assertEquals(Result.failure(), fetchMedia(attemptsBefore = 3))
+    server.start()
+    WorkManager.getInstance(app).cancelUniqueWork("server-media").result.get()
+    syncInBackground()
+    assertEquals(waiting, passes())
+  }
+
+  @Test
   fun `the sounds of the next days are only fetched while cards are read aloud`() {
     signIn("media")
 
