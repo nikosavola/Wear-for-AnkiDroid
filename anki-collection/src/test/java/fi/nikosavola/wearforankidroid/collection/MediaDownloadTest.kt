@@ -21,7 +21,7 @@ private val PHOTOS = List(3) { "photo $it.png" }
 
 /** Pictures from Anki's own server, put there by another client. */
 @RunWith(RobolectricTestRunner::class)
-class PictureDownloadTest {
+class MediaDownloadTest {
   private val folder = TemporaryFolder()
   private val server = SyncServerRule { folder.root }
 
@@ -39,8 +39,8 @@ class PictureDownloadTest {
   @Test
   fun `the pictures of the next days are found and downloaded by name`() =
     withCollection { collection, account ->
-      val names = collection.cardsWithPictures(days = 3).flatMap(collection::picturesOf).toSet()
-      val download = PictureDownload(account)
+      val names = collection.cardsWithMedia(days = 3).flatMap(collection::picturesOf).toSet()
+      val download = MediaDownload(account)
 
       assertEquals(setOf("map.png", TIP, "gone.png") + PHOTOS, names)
       val files = checkNotNull(download.fetch(listOf("map.png", TIP)))
@@ -51,12 +51,12 @@ class PictureDownloadTest {
 
   @Test
   fun `a file that the server doesn't have fails the request`() = withCollection { _, account ->
-    assertNull(PictureDownload(account).fetch(listOf("map.png", "gone.png")))
+    assertNull(MediaDownload(account).fetch(listOf("map.png", "gone.png")))
   }
 
   @Test
   fun `large files come in several answers`() = withCollection { _, account ->
-    val files = checkNotNull(PictureDownload(account).fetch(PHOTOS))
+    val files = checkNotNull(MediaDownload(account).fetch(PHOTOS))
 
     assertTrue("${files.keys}", files.size in 1 until PHOTOS.size)
     assertEquals(PHOTOS.take(files.size).toSet(), files.keys)
@@ -65,7 +65,7 @@ class PictureDownloadTest {
   @Test
   fun `another key gets nothing`() = withCollection { _, account ->
     assertThrows(IOException::class.java) {
-      PictureDownload(account.copy(key = "0".repeat(32))).fetch(listOf("map.png"))
+      MediaDownload(account.copy(key = "0".repeat(32))).fetch(listOf("map.png"))
     }
   }
 
@@ -75,7 +75,7 @@ class PictureDownloadTest {
       val deck = collection.decks(System.currentTimeMillis() / 1000).first { it.name == "Science" }
       val card = collection.queue(deck.id, 1).cards.single()
 
-      collection.cardsWithPictures(days = 3).forEach(collection::picturesOf)
+      collection.cardsWithMedia(days = 3).forEach(collection::picturesOf)
 
       assertTrue(collection.answer(card, Grade.GOOD, System.currentTimeMillis(), 1_000))
       assertTrue(collection.canUndo())

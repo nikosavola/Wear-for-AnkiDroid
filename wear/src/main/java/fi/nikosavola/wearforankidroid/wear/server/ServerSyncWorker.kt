@@ -22,7 +22,7 @@ class ServerSyncWorker(context: Context, params: WorkerParameters) :
     val outcome = applicationContext.serverDecks.sync()
     WearSurfaceUpdater.refresh(applicationContext)
     ServerCountsWorker.schedule(applicationContext)
-    if (outcome is SyncOutcome.Synced) ServerPicturesWorker.start(applicationContext)
+    if (outcome is SyncOutcome.Synced) ServerMediaWorker.start(applicationContext)
     val triesAgain =
       when ((outcome as? SyncOutcome.Failed)?.reason) {
         SyncOutcome.Reason.NETWORK,
@@ -62,7 +62,7 @@ class ServerSyncWorker(context: Context, params: WorkerParameters) :
 
     fun stop(context: Context) {
       ServerCountsWorker.stop(context)
-      ServerPicturesWorker.stop(context)
+      ServerMediaWorker.stop(context)
       WorkManager.getInstance(context).run {
         cancelUniqueWork(NOW)
         cancelUniqueWork(REGULAR)

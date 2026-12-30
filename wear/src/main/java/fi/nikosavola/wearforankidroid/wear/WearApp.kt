@@ -3,7 +3,7 @@ package fi.nikosavola.wearforankidroid.wear
 import android.app.Application
 import android.util.Log
 import fi.nikosavola.wearforankidroid.wear.server.ServerDecks
-import fi.nikosavola.wearforankidroid.wear.server.ServerPictures
+import fi.nikosavola.wearforankidroid.wear.server.ServerMedia
 import java.io.File
 import uniffi.wearos_core.initDatabase
 
@@ -24,7 +24,7 @@ class WearApp : Application() {
     PictureStore(File(noBackupFilesDir, "pictures"), resources.displayMetrics.widthPixels)
   }
 
-  internal val serverPictures by lazy { ServerPictures(serverDecks.account, pictures) }
+  internal val serverPictures by lazy { ServerMedia(serverDecks.account, pictures) }
 
   override fun onCreate() {
     super.onCreate()

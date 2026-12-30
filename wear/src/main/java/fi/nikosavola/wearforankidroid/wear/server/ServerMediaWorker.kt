@@ -12,7 +12,7 @@ import fi.nikosavola.wearforankidroid.wear.serverDecks
 import fi.nikosavola.wearforankidroid.wear.serverPictures
 
 /** Gets the pictures of the next days' cards after a sync, so that they are there offline. */
-class ServerPicturesWorker(context: Context, params: WorkerParameters) :
+class ServerMediaWorker(context: Context, params: WorkerParameters) :
   CoroutineWorker(context, params) {
   override suspend fun doWork(): Result {
     val names = applicationContext.serverDecks.upcomingPictures(DAYS_AHEAD)
@@ -24,7 +24,7 @@ class ServerPicturesWorker(context: Context, params: WorkerParameters) :
   }
 
   companion object {
-    private const val NAME = "server-pictures"
+    private const val NAME = "server-media"
     private const val TRIES = 3
     private const val DAYS_AHEAD = 3
 
@@ -35,7 +35,7 @@ class ServerPicturesWorker(context: Context, params: WorkerParameters) :
           NAME,
           // What the replaced one got is kept.
           ExistingWorkPolicy.REPLACE,
-          OneTimeWorkRequestBuilder<ServerPicturesWorker>().setConstraints(online).build(),
+          OneTimeWorkRequestBuilder<ServerMediaWorker>().setConstraints(online).build(),
         )
     }
 

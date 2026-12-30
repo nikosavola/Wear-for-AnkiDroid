@@ -194,7 +194,7 @@ internal class ServerDecks(
 
   /** The pictures of the cards for the next [days], those needed first in front. */
   suspend fun upcomingPictures(days: Int): Set<String> {
-    val cards = reading { it.cardsWithPictures(days) }.orEmpty()
+    val cards = reading { it.cardsWithMedia(days) }.orEmpty()
     // In parts, because a sync has to wait for each.
     return cards.take(MAX_CARDS_WITH_PICTURES).chunked(CARDS_AT_ONCE).flatMapTo(mutableSetOf()) {
       part ->

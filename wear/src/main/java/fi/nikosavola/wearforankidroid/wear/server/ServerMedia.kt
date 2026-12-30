@@ -1,7 +1,7 @@
 package fi.nikosavola.wearforankidroid.wear.server
 
 import android.util.Log
-import fi.nikosavola.wearforankidroid.collection.PictureDownload
+import fi.nikosavola.wearforankidroid.collection.MediaDownload
 import fi.nikosavola.wearforankidroid.collection.SyncAccount
 import fi.nikosavola.wearforankidroid.wear.PictureStore
 import java.io.IOException
@@ -18,11 +18,11 @@ import kotlinx.coroutines.withContext
 internal typealias FetchFiles = (SyncAccount, List<String>) -> Map<String, ByteArray>?
 
 /** Brings the pictures of the cards that come up next from the sync server into [store]. */
-internal class ServerPictures(
+internal class ServerMedia(
   private val account: StateFlow<SyncAccount?>,
   private val store: PictureStore,
   private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-  private val fetchFiles: FetchFiles = { account, names -> PictureDownload(account).fetch(names) },
+  private val fetchFiles: FetchFiles = { account, names -> MediaDownload(account).fetch(names) },
 ) {
   // Held for one request at a time, so that a review doesn't wait for everything after a sync.
   private val requesting = Mutex()
@@ -49,7 +49,7 @@ internal class ServerPictures(
           try {
             // Those that weren't there the last time could use up all the requests.
             val (missing, new) = lacking.partition(store::isMissing)
-            download(account, (new + missing).chunked(PictureDownload.MAX_NAMES))
+            download(account, (new + missing).chunked(MediaDownload.MAX_NAMES))
           } catch (e: IOException) {
             Log.i(TAG, "The pictures have to wait: ${e.message}")
             triesAgainMillis = System.currentTimeMillis() + PAUSE_MILLIS
@@ -95,7 +95,7 @@ internal class ServerPictures(
     }
 
   private companion object {
-    const val TAG = "ServerPictures"
+    const val TAG = "ServerMedia"
     const val PAUSE_MILLIS = 10 * 60_000L
     // Finding one missing picture among 25 takes up to ten requests. A server without any media
     // would otherwise be asked for each one.
