@@ -660,6 +660,22 @@ internal class SyncServerJourneyTest {
   }
 
   @Test
+  fun `a grade counts although the watch has no room for the deck counts`() {
+    signIn()
+    openLanguages()
+    val blocked = File(activity.noBackupFilesDir, "deck_counts.json.tmp").apply { mkdir() }
+    val first = currentCard()
+
+    grade("Good")
+
+    assertNotEquals(first, currentCard())
+    assertNotEquals("Couldn't save review, try again", ShadowToast.getTextOfLatestToast())
+    blocked.delete()
+    assertEquals(Result.success(), syncInBackground())
+    assertEquals(listOf(3), gradesOnServer())
+  }
+
+  @Test
   fun `a review that comes after signing out brings nothing back`() {
     signIn()
     runBlocking { decks.signOut() }
