@@ -1,6 +1,7 @@
 package fi.nikosavola.wearforankidroid.wear.server
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -12,6 +13,7 @@ import fi.nikosavola.wearforankidroid.wear.WatchSettings
 import fi.nikosavola.wearforankidroid.wear.serverDecks
 import fi.nikosavola.wearforankidroid.wear.serverPictures
 import fi.nikosavola.wearforankidroid.wear.serverSounds
+import java.util.concurrent.TimeUnit
 
 /**
  * Gets the pictures of the next days' cards after a sync, so that they are there offline. Their
@@ -24,8 +26,10 @@ class ServerMediaWorker(context: Context, params: WorkerParameters) :
     val media = applicationContext.serverDecks.upcomingMedia(DAYS_AHEAD, withSounds)
     val gotPictures = applicationContext.serverPictures.fetchUpcoming(media.pictures)
     val gotSounds = !withSounds || applicationContext.serverSounds.fetchUpcoming(media.sounds)
+    val gotAll = gotPictures && gotSounds
+    if (gotAll) lastPassMillis = SystemClock.elapsedRealtime()
     return when {
-      gotPictures && gotSounds -> Result.success()
+      gotAll -> Result.success()
       runAttemptCount < TRIES -> Result.retry()
       else -> Result.failure()
     }
@@ -35,6 +39,19 @@ class ServerMediaWorker(context: Context, params: WorkerParameters) :
     private const val NAME = "server-media"
     private const val TRIES = 3
     private const val DAYS_AHEAD = 3
+    private val SPACING_MILLIS = TimeUnit.HOURS.toMillis(1)
+
+    // Gone with the process, which only means one more pass.
+    @Volatile private var lastPassMillis: Long? = null
+
+    /**
+     * After a sync, of which there is one for every pause in a review. A pass reads hundreds of
+     * cards, and a review gets what its next cards lack in any case.
+     */
+    fun startIfDue(context: Context) {
+      val last = lastPassMillis
+      if (last == null || SystemClock.elapsedRealtime() - last > SPACING_MILLIS) start(context)
+    }
 
     fun start(context: Context) {
       val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
@@ -48,6 +65,7 @@ class ServerMediaWorker(context: Context, params: WorkerParameters) :
     }
 
     fun stop(context: Context) {
+      lastPassMillis = null
       WorkManager.getInstance(context).cancelUniqueWork(NAME)
     }
   }

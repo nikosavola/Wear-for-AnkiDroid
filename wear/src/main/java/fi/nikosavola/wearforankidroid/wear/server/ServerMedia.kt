@@ -29,22 +29,22 @@ internal class ServerMedia(
 
   @Volatile private var triesAgainMillis = 0L
 
-  /** Gets [names] after a sync. False when some are still on the server. */
+  /** Gets as many of [names] as fit, after a sync. False when some are still on the server. */
   suspend fun fetchUpcoming(names: Set<String>): Boolean {
     triesAgainMillis = 0
-    val gotAll = fetch(names)
+    val gotAll = fetch(withContext(ioDispatcher) { store.fitting(names) })
     withContext(ioDispatcher) { store.prune(names) }
     return gotAll
   }
 
   /** Gets those of [names] that aren't here yet. False when some are still on the server. */
-  suspend fun fetch(names: Set<String>): Boolean =
+  suspend fun fetch(names: Collection<String>): Boolean =
     withContext(ioDispatcher) {
       val lacking = names.filter(store::lacks)
       val account = account.value
       when {
         lacking.isEmpty() || account == null -> true
-        System.currentTimeMillis() < triesAgainMillis -> false
+        isWaiting() -> false
         else ->
           try {
             // Those that weren't there the last time could use up all the requests.
@@ -52,7 +52,7 @@ internal class ServerMedia(
             download(account, (new + missing).chunked(MediaDownload.MAX_NAMES))
           } catch (e: IOException) {
             Log.i(TAG, "The files have to wait: ${e.message}")
-            triesAgainMillis = System.currentTimeMillis() + PAUSE_MILLIS
+            pause()
             false
           }
       }
@@ -65,10 +65,11 @@ internal class ServerMedia(
     while (batches.isNotEmpty() && refused < MAX_REFUSED && bytes < MAX_BYTES_AT_ONCE) {
       currentCoroutineContext().ensureActive()
       val batch = batches.removeFirst()
-      val files = requesting.withLock { fetchFiles(account, batch) }?.filterKeys(batch::contains)
+      val files = request(account, batch)
       when {
         files != null -> {
           if (files.isEmpty()) throw IOException("The server sent other files")
+          // Signed out in the meantime, which also clears the store.
           if (!files.all { (name, content) -> save(account, name, content) }) return true
           bytes += files.values.sumOf { it.size }
           // The answer has room for some of them only.
@@ -88,11 +89,27 @@ internal class ServerMedia(
     return batches.isEmpty()
   }
 
-  /** False when the account was signed out in the meantime, which also clears the store. */
-  private fun save(from: SyncAccount, name: String, content: ByteArray): Boolean =
-    synchronized(store) {
-      (account.value == from).also { if (it) store.save(name, content) }
+  private suspend fun request(account: SyncAccount, names: List<String>): Map<String, ByteArray>? =
+    requesting.withLock {
+      // It would run into the same timeout as the one it waited for.
+      if (isWaiting()) throw IOException("Another request failed")
+      try {
+        fetchFiles(account, names)?.filterKeys(names::contains)
+      } catch (e: IOException) {
+        // Before the next one gets its turn.
+        pause()
+        throw e
+      }
     }
+
+  private fun pause() {
+    triesAgainMillis = System.currentTimeMillis() + PAUSE_MILLIS
+  }
+
+  private fun isWaiting() = System.currentTimeMillis() < triesAgainMillis
+
+  private fun save(from: SyncAccount, name: String, content: ByteArray): Boolean =
+    store.save(name, content) { account.value == from }
 
   private companion object {
     const val TAG = "ServerMedia"

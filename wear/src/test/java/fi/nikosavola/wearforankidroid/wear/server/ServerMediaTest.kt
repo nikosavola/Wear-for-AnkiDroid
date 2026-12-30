@@ -9,6 +9,7 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -29,7 +30,7 @@ class ServerMediaTest {
   @get:Rule val folder = TemporaryFolder()
 
   private val directory by lazy { File(folder.root, "pictures") }
-  private val store by lazy { PictureStore(directory, maxWidth = 450) }
+  private val store by lazy { PictureStore(directory, maxSize = 450) }
   private val server = (SyncServerUrl.parse("http://10.0.2.2:8080") as Parsed.Valid).url
   private val account =
     MutableStateFlow<SyncAccount?>(
@@ -88,6 +89,36 @@ class ServerMediaTest {
     assertEquals(1, requests.size)
     assertFalse(pictures.fetchUpcoming(names(1)))
     assertEquals(2, requests.size)
+  }
+
+  @Test
+  fun `those that wait for a request that fails don't try it as well`() = runBlocking {
+    val pictures = pictures {
+      delay(200)
+      throw IOException("away")
+    }
+
+    val all = List(5) { async { pictures.fetch(setOf("$it.png")) } }
+
+    assertEquals(List(5) { false }, all.awaitAll())
+    assertEquals(1, requests.size)
+  }
+
+  @Test
+  fun `what there is no room for isn't fetched after every sync`() = runBlocking {
+    val small = PictureStore(directory, maxSize = 450, maxBytes = pngOf(5, 5).size * 30L)
+    val pictures =
+      ServerMedia(account, small) { _, names ->
+        requests += names
+        names.associateWith { pngOf(5, 5) }
+      }
+
+    assertTrue(pictures.fetchUpcoming(names(60)))
+    requests.clear()
+    assertTrue(pictures.fetchUpcoming(names(60)))
+
+    assertEquals(emptyList<List<String>>(), requests)
+    assertEquals(names(30).toList(), names(60).filterNot(small::lacks))
   }
 
   @Test

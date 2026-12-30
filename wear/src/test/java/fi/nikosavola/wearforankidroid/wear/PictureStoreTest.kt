@@ -30,10 +30,10 @@ class PictureStoreTest {
   @get:Rule val folder = TemporaryFolder()
 
   private val directory by lazy { File(folder.root, "pictures") }
-  private val store by lazy { PictureStore(directory, maxWidth = 450) }
+  private val store by lazy { PictureStore(directory, maxSize = 450) }
 
   private fun sizeOf(name: String): Pair<Int, Int>? =
-    (PictureStore(directory, maxWidth = 450).load(name) as? SideImage.Ready)?.bitmap?.let {
+    (PictureStore(directory, maxSize = 450).load(name) as? SideImage.Ready)?.bitmap?.let {
       it.width to it.height
     }
 
@@ -67,17 +67,44 @@ class PictureStoreTest {
   }
 
   @Test
+  fun `a long picture is kept no larger than the screen either`() {
+    store.save("long.png", pngOf(900, 9000))
+
+    assertEquals(45 to 450, sizeOf("long.png"))
+  }
+
+  @Test
   fun `the oldest pictures go first, but none that is needed`() {
     val names = List(4) { "$it.png" }
     val now = System.currentTimeMillis()
+    val oneSize = pngOf(100, 100).size
+    val store = PictureStore(directory, maxSize = 450, maxBytes = oneSize * 2L)
     names.forEachIndexed { age, name ->
       store.save(name, pngOf(100, 100))
       directory.listFiles()?.maxBy { it.lastModified() }?.setLastModified(now - age * 60_000L - 1)
     }
-    val oneSize = directory.listFiles().orEmpty().first().length()
 
-    store.prune(needed = setOf("3.png"), maxBytes = oneSize * 2)
+    store.prune(needed = setOf("3.png"))
 
     assertEquals(listOf("0.png", "3.png"), names.filterNot(store::lacks))
+  }
+
+  @Test
+  fun `of more than there is room for, the first are kept and the rest isn't asked for`() {
+    val names = List(5) { "$it.png" }
+    val store = PictureStore(directory, maxSize = 450, maxBytes = pngOf(100, 100).size * 2L + 1)
+    assertEquals(names, store.fitting(names))
+    names.forEach { store.save(it, pngOf(100, 100)) }
+
+    store.prune(names)
+
+    assertEquals(names.take(3), names.filterNot(store::lacks))
+    assertEquals(names.take(3), store.fitting(names))
+  }
+
+  @Test
+  fun `one that is no longer wanted isn't stored`() {
+    assertFalse(store.save("photo.png", pngOf(5, 5)) { false })
+    assertTrue(store.lacks("photo.png"))
   }
 }

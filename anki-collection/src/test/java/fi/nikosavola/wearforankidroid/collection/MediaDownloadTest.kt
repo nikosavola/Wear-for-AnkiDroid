@@ -2,9 +2,14 @@ package fi.nikosavola.wearforankidroid.collection
 
 import android.graphics.BitmapFactory
 import fi.nikosavola.wearforankidroid.synctest.SyncServerRule
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import net.ankiweb.rsdroid.testing.RustBackendLoader
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -76,6 +81,37 @@ class MediaDownloadTest {
 
     assertTrue("${files.keys}", files.size in 1 until PHOTOS.size)
     assertEquals(PHOTOS.take(files.size).toSet(), files.keys)
+  }
+
+  // Zeros, which take no space in the zip.
+  private fun answerWith(vararg sizes: Int): InputStream {
+    val bytes = ByteArrayOutputStream()
+    ZipOutputStream(bytes).use { zip ->
+      sizes.forEachIndexed { number, size ->
+        zip.putNextEntry(ZipEntry("$number"))
+        zip.write(ByteArray(size))
+      }
+      zip.putNextEntry(ZipEntry("_meta"))
+      zip.write(
+        JSONObject(sizes.indices.associate { "$it" to "$it.png" }).toString().encodeToByteArray(),
+      )
+    }
+    return bytes.toByteArray().inputStream()
+  }
+
+  @Test
+  fun `a large file after small ones is taken, a huge one is left out`() {
+    val download = MediaDownload(SyncAccount(server.url, "user", "key"))
+    val large = 16 * 1024 * 1024 - 1
+
+    val answer = download.unzip(answerWith(2_000_000, large))
+    assertEquals(
+      listOf(2_000_000, large),
+      listOf("0.png", "1.png").map { answer.getValue(it).size },
+    )
+
+    assertEquals(0, download.unzip(answerWith(2 * large)).getValue("0.png").size)
+    assertThrows(IOException::class.java) { download.unzip(answerWith(large, large, large)) }
   }
 
   @Test
