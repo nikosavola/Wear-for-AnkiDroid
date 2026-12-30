@@ -6,7 +6,9 @@ import net.ankiweb.rsdroid.testing.RustBackendLoader
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -137,18 +139,32 @@ class AnkiCollectionSyncTest {
   fun `the counts change next when a learning card comes due, or with the day`() {
     val account = signInToSeededServer()
     val now = System.currentTimeMillis()
-    val dayEnd = watch.nextChangeMillis(now)
-    assertTrue("$dayEnd", dayEnd in now..now + 86_400_000)
+    val nowSeconds = now / 1000
+    val dayEnd = watch.comingUp(nowSeconds).countsChangeSeconds
+    assertTrue("$dayEnd", dayEnd in nowSeconds..nowSeconds + 86_400)
+    assumeTrue("Too close to the end of Anki's day", dayEnd - nowSeconds > 2 * 3_600)
     assertEquals(0, watch.reviewedToday())
 
     server.client("hours")
     watch.sync(account)
-    gradeNext(deck("Languages").id, Grade.AGAIN, now)
+    val first = gradeNext(deck("Languages").id, Grade.AGAIN, now)
+    val later = watch.comingUp(nowSeconds)
 
     // An hour and up to 5 random minutes, less the 20 that Anki shows a card early.
-    val minutes = (watch.nextChangeMillis(now) - now) / 60_000
-    assertTrue("$minutes", minutes in 38..45 || watch.nextChangeMillis(now) == dayEnd)
+    val minutes = (later.countsChangeSeconds - nowSeconds) / 60
+    assertTrue("$minutes", minutes in 38..45)
+    assertEquals(listOf(deck("Languages::Japanese").id), later.learning.map { it.deckId })
     assertEquals(1, watch.reviewedToday())
+
+    // Also after a review in another deck.
+    val second = gradeNext(deck("Science").id, Grade.AGAIN, now)
+    val both = watch.comingUp(nowSeconds).learning
+    assertEquals(2, both.size)
+    assertNotEquals(first.id, second.id)
+    // One is counted by then, and the other most likely not yet.
+    val between = both.minOf { it.dueSeconds } - 1_200
+    val left = both.filter { it.dueSeconds > between + 1_200 }.map { it.dueSeconds - 1_200 }
+    assertEquals(left.singleOrNull() ?: dayEnd, watch.comingUp(between).countsChangeSeconds)
   }
 
   @Test

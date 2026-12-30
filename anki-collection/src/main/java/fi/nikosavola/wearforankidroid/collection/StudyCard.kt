@@ -23,6 +23,12 @@ data class DeckCounts(
     get() = newCards + learning + review
 }
 
+/** A card in learning that comes due later today. */
+data class LearningCard(val deckId: Long, val dueSeconds: Long)
+
+/** [countsChangeSeconds] is when the counts change without a review or a sync. */
+data class ComingUp(val learning: List<LearningCard>, val countsChangeSeconds: Long)
+
 /** A card at the front of the queue, with what each button would do. */
 class StudyCard
 internal constructor(

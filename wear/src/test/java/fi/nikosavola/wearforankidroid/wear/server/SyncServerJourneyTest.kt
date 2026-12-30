@@ -47,6 +47,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.ServerSocket
+import java.time.LocalTime
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTime
 import kotlinx.coroutines.CoroutineScope
@@ -65,6 +66,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -253,6 +255,22 @@ internal class SyncServerJourneyTest {
 
     rule.waitUntil(WAIT_MILLIS) { rule.onAllNodes(undo).fetchSemanticsNodes().isEmpty() }
     assertEquals(listOf(4), gradesOnServer())
+  }
+
+  @Test
+  fun `a finished deck tells when its next card comes due`() {
+    // Before that Anki's day ends, at 4 am.
+    assumeTrue(LocalTime.now().hour !in 2..3)
+    signIn()
+    server.client("hours")
+    assertEquals(Result.success(), syncInBackground())
+    journey.tap(Regex("Science"))
+    awaitQuestion()
+
+    grade("Again")
+
+    journey.await(Regex("1 more at"))
+    assertEquals(1, activity.dueSnapshotNow().learningLater)
   }
 
   @Test

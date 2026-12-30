@@ -261,33 +261,38 @@ internal class ServerDecks(
   fun refreshCounts() {
     if (!isActive) return
     val collection = open()
-    val now = System.currentTimeMillis()
+    val now = System.currentTimeMillis() / MILLIS_PER_SECOND
+    val all = collection.decks(now)
+    val comingUp = collection.comingUp(now)
+    val names = all.associate { it.id to it.name }
     val decks = JSONArray()
-    collection
-      .decks(now / MILLIS_PER_SECOND)
+    all
       // Anki hides its default deck while it is empty.
       .filterNot { it.id == DEFAULT_DECK && it.totalCards == 0 }
-      .forEach {
+      .forEach { deck ->
+        val later = comingUp.learning.filter { names[it.deckId].isIn(deck.name) }
         decks.put(
           JSONObject()
-            .put("id", it.id)
-            .put("name", it.name)
-            .put("due", it.due)
-            .put("total", it.totalCards),
+            .put("id", deck.id)
+            .put("name", deck.name)
+            .put("due", deck.due)
+            .put("total", deck.totalCards)
+            .put(KEY_LATER, later.size)
+            .put(KEY_LATER_AT, later.minOfOrNull { it.dueSeconds }),
         )
       }
-    val nextChange = collection.nextChangeMillis(now)
-    // A card in learning may wait in a deck reviewed before the last one.
-    val known = nextChangeMillis.takeIf { it > now } ?: nextChange
     val json =
       JSONObject()
         .put(KEY_DECKS, decks)
         .put(KEY_REVIEWED, collection.reviewedToday())
-        .put(KEY_NEXT_CHANGE, minOf(nextChange, known))
+        .put(KEY_NEXT_CHANGE, comingUp.countsChangeSeconds * MILLIS_PER_SECOND)
     val written = File(countsFile.path + ".tmp")
     written.writeText(json.toString())
     written.renameTo(countsFile)
   }
+
+  private fun String?.isIn(deck: String): Boolean =
+    this != null && (this == deck || startsWith("$deck::"))
 
   private fun readCounts(): JSONObject? =
     try {
@@ -306,8 +311,8 @@ internal class ServerDecks(
           deckId = it.getLong("id"),
           name = it.getString("name"),
           dueNow = it.getInt("due"),
-          learningLater = 0,
-          nextLearningDueSecs = null,
+          learningLater = it.optInt(KEY_LATER),
+          nextLearningDueSecs = it.optLong(KEY_LATER_AT).takeIf { at -> at > 0 },
           totalCards = it.getInt("total"),
         )
       }
@@ -328,6 +333,8 @@ internal class ServerDecks(
     const val KEY_DECKS = "decks"
     const val KEY_REVIEWED = "reviewed"
     const val KEY_NEXT_CHANGE = "next_change"
+    const val KEY_LATER = "later"
+    const val KEY_LATER_AT = "later_at"
     const val DEFAULT_DECK = 1L
     const val MILLIS_PER_SECOND = 1000
     const val MAX_CARDS_WITH_MEDIA = 500
