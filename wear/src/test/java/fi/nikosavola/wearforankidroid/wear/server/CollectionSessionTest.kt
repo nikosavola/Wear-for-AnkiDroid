@@ -47,6 +47,16 @@ class CollectionSessionTest {
     addNote(Note.newBuilder().setNotetypeId(typeId).addAllFields(fields.toList()).build(), DECK)
   }
 
+  private fun addCards(vararg cards: Pair<String, String>) {
+    collection.close()
+    Backend().use { engine ->
+      engine.openCollection(File(folder.root, "collection.anki2").path)
+      cards.forEach { (front, back) -> engine.addCard("Basic", front, back) }
+      engine.closeCollection(false)
+    }
+    collection = AnkiCollection.open(folder.root, RustBackendLoader::ensureSetup)
+  }
+
   private fun session() = CollectionSession(collection, DECK, "Default")
 
   @Test
@@ -68,6 +78,33 @@ class CollectionSessionTest {
     assertEquals(setOf("cat.jpg"), PictureMarks.names(parsed.displayFront))
     assertEquals("[picture]", parsed.cleanFront)
     assertEquals(emptySet<String>(), PictureMarks.names(parsed.displayBack))
+  }
+
+  @Test
+  fun `each side has its own recordings and shows none of their names`() {
+    addCards("[sound:a.mp3]" to "cat [sound:b &amp; c.mp3] <!-- [sound:d.ogg] -->")
+    val session = session()
+    repeat(3) { session.answerCard(4, 1_000) }
+
+    val parsed = ParsedCards.parsed(requireNotNull(session.getCurrentCard()))
+
+    assertEquals("[sound]" to "[sound]", parsed.displayFront to parsed.cleanFront)
+    assertEquals("cat" to "cat", parsed.displayBack.trim() to parsed.cleanBack.trim())
+    assertEquals(setOf("a.mp3"), parsed.frontSounds)
+    assertEquals(listOf("b & c.mp3", "d.ogg"), parsed.backSounds.toList())
+    assertFalse(parsed.answerBack, parsed.answerBack.any { it in '\uFDD0'..'\uFDD3' })
+  }
+
+  @Test
+  fun `a video is named in its place`() {
+    addCards("look" to "[sound:clip.MP4]")
+    val session = session()
+    repeat(3) { session.answerCard(4, 1_000) }
+
+    val parsed = ParsedCards.parsed(requireNotNull(session.getCurrentCard()))
+
+    assertEquals("[video]", parsed.cleanBack.trim())
+    assertEquals(emptySet<String>(), parsed.backSounds)
   }
 
   @Test

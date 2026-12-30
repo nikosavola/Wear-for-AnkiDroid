@@ -103,9 +103,9 @@ internal fun withPictures(
   PictureMarks.find(text.text).forEach { (range, name) ->
     append(text.subSequence(end, range.first))
     if (pictures[name] == null) {
-      append(PictureMarks.PLACEHOLDER)
+      append(PictureMarks.placeholder)
     } else {
-      appendInlineContent(name, PictureMarks.PLACEHOLDER)
+      appendInlineContent(name, PictureMarks.placeholder)
     }
     end = range.last + 1
   }

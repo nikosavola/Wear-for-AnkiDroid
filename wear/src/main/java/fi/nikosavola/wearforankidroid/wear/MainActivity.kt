@@ -7,7 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
-import android.speech.tts.TextToSpeech
+import android.os.PowerManager
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -28,12 +28,13 @@ import androidx.wear.compose.foundation.padding
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.navigation3.rememberSwipeDismissableSceneStrategy
 import fi.nikosavola.wearforankidroid.wear.server.ServerCountsWorker
+import fi.nikosavola.wearforankidroid.wear.server.ServerMediaWorker
 import fi.nikosavola.wearforankidroid.wear.server.ServerSyncWorker
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.wearos_core.*
 
 /**
@@ -56,6 +57,7 @@ internal sealed interface WatchScreen {
 class MainActivity : ComponentActivity() {
   companion object {
     private const val TAG = "WatchMainActivity"
+    private const val MAX_WAIT_FOR_SOUND_MILLIS = 3_000L
     /** Deck to open on launch, set by the AppFunctions "startReview" intent. */
     internal const val EXTRA_OPEN_DECK_ID = "open_deck_id"
   }
@@ -102,10 +104,9 @@ class MainActivity : ComponentActivity() {
   // Whether a connected phone has the companion app; null while no phone is connected or unknown.
   internal var phoneCompanionPresent by mutableStateOf<Boolean?>(null)
 
-  internal var tts: TextToSpeech? = null
-  private var voiceReady = false
-  // The card that came up while the voice was still starting, as when the tile opens a deck.
-  private var unspoken: String? = null
+  internal lateinit var readAloud: ReadAloud
+    private set
+
   internal val scope
     get() = lifecycleScope
 
@@ -148,19 +149,7 @@ class MainActivity : ComponentActivity() {
 
     // The Rust core database is initialised by WearApp.onCreate.
 
-    tts =
-      TextToSpeech(this) { status ->
-        if (status == TextToSpeech.SUCCESS) {
-          tts?.language = Locale.getDefault()
-          tts?.setSpeechRate(settings.speechRate)
-          voiceReady = true
-          unspoken?.let(::speak)
-          unspoken = null
-          Log.d(TAG, "TTS Engine initialized successfully.")
-        } else {
-          Log.e(TAG, "TTS Initialization failed.")
-        }
-      }
+    readAloud = ReadAloud(this, settings, sounds)
 
     updateOutstandingCount()
     refreshPhoneCompanion()
@@ -215,8 +204,7 @@ class MainActivity : ComponentActivity() {
   override fun onDestroy() {
     super.onDestroy()
     unregisterReceiver(syncReceiver)
-    tts?.stop()
-    tts?.shutdown()
+    readAloud.close()
     // The ViewModel frees the native session; recreation must keep it.
     if (isFinishing && !isChangingConfigurations) ReviewOngoing.hide(this)
   }
@@ -236,6 +224,8 @@ class MainActivity : ComponentActivity() {
 
   override fun onStop() {
     super.onStop()
+    // The screen going dark is no reason to cut a card off.
+    if (getSystemService(PowerManager::class.java).isInteractive) readAloud.stop()
     if (serverDecks.isActive) {
       ServerSyncWorker.now(this)
       ServerCountsWorker.schedule(this)
@@ -491,21 +481,22 @@ class MainActivity : ComponentActivity() {
     }
   }
 
-  internal fun speak(text: String) {
-    if (!settings.ttsEnabled) return
-    if (voiceReady) {
-      tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "card_tts")
-    } else {
-      unspoken = text
-    }
-  }
-
   internal fun setReadAloud(on: Boolean) {
     settings.ttsEnabled = on
-    if (!on) {
-      unspoken = null
-      tts?.stop()
+    if (!on) readAloud.stop()
+    // The sounds of the next days are only kept while they are played.
+    if (on && serverDecks.isActive) ServerMediaWorker.start(applicationContext)
+  }
+
+  /** Reads one side of a card, after waiting a moment for recordings that aren't here yet. */
+  internal suspend fun readSide(text: String, soundNames: Set<String>) {
+    readAloud.stop()
+    if (settings.ttsEnabled && soundNames.isNotEmpty()) {
+      // In its own job, because a request can't be broken off.
+      val download = scope.launch { serverSounds.fetch(soundNames) }
+      withTimeoutOrNull(MAX_WAIT_FOR_SOUND_MILLIS) { download.join() }
     }
+    readAloud.read(text, soundNames)
   }
 
   @Composable

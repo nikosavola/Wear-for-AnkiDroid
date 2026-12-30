@@ -17,9 +17,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 private const val TIP = "iso k\u00e4rki & 50%.png"
+private const val ANIMALS = "cat & dog.wav"
+private const val PERCENT = "100%25.wav"
 private val PHOTOS = List(3) { "photo $it.png" }
 
-/** Pictures from Anki's own server, put there by another client. */
+/** Files from Anki's own server, put there by another client. */
 @RunWith(RobolectricTestRunner::class)
 class MediaDownloadTest {
   private val folder = TemporaryFolder()
@@ -39,7 +41,8 @@ class MediaDownloadTest {
   @Test
   fun `the pictures of the next days are found and downloaded by name`() =
     withCollection { collection, account ->
-      val names = collection.cardsWithMedia(days = 3).flatMap(collection::picturesOf).toSet()
+      val cards = collection.cardsWithMedia(days = 3, withSounds = false)
+      val names = cards.flatMap { collection.mediaOf(it).pictures }.toSet()
       val download = MediaDownload(account)
 
       assertEquals(setOf("map.png", TIP, "gone.png") + PHOTOS, names)
@@ -48,6 +51,19 @@ class MediaDownloadTest {
       val map = files.getValue("map.png")
       assertEquals(300, BitmapFactory.decodeByteArray(map, 0, map.size).width)
     }
+
+  @Test
+  fun `sounds are found and downloaded by name too`() = withCollection { collection, account ->
+    val pictures = collection.cardsWithMedia(days = 3, withSounds = false)
+    val cards = collection.cardsWithMedia(days = 3, withSounds = true)
+    val names = cards.flatMap { collection.mediaOf(it).sounds }.toSet()
+
+    assertEquals(2, (cards - pictures.toSet()).size)
+    assertEquals(setOf(ANIMALS, PERCENT, "gone.mp3"), names)
+    val files = checkNotNull(MediaDownload(account).fetch(listOf(ANIMALS, PERCENT)))
+    assertEquals(setOf(ANIMALS, PERCENT), files.keys)
+    assertEquals("RIFF", files.getValue(ANIMALS).decodeToString(0, 4))
+  }
 
   @Test
   fun `a file that the server doesn't have fails the request`() = withCollection { _, account ->
@@ -70,12 +86,12 @@ class MediaDownloadTest {
   }
 
   @Test
-  fun `looking for pictures leaves the current deck and its queue alone`() =
+  fun `looking for files leaves the current deck and its queue alone`() =
     withCollection { collection, _ ->
       val deck = collection.decks(System.currentTimeMillis() / 1000).first { it.name == "Science" }
       val card = collection.queue(deck.id, 1).cards.single()
 
-      collection.cardsWithMedia(days = 3).forEach(collection::picturesOf)
+      collection.cardsWithMedia(days = 3, withSounds = true).forEach(collection::mediaOf)
 
       assertTrue(collection.answer(card, Grade.GOOD, System.currentTimeMillis(), 1_000))
       assertTrue(collection.canUndo())

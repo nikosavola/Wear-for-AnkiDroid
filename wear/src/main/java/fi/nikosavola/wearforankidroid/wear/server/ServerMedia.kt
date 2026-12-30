@@ -3,7 +3,7 @@ package fi.nikosavola.wearforankidroid.wear.server
 import android.util.Log
 import fi.nikosavola.wearforankidroid.collection.MediaDownload
 import fi.nikosavola.wearforankidroid.collection.SyncAccount
-import fi.nikosavola.wearforankidroid.wear.PictureStore
+import fi.nikosavola.wearforankidroid.wear.MediaFiles
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -17,10 +17,10 @@ import kotlinx.coroutines.withContext
 /** Gets files from an account's server by name, or null when one of them isn't there. */
 internal typealias FetchFiles = (SyncAccount, List<String>) -> Map<String, ByteArray>?
 
-/** Brings the pictures of the cards that come up next from the sync server into [store]. */
+/** Brings files of the cards that come up next from the sync server into [store]. */
 internal class ServerMedia(
   private val account: StateFlow<SyncAccount?>,
-  private val store: PictureStore,
+  private val store: MediaFiles,
   private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
   private val fetchFiles: FetchFiles = { account, names -> MediaDownload(account).fetch(names) },
 ) {
@@ -51,7 +51,7 @@ internal class ServerMedia(
             val (missing, new) = lacking.partition(store::isMissing)
             download(account, (new + missing).chunked(MediaDownload.MAX_NAMES))
           } catch (e: IOException) {
-            Log.i(TAG, "The pictures have to wait: ${e.message}")
+            Log.i(TAG, "The files have to wait: ${e.message}")
             triesAgainMillis = System.currentTimeMillis() + PAUSE_MILLIS
             false
           }
@@ -69,7 +69,7 @@ internal class ServerMedia(
       when {
         files != null -> {
           if (files.isEmpty()) throw IOException("The server sent other files")
-          if (!files.all { (name, picture) -> save(account, name, picture) }) return true
+          if (!files.all { (name, content) -> save(account, name, content) }) return true
           bytes += files.values.sumOf { it.size }
           // The answer has room for some of them only.
           (batch - files.keys).takeIf { it.isNotEmpty() }?.let(batches::addFirst)
@@ -89,15 +89,15 @@ internal class ServerMedia(
   }
 
   /** False when the account was signed out in the meantime, which also clears the store. */
-  private fun save(from: SyncAccount, name: String, picture: ByteArray): Boolean =
+  private fun save(from: SyncAccount, name: String, content: ByteArray): Boolean =
     synchronized(store) {
-      (account.value == from).also { if (it) store.save(name, picture) }
+      (account.value == from).also { if (it) store.save(name, content) }
     }
 
   private companion object {
     const val TAG = "ServerMedia"
     const val PAUSE_MILLIS = 10 * 60_000L
-    // Finding one missing picture among 25 takes up to ten requests. A server without any media
+    // Finding one missing file among 25 takes up to ten requests. A server without any media
     // would otherwise be asked for each one.
     const val MAX_REFUSED = 50
 

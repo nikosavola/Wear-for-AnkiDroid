@@ -35,6 +35,7 @@ import fi.nikosavola.wearforankidroid.wear.pinchActions
 import fi.nikosavola.wearforankidroid.wear.reviewedTodayNow
 import fi.nikosavola.wearforankidroid.wear.serverDecks
 import fi.nikosavola.wearforankidroid.wear.serverPictures
+import fi.nikosavola.wearforankidroid.wear.sounds
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
@@ -48,6 +49,8 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -60,7 +63,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowMediaPlayer
 import org.robolectric.shadows.ShadowToast
+import org.robolectric.shadows.util.DataSource
 import uniffi.wearos_core.WearosCard
 import uniffi.wearos_core.WearosDueBatch
 import uniffi.wearos_core.poolStoreBatch
@@ -108,6 +113,8 @@ internal class SyncServerJourneyTest {
   fun signOut() {
     runBlocking { decks.signOut() }
     activity.pictures.clear()
+    activity.sounds.clear()
+    activity.settings.ttsEnabled = false
   }
 
   private fun type(field: Int, text: String) {
@@ -220,7 +227,7 @@ internal class SyncServerJourneyTest {
   @Test
   fun `pictures are there when the server is away`() {
     signIn("media")
-    val names = runBlocking { decks.upcomingPictures(3) }
+    val names = runBlocking { decks.upcomingMedia(3, withSounds = false) }.pictures
     assertEquals(6, names.size)
     runBlocking { assertTrue(activity.serverPictures.fetchUpcoming(names)) }
     server.stop()
@@ -238,6 +245,56 @@ internal class SyncServerJourneyTest {
       (0 until screen.width).count { screen.getPixel(it, middle) == MAP_COLOR } > screen.width / 3
     }
     journey.finish("pictures offline")
+  }
+
+  @Test
+  fun `recordings are played on their side of the card, offline too`() {
+    val players = mutableListOf<ShadowMediaPlayer>()
+    ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(60_000, 0) }
+    ShadowMediaPlayer.setCreateListener { _, player -> players += player }
+
+    fun awaitPlaying(name: String) {
+      val file = requireNotNull(activity.sounds.find(name))
+      val source = DataSource.toDataSource(file.path)
+      rule.waitUntil(WAIT_MILLIS) {
+        players.lastOrNull()?.let { it.dataSource == source && it.isReallyPlaying } == true
+      }
+    }
+    signIn("media")
+    journey.tap(Regex("Listening"))
+    awaitQuestion()
+    journey.await(Regex("\\[sound]"))
+    assertEquals("quiet until it is turned on", emptyList<ShadowMediaPlayer>(), players)
+
+    journey.tap(Regex("Read aloud"))
+    rule.waitUntil(WAIT_MILLIS) { activity.sounds.find("cat & dog.wav") != null }
+    awaitPlaying("cat & dog.wav")
+    rule.waitUntil(WAIT_MILLIS) { activity.sounds.find("100%25.wav") != null }
+    server.stop()
+    val question = players.last()
+    journey.tapCenter()
+    awaitPlaying("100%25.wav")
+    assertFalse("the question still plays", question.isReallyPlaying)
+
+    journey.back()
+    rule.waitUntil(WAIT_MILLIS) { !players.last().isReallyPlaying }
+  }
+
+  @Test
+  fun `the sounds of the next days are only fetched while cards are read aloud`() {
+    signIn("media")
+
+    fun fetchMedia() = runBlocking {
+      TestListenableWorkerBuilder<ServerMediaWorker>(activity).build().doWork()
+    }
+
+    assertEquals(Result.success(), fetchMedia())
+    assertNotNull(activity.pictures.find("map.png"))
+    assertNull(activity.sounds.find("100%25.wav"))
+
+    activity.settings.ttsEnabled = true
+    assertEquals(Result.success(), fetchMedia())
+    assertNotNull(activity.sounds.find("100%25.wav"))
   }
 
   @Test
@@ -458,6 +515,7 @@ internal class SyncServerJourneyTest {
   fun `signing out removes the decks and the password key`() {
     poolStoreBatch(phonesBatch())
     signIn()
+    activity.sounds.save("a.mp3", ByteArray(1))
     rule.runOnUiThread { activity.pushScreen(WatchScreen.SyncServer) }
     journey.tap(Regex("^Sign out$"))
     journey.await(Regex("Unsynced reviews are lost"))
@@ -472,6 +530,7 @@ internal class SyncServerJourneyTest {
       link.messages.any { it.path == WearPaths.REQUEST_DECKS }
     }
     assertFalse(File(activity.noBackupFilesDir, "collection").exists())
+    assertNull(activity.sounds.find("a.mp3"))
     assertEquals(null, ServerAccountStore(activity).load())
     assertEquals(SEEDED + 1, server.dump().getJSONArray("cards").length())
   }

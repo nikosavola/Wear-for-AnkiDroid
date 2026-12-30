@@ -521,10 +521,14 @@ private fun decodeWidthPx(): Int =
 
 /** Prepares the next cards in the background, so moving on waits for neither pictures nor text. */
 @Composable
-internal fun PrefetchUpcoming(session: ReviewSessionInterface, card: WearosCard) {
+internal fun PrefetchUpcoming(
+  session: ReviewSessionInterface,
+  card: WearosCard,
+  withSounds: Boolean,
+) {
   val context = LocalContext.current
   val widthPx = decodeWidthPx()
-  LaunchedEffect(Unit) {
+  LaunchedEffect(withSounds) {
     val upcoming = withContext(Dispatchers.IO) { session.upcomingCards(2u) }
     launch(Dispatchers.Default) { ParsedCards.prefetch(upcoming) }
     withContext(Dispatchers.IO) {
@@ -533,11 +537,16 @@ internal fun PrefetchUpcoming(session: ReviewSessionInterface, card: WearosCard)
         (listOf(card) + upcoming).flatMapTo(mutableSetOf()) {
           PictureMarks.names(it.front + it.back)
         }
-      if (pictures.isEmpty()) return@withContext
       pictures.forEach(context.pictures::load)
       // The order of new cards can't be foreseen after a sync, so some may be missing.
       context.serverPictures.fetch(pictures)
       pictures.forEach(context.pictures::load)
+      if (withSounds) {
+        val texts = upcoming.map { it.front + it.back } + card.back
+        val wanted = texts.flatMapTo(mutableSetOf(), SoundMarks::names)
+        // The question's are on their way already, to be played.
+        context.serverSounds.fetch(wanted - SoundMarks.names(card.front))
+      }
     }
   }
 }

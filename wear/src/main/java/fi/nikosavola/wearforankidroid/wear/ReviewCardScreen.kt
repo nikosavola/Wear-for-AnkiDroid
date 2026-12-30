@@ -73,7 +73,14 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
   val cleanFront = parsed.cleanFront
   val cleanBack = parsed.cleanBack
 
-  LaunchedEffect(isRevealed) { speak(if (isRevealed) cleanBack else cleanFront) }
+  LaunchedEffect(isRevealed, settings.ttsEnabled) {
+    if (isRevealed) {
+      readSide(cleanBack, parsed.backSounds)
+    } else {
+      readSide(cleanFront, parsed.frontSounds)
+    }
+  }
+  DisposableEffect(Unit) { onDispose { readAloud.stop() } }
 
   // Optionally hold the screen on for the duration of the review (opt-in; battery cost). The flag
   // is cleared when we leave the review screen.
@@ -92,7 +99,7 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
   val canUndo =
     remember(session, cardCompletedTrigger, outstandingAnswersCount) { session.canUndo() }
   val showClock = !settings.hideClock && atTop(scrollState)
-  PrefetchUpcoming(session, card)
+  PrefetchUpcoming(session, card, withSounds = settings.ttsEnabled)
   val progress: @Composable () -> Unit = {
     if (!settings.hideProgress) {
       ReviewProgress(session, curvedStyle, scrollState, clockShown = !settings.hideClock)
@@ -160,7 +167,6 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
         onToggle = { on ->
           setReadAloud(on)
           toast(if (on) "Read aloud on" else "Read aloud off")
-          speak(if (isRevealed) cleanBack else cleanFront)
         },
         modifier =
           Modifier.align(Alignment.TopCenter)

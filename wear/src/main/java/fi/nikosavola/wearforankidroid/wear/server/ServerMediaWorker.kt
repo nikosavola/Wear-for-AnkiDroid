@@ -8,16 +8,24 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import fi.nikosavola.wearforankidroid.wear.WatchSettings
 import fi.nikosavola.wearforankidroid.wear.serverDecks
 import fi.nikosavola.wearforankidroid.wear.serverPictures
+import fi.nikosavola.wearforankidroid.wear.serverSounds
 
-/** Gets the pictures of the next days' cards after a sync, so that they are there offline. */
+/**
+ * Gets the pictures of the next days' cards after a sync, so that they are there offline. Their
+ * sounds come too while cards are read aloud.
+ */
 class ServerMediaWorker(context: Context, params: WorkerParameters) :
   CoroutineWorker(context, params) {
   override suspend fun doWork(): Result {
-    val names = applicationContext.serverDecks.upcomingPictures(DAYS_AHEAD)
+    val withSounds = WatchSettings(applicationContext).ttsEnabled
+    val media = applicationContext.serverDecks.upcomingMedia(DAYS_AHEAD, withSounds)
+    val gotPictures = applicationContext.serverPictures.fetchUpcoming(media.pictures)
+    val gotSounds = !withSounds || applicationContext.serverSounds.fetchUpcoming(media.sounds)
     return when {
-      applicationContext.serverPictures.fetchUpcoming(names) -> Result.success()
+      gotPictures && gotSounds -> Result.success()
       runAttemptCount < TRIES -> Result.retry()
       else -> Result.failure()
     }

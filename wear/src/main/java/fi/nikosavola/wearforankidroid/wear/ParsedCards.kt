@@ -27,6 +27,8 @@ internal object ParsedCards {
     val displayBack: String,
     val cleanFront: String,
     val cleanBack: String,
+    val frontSounds: Set<String>,
+    val backSounds: Set<String>,
   )
 
   /** The card's parsed strings, parsing them now on a miss (the first card of a session). */
@@ -41,14 +43,29 @@ internal object ParsedCards {
   }
 
   private fun parse(card: WearosCard): ParsedCard {
-    val answerBack = answerHtml(card.back)
+    val front = SoundMarks.remove(card.front)
+    val backWithSounds = answerHtml(card.back)
+    val answerBack = SoundMarks.remove(backWithSounds)
+    val frontSounds = SoundMarks.names(card.front)
+    val backSounds = SoundMarks.names(backWithSounds)
+    val cleanFront = PictureMarks.toPlaceholders(cleanHtml(front))
+    val cleanBack = PictureMarks.toPlaceholders(cleanHtml(answerBack))
+    // Nothing else would show on a side with only a recording.
+    val onlySoundInFront = cleanFront.isBlank() && hasSound(card.front)
+    val onlySoundInBack = cleanBack.isBlank() && hasSound(backWithSounds)
     return ParsedCard(
       answerBack = answerBack,
       typeExpected = typeAnswerExpected(card.back),
-      displayFront = htmlForDisplay(card.front),
-      displayBack = htmlForDisplay(answerBack),
-      cleanFront = PictureMarks.toPlaceholders(cleanHtml(card.front)),
-      cleanBack = PictureMarks.toPlaceholders(cleanHtml(answerBack)),
+      displayFront = if (onlySoundInFront) SoundMarks.placeholder else htmlForDisplay(front),
+      displayBack = if (onlySoundInBack) SoundMarks.placeholder else htmlForDisplay(answerBack),
+      cleanFront = if (onlySoundInFront) SoundMarks.placeholder else cleanFront,
+      cleanBack = if (onlySoundInBack) SoundMarks.placeholder else cleanBack,
+      frontSounds = frontSounds,
+      // Without a marker for the answer, the back still has the question in it.
+      backSounds = if (backWithSounds == card.back) backSounds - frontSounds else backSounds,
     )
   }
+
+  // Cards from the phone still have the tag of the sound, which isn't on the watch.
+  private fun hasSound(html: String) = "[sound:" in html || SoundMarks.names(html).isNotEmpty()
 }
