@@ -2,6 +2,9 @@
 # Verify 16 KB page-size compliance for Android 15+ and Wear OS 6: every PT_LOAD segment of the
 # 64-bit ABIs must have p_align of at least 0x4000. The 32-bit armeabi-v7a keeps 4 KB pages.
 #
+# Looks at the Rust core and, once they are built, at the release APKs, which also have the libraries
+# of dependencies such as Anki's engine. Other APKs can be given as arguments.
+#
 # Finds llvm-readelf in $LLVM_READELF, on PATH (including versioned names like llvm-readelf-N), or
 # in the NDK's prebuilt toolchain. macOS has no system llvm-readelf and CI runners may only expose
 # versioned names.
@@ -21,7 +24,17 @@ fi
 [ -n "$READELF" ] || { echo "error: llvm-readelf not found (set LLVM_READELF or install LLVM/NDK)" >&2; exit 1; }
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-libs=$(find "$ROOT/wear/src/main/jniLibs" "$ROOT/phone/src/main/jniLibs" -name '*.so' 2>/dev/null | sort)
+unpacked="$(mktemp -d)"
+trap 'rm -r "$unpacked"' EXIT
+if [ "$#" -eq 0 ]; then
+  set -- "$ROOT"/{phone,wear}/build/outputs/apk/release/*.apk
+fi
+for apk in "$@"; do
+  [ -f "$apk" ] || continue
+  mkdir -p "$unpacked/$(basename "$apk")"
+  unzip -q "$apk" 'lib/*' -d "$unpacked/$(basename "$apk")"
+done
+libs=$(find "$ROOT/wear/src/main/jniLibs" "$ROOT/phone/src/main/jniLibs" "$unpacked" -name '*.so' 2>/dev/null | sort)
 if [ -z "$libs" ]; then
   echo "error: no .so files found - run ./gradlew generateBindings first" >&2
   exit 1
