@@ -7,6 +7,7 @@
     anki-sync-client.py seed   <folder> <url>   make a collection and put it on an empty server
     anki-sync-client.py media  <folder> <url>   like seed, with pictures and sounds on some cards
     anki-sync-client.py occlusion <folder> <url>   like seed, with an image occlusion note
+    anki-sync-client.py template  <folder> <url>   like seed, with notes that only name a file
     anki-sync-client.py add    <folder> <url>   sync, add one note, sync again
     anki-sync-client.py hours  <folder> <url>   sync, learn new cards after an hour and a day, sync again
     anki-sync-client.py reset  <folder> <url>   change the note types, which forces a full sync
@@ -106,6 +107,19 @@ def add_occlusion(col: Collection, auth) -> None:
     sync_media(col, auth)
 
 
+def add_template_media(col: Collection) -> None:
+    for name, front in [("Picture", '<img src="{{Name}}">'), ("Sound", "[sound:{{Name}}]")]:
+        model = col.models.new(name)
+        col.models.add_field(model, col.models.new_field("Name"))
+        template = col.models.new_template("Card 1")
+        template["qfmt"] = front
+        template["afmt"] = "{{FrontSide}}<hr id=answer>Answer"
+        col.models.add_template(model, template)
+        col.models.add_dict(model)
+    note(col, "Picture", "Geography", "map.png")
+    note(col, "Sound", "Listening", "dog.wav")
+
+
 def sync_media(col: Collection, auth) -> None:
     col.sync_media(auth)
     while col.media_sync_status().active:
@@ -117,7 +131,7 @@ def main() -> None:
     Path(folder).mkdir(parents=True, exist_ok=True)
     col = Collection(str(Path(folder) / "collection.anki2"))
     auth = col.sync_login("user", os.environ.get("SYNC_PASSWORD", "pass"), url)
-    if command in ("seed", "media", "occlusion"):
+    if command in ("seed", "media", "occlusion", "template"):
         for i in range(1, 6):
             note(col, "Basic", "Languages::Japanese", f"front {i}", f"back {i}")
         note(col, "Cloze", "Science", "Water is {{c1::H2O}}")
@@ -125,6 +139,8 @@ def main() -> None:
             add_media(col, auth)
         elif command == "occlusion":
             add_occlusion(col, auth)
+        elif command == "template":
+            add_template_media(col)
         full(col, auth, upload=True)
     elif command == "wipe":
         full(col, auth, upload=True)

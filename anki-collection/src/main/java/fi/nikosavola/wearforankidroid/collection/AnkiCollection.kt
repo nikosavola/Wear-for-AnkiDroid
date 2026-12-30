@@ -69,15 +69,20 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
   }
 
   /**
-   * The cards with a picture in their note, or also those [withSounds], that come up within [days],
-   * if the order of the new ones isn't random. Doesn't touch the queue or the current deck, so it
-   * can go on during a review.
+   * The cards with a picture in their note or template, or also those [withSounds], that come up
+   * within [days], if the order of the new ones isn't random. Doesn't touch the queue or the
+   * current deck, so it can go on during a review.
    */
   fun cardsWithMedia(days: Int, withSounds: Boolean): List<Long> {
-    // A bare colon would search a field.
-    val media = if (withSounds) "(\"<img\" OR \"[sound\\:\")" else "\"<img\""
+    val media = buildList {
+      add("\"<img\"")
+      // A bare colon would search a field.
+      if (withSounds) add("\"[sound\\:\"")
+      addAll(notetypesWithMedia(withSounds).map { "mid:$it" })
+    }
+    val any = media.joinToString(" OR ", "(", ")")
 
-    fun search(which: String) = backend.searchCards("$media -is:suspended $which", byDue)
+    fun search(which: String) = backend.searchCards("$any -is:suspended $which", byDue)
 
     val reviews = search("(is:learn OR prop:due<=$days)")
     val new =
@@ -87,12 +92,21 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
     return (reviews + new).distinct()
   }
 
+  /** Those with it in a template, such as a picture whose name is all that a field has. */
+  private fun notetypesWithMedia(withSounds: Boolean): List<Long> =
+    backend
+      .getNotetypeNames()
+      .map { it.id }
+      .filter { id ->
+        val templates = backend.getNotetype(id).templatesList.map { it.config }
+        val media = mediaIn(templates.joinToString("") { it.qFormat + it.aFormat })
+        media.pictures.isNotEmpty() || withSounds && media.sounds.isNotEmpty()
+      }
+
   /** What both sides of a card need. */
-  fun mediaOf(cardId: Long): CardMedia {
-    val sides = render(cardId)
-    val html = sides.front + sides.back
-    return CardMedia(CardPictures.names(html), CardSounds.names(html))
-  }
+  fun mediaOf(cardId: Long): CardMedia = render(cardId).let { mediaIn(it.front + it.back) }
+
+  private fun mediaIn(html: String) = CardMedia(CardPictures.names(html), CardSounds.names(html))
 
   private class Sides(val front: String, val back: String, val css: String)
 

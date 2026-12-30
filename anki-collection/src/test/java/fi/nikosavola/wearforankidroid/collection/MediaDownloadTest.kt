@@ -34,8 +34,8 @@ class MediaDownloadTest {
 
   @get:Rule val rules: RuleChain = RuleChain.outerRule(folder).around(server)
 
-  private fun withCollection(test: (AnkiCollection, SyncAccount) -> Unit) {
-    server.client("media")
+  private fun withCollection(seed: String = "media", test: (AnkiCollection, SyncAccount) -> Unit) {
+    server.client(seed)
     AnkiCollection.open(File(folder.root, "watch"), RustBackendLoader::ensureSetup).use {
       val account = (it.signIn(server.url, "user", "pass") as SignInOutcome.SignedIn).account
       assertEquals(SyncOutcome.Synced(downloadedAll = true), it.sync(account))
@@ -69,6 +69,18 @@ class MediaDownloadTest {
     assertEquals(setOf(ANIMALS, PERCENT), files.keys)
     assertEquals("RIFF", files[ANIMALS]?.decodeToString(0, 4))
   }
+
+  @Test
+  fun `media that a template puts around a field is found`() =
+    withCollection("template") { collection, _ ->
+      val pictures = collection.cardsWithMedia(days = 3, withSounds = false)
+      val all = collection.cardsWithMedia(days = 3, withSounds = true)
+
+      assertEquals(CardMedia(setOf("map.png")), collection.mediaOf(pictures.single()))
+      assertEquals(2, all.size)
+      val media = all.map(collection::mediaOf).reduce(CardMedia::plus)
+      assertEquals(CardMedia(setOf("map.png"), setOf("dog.wav")), media)
+    }
 
   @Test
   fun `a file that the server doesn't have fails the request`() = withCollection { _, account ->
