@@ -497,7 +497,11 @@ class MainActivity : ComponentActivity() {
             withContext(Dispatchers.IO) { session.undoLastAnswer() }
           }
           updateOutstandingCount()
-          if (!serverDecks.isActive) launch { withdrawUndoneAnswer(applicationContext) }
+          // On its own, because Play services can take its time and the next undo doesn't wait for
+          // it.
+          if (!serverDecks.isActive) {
+            vm.viewModelScope.launch { withdrawUndoneAnswer(applicationContext) }
+          }
           // Undo reverted the card in the pool, so the picker's due counts are stale.
           vm.loadDecks()
           cardCompletedTrigger++ // recompose the review screen onto the restored card

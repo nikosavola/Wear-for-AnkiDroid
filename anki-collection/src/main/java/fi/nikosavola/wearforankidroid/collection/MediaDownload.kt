@@ -63,9 +63,7 @@ class MediaDownload(private val account: SyncAccount) {
     val zip = ZipInputStream(input)
     generateSequence { zip.nextNamedEntry() }
       // Anki's server stops after the file that takes it past 2.5 MB, which can be a large one.
-      .onEach {
-        if (files.values.sumOf { it?.size ?: 0 } > 2 * MAX_BYTES) throw IOException("Too much")
-      }
+      .onEach { files.values.checkSize() }
       .forEach { files[it.name] = zip.readFile() }
     val names =
       try {
@@ -74,6 +72,10 @@ class MediaDownload(private val account: SyncAccount) {
         throw IOException("The server's answer has no names", e)
       }
     return files.mapKeys { (number, _) -> names.optString(number) }
+  }
+
+  private fun Collection<ByteArray?>.checkSize() {
+    if (sumOf { it?.size ?: MAX_BYTES } > 2 * MAX_BYTES) throw IOException("Too much")
   }
 
   private fun ZipInputStream.nextNamedEntry(): ZipEntry? =

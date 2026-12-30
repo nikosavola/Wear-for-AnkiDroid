@@ -194,7 +194,7 @@ internal class ServerDecks(
     withContext(ioDispatcher) { synchronized(this@ServerDecks) { collection?.abortSync() } }
     exclusively {
       synchronized(this) {
-        collection?.close()
+        usingCollection({ unreadable(it, Unit) }) { collection?.close() }
         collection = null
         directory.deleteRecursively()
         countsFile.delete()

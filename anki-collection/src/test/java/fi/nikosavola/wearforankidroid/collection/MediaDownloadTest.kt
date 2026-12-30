@@ -112,6 +112,8 @@ class MediaDownloadTest {
 
     assertEquals(mapOf("0.png" to null), download.unzip(answerWith(2 * large)))
     assertThrows(IOException::class.java) { download.unzip(answerWith(large, large, large)) }
+    val huge = List(3) { large + 2 }.toIntArray()
+    assertThrows(IOException::class.java) { download.unzip(answerWith(*huge)) }
   }
 
   @Test
