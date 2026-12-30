@@ -65,6 +65,7 @@ class DueSnapshotTest {
     assertFalse(snapshot.hasDecks)
     assertEquals(DueSnapshot.NoDecks, snapshot)
     assertEquals("Sync from phone", laterLine(snapshot) { "x" })
+    assertEquals("Open to sync", laterLine(snapshot.copy(usesServer = true)) { "x" })
   }
 
   @Test
