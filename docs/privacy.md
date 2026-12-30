@@ -1,6 +1,6 @@
 # Wear for AnkiDroid privacy policy
 
-Effective 26 December 2026.
+Effective 30 December 2026.
 
 Wear for AnkiDroid is two apps, a phone companion and a watch app. This policy describes what they
 do with your information.
@@ -17,15 +17,18 @@ Data Layer. The phone app writes them into your AnkiDroid collection, which stay
 scheduling.
 
 Card text can contain personal notes. It is sent between your phone and your watch only, through
-Google Play services, and the developer does not receive it.
+Google Play services, unless you use a sync server as described below. The developer does not receive
+it.
 
 ## Using a sync server instead of the phone
 
 You can sign in to an Anki sync server that you or someone you know runs. This is off until you do
 it, and the watch then works without the phone app. The watch sends your username and password to
-the address you typed, and keeps the key the server gives back, but not the password. It downloads
-your whole Anki collection with the pictures and sounds of the cards that come up next, and sends your
-reviews to that server. With an address that starts with `http://` others on the network can read what is sent, and the app says so.
+the address you typed. It keeps the address, the username and the key the server gives back, but not
+the password. It downloads your whole Anki collection with the pictures of the cards that come up
+next, and their sounds while cards are read aloud. It sends your reviews to that server. With an
+address that starts with `http://` others on the network can read what is sent, and the app says so
+when you type it.
 
 Whoever runs the server can read your collection. The developer has no access to it.
 
@@ -61,10 +64,13 @@ developer is involved.
 The developer holds no data about you, so there is nothing to request or delete from the developer,
 and there is no deletion request process.
 
-Everything the apps store is on your devices, and you can remove it yourself:
+What the apps store is on your devices, and you can remove it yourself:
 
 - Clear the watch app's storage in the watch's settings, or uninstall the app, to remove the card
   pool and any grades still waiting to be sent. Grades that were never sent cannot be recovered.
+- Sign out in the watch app's settings to remove the collection of a sync server and the account from
+  the watch. Your collection and the reviews that were synced stay on the server, where only whoever
+  runs it can delete them.
 - Clear the phone app's storage, or uninstall it, to remove its preferences. Your AnkiDroid
   collection is not touched by this. Change or remove cards and reviews through AnkiDroid itself.
 

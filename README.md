@@ -43,8 +43,9 @@ is a trademark of the AnkiDroid Open Source Team.
 
 You need:
 
-- an Android phone with Android 8 or newer and [AnkiDroid](https://ankidroid.org) 2.24 or newer
-- a watch with Wear OS 3 or newer, paired with that phone
+- a watch with Wear OS 3 or newer
+- an Android phone paired with it, with Android 8 or newer and [AnkiDroid](https://ankidroid.org) 2.24
+  or newer. With your own sync server, the watch needs no phone.
 
 Then:
 
@@ -62,10 +63,9 @@ phone app's settings.
 
 ## Privacy
 
-Your cards and grades only travel between your own phone and watch. The apps have no analytics and
-send nothing to the developer. The watch contacts a server only if you sign in to an Anki sync server
-on it. AnkiDroid's own sync with AnkiWeb is separate and set
-up there. See the [privacy policy](https://nikosavola.github.io/Wear-for-AnkiDroid/privacy.html).
+Your cards and grades only travel between your own phone and watch, or between the watch and your own
+Anki sync server if you sign in to one. The apps have no analytics and send nothing to the developer.
+AnkiDroid's own sync with AnkiWeb is separate and set up there. See the [privacy policy](https://nikosavola.github.io/Wear-for-AnkiDroid/privacy.html).
 
 ## Structure
 
