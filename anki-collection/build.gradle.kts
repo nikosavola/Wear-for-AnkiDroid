@@ -16,7 +16,16 @@ android {
 
   sourceSets { getByName("test") { kotlin.directories.add("../sync-testing") } }
 
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        // The tests with a sync server skip themselves without this Python.
+        it.inputs.property("ankiPython", providers.environmentVariable("ANKI_PYTHON").orElse(""))
+        it.inputs.file(rootProject.file("scripts/anki-sync-client.py"))
+      }
+    }
+  }
 }
 
 kotlin { jvmToolchain(27) }
