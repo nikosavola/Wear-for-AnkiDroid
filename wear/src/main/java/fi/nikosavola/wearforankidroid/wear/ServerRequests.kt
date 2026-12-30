@@ -72,6 +72,7 @@ internal fun MainActivity.SyncServer() {
     syncState = syncState,
     lastSyncMillis = remember(syncs, account) { server.lastSyncMillis },
     signingIn = signingIn,
+    blocker = remember(syncState, syncs, account) { server.blocker },
     actions =
       SyncServerActions(
         signIn = { url, username, password -> signInToServer(url, username, password) },

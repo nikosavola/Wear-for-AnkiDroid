@@ -56,10 +56,12 @@ internal fun SyncServerScreen(
   lastSyncMillis: Long,
   signingIn: Boolean,
   actions: SyncServerActions,
+  // Outlasts the state, which a sync in the background changes.
+  blocker: SyncOutcome? = (syncState as? ServerSyncState.Problem)?.outcome,
 ) {
   if (account == null) return SignInScreen(signingIn, onSignIn = actions.signIn)
   var signingInAgain by rememberSaveable { mutableStateOf(false) }
-  if (signingInAgain && syncState.isSignedOut) {
+  if (signingInAgain && blocker.isSignedOut) {
     BackHandler { signingInAgain = false }
     return SignInScreen(signingIn, again = account, onSignIn = actions.signIn)
   }
@@ -81,6 +83,7 @@ internal fun SyncServerScreen(
       accountItems(
         account,
         syncState,
+        blocker,
         lastSyncMillis,
         onSync = actions.sync,
         onUseServerCopy = { askingToReplace = true },
@@ -152,10 +155,8 @@ internal fun LossDialog(
   )
 }
 
-private val ServerSyncState.isSignedOut: Boolean
-  get() =
-    ((this as? ServerSyncState.Problem)?.outcome as? SyncOutcome.Failed)?.reason ==
-      SyncOutcome.Reason.SIGNED_OUT
+private val SyncOutcome?.isSignedOut: Boolean
+  get() = (this as? SyncOutcome.Failed)?.reason == SyncOutcome.Reason.SIGNED_OUT
 
 /** With zero-width spaces, or the address breaks in the middle of a word. */
 internal fun SyncAccount.shownText(): String =
@@ -166,6 +167,7 @@ internal fun SyncAccount.shownText(): String =
 private fun TransformingLazyColumnScope.accountItems(
   account: SyncAccount,
   state: ServerSyncState,
+  blocker: SyncOutcome?,
   lastSyncMillis: Long,
   onSync: () -> Unit,
   onUseServerCopy: () -> Unit,
@@ -192,15 +194,17 @@ private fun TransformingLazyColumnScope.accountItems(
       item { Note(stringResource(problemText(state.outcome)), isError = true) }
   }
   // "Sync" stays, for a proxy that only refuses for a while.
-  if (state.isSignedOut) buttonItem(R.string.sign_in_again, transformSpec, onClick = onSignInAgain)
-  if ((state as? ServerSyncState.Problem)?.outcome == SyncOutcome.NeedsServerCopy) {
+  if (blocker.isSignedOut) {
+    buttonItem(R.string.sign_in_again, transformSpec, onClick = onSignInAgain)
+  }
+  if (blocker == SyncOutcome.NeedsServerCopy) {
     buttonItem(R.string.use_server_copy, transformSpec, onClick = onUseServerCopy)
   } else {
     buttonItem(
       R.string.sync,
       transformSpec,
       enabled = state != ServerSyncState.Syncing,
-      isMain = !state.isSignedOut,
+      isMain = !blocker.isSignedOut,
       onClick = onSync,
     )
   }
