@@ -20,6 +20,7 @@ import fi.nikosavola.wearforankidroid.wear.server.SyncServerScreen
 import fi.nikosavola.wearforankidroid.wear.server.message
 import fi.nikosavola.wearforankidroid.wear.server.serverUnreachableText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -71,12 +72,15 @@ internal fun MainActivity.SyncServer() {
         signIn = { url, username, password ->
           signingIn = true
           vm.viewModelScope.launch {
-            val problem = signIn { server.signIn(url, username, password) }
+            // Also when the user leaves, or the account would be there without its syncs.
+            val problem =
+              withContext(NonCancellable) {
+                signIn { server.signIn(url, username, password) }
+                  .also { if (it == null) startWithServer() }
+              }
             signingIn = false
             if (problem == null) {
               clearSession()
-              forgetPhonesCards()
-              ServerSyncWorker.startRegular(applicationContext)
               syncWithServer()
             } else {
               serverFailure = getString(problem)
@@ -88,19 +92,22 @@ internal fun MainActivity.SyncServer() {
         signOut = {
           vm.viewModelScope.launch {
             clearSession()
-            ServerSyncWorker.stop(applicationContext)
-            server.signOut()
-            withContext(Dispatchers.IO) {
-              pictures.clear()
-              sounds.clear()
+            withContext(NonCancellable) {
+              ServerSyncWorker.stop(applicationContext)
+              server.signOut()
+              vm.refreshDecks()
+              sendToPhone(WearPaths.REQUEST_DECKS)
+              WearSurfaceUpdater.refresh(applicationContext)
             }
-            vm.refreshDecks()
-            sendToPhone(WearPaths.REQUEST_DECKS)
-            WearSurfaceUpdater.refresh(applicationContext)
           }
         },
       ),
   )
+}
+
+private suspend fun Context.startWithServer() {
+  forgetPhonesCards()
+  ServerSyncWorker.startRegular(applicationContext)
 }
 
 /** After signing out they would come back as they were, due again although reviewed since. */

@@ -18,7 +18,15 @@ class WearApp : Application() {
     private const val TAG = "WearApp"
   }
 
-  internal val serverDecks by lazy { ServerDecks(this) }
+  internal val serverDecks by lazy {
+    ServerDecks(
+      this,
+      clearMedia = {
+        pictures.clear()
+        sounds.clear()
+      },
+    )
+  }
 
   internal val pictures by lazy {
     PictureStore(File(noBackupFilesDir, "pictures"), resources.displayMetrics.widthPixels)
