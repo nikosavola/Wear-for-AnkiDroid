@@ -27,12 +27,9 @@ class ServerMediaWorker(context: Context, params: WorkerParameters) :
     val gotPictures = applicationContext.serverPictures.fetchUpcoming(media.pictures)
     val gotSounds = !withSounds || applicationContext.serverSounds.fetchUpcoming(media.sounds)
     val gotAll = gotPictures && gotSounds
-    if (gotAll) lastPassMillis = SystemClock.elapsedRealtime()
-    return when {
-      gotAll -> Result.success()
-      runAttemptCount < TRIES -> Result.retry()
-      else -> Result.failure()
-    }
+    if (!gotAll && runAttemptCount < TRIES) return Result.retry()
+    lastPassMillis = SystemClock.elapsedRealtime()
+    return if (gotAll) Result.success() else Result.failure()
   }
 
   companion object {
@@ -50,16 +47,21 @@ class ServerMediaWorker(context: Context, params: WorkerParameters) :
      */
     fun startIfDue(context: Context) {
       val last = lastPassMillis
-      if (last == null || SystemClock.elapsedRealtime() - last > SPACING_MILLIS) start(context)
+      if (last == null || SystemClock.elapsedRealtime() - last > SPACING_MILLIS) {
+        // One that waits to try again keeps its count of tries.
+        enqueue(context, ExistingWorkPolicy.KEEP)
+      }
     }
 
-    fun start(context: Context) {
+    /** What a pass that is replaced got is kept. */
+    fun start(context: Context) = enqueue(context, ExistingWorkPolicy.REPLACE)
+
+    private fun enqueue(context: Context, policy: ExistingWorkPolicy) {
       val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
       WorkManager.getInstance(context)
         .enqueueUniqueWork(
           NAME,
-          // What the replaced one got is kept.
-          ExistingWorkPolicy.REPLACE,
+          policy,
           OneTimeWorkRequestBuilder<ServerMediaWorker>().setConstraints(online).build(),
         )
     }
