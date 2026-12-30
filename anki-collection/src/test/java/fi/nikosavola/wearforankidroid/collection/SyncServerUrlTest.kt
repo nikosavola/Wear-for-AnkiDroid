@@ -25,7 +25,8 @@ class SyncServerUrlTest {
 
   @Test
   fun `AnkiWeb is refused under every name`() {
-    for (typed in listOf("ankiweb.net", "https://sync.ankiweb.net/", "sync12.AnkiWeb.net")) {
+    for (typed in
+      listOf("ankiweb.net", "https://sync.ankiweb.net/", "sync12.AnkiWeb.net", "ankiweb.net.")) {
       assertEquals(SyncServerUrl.Parsed.AnkiWeb, SyncServerUrl.parse(typed))
     }
     assertEquals("https://notankiweb.net/", parsed("notankiweb.net"))

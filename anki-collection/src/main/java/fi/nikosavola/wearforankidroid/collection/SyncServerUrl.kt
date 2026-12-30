@@ -51,7 +51,7 @@ value class SyncServerUrl private constructor(val value: String) {
         listOfNotNull(userInfo, query, fragment).isEmpty()
 
     private fun URI.isAnkiWeb(): Boolean =
-      host.lowercase().let { it == "ankiweb.net" || it.endsWith(".ankiweb.net") }
+      host.lowercase().trimEnd('.').let { it == "ankiweb.net" || it.endsWith(".ankiweb.net") }
 
     private fun URI.normalized(): String {
       val portPart = if (port == -1) "" else ":$port"
