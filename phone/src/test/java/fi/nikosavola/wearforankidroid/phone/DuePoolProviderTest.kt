@@ -142,6 +142,13 @@ class DuePoolProviderTest {
   }
 
   @Test
+  fun `a placeholder on the answer alone goes too`() {
+    ankiDroid.cards = listOf(TODAY.copy(front = "Q", back = "Q<hr id=answer>[[type:Back]]"))
+
+    assertEquals("Q<hr id=answer>", pool().cards.single().back)
+  }
+
+  @Test
   fun `elapsed days count Anki day rollovers, not wall-clock time`() {
     // A minute before the rollover 19 Anki days ago: barely 18 days of wall clock, 19 for Anki.
     val todayStartSecs = todayIndex() * 86_400L + defaultRolloverHour() * 3_600L

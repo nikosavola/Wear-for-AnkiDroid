@@ -1,6 +1,8 @@
 package fi.nikosavola.wearforankidroid.wear
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -49,6 +51,16 @@ class ParsedCardsTest {
     val both = card.copy(front = "dog [anki:tts lang=en_US]dog[/anki:tts]")
     assertEquals("dog", ParsedCards.parsed(both).displayFront)
     assertEquals("dog", ParsedCards.parsed(both).cleanFront)
+  }
+
+  @Test
+  fun `a hint is hidden on the question and there with the answer`() {
+    val hint =
+      "<a class=hint href=\"#\">Extra</a><div class=hint style=\"display: none\">a pet</div>"
+    val parsed = ParsedCards.parsed(card.copy(front = "dog $hint", back = "dog<hr id=answer>Hund"))
+
+    assertFalse("pet" in parsed.displayFront || "pet" in parsed.cleanFront)
+    assertTrue("pet" in parsed.displayFrontOpen && "pet" in parsed.cleanFrontOpen)
   }
 
   @Test

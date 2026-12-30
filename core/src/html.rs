@@ -162,7 +162,8 @@ pub fn html_for_display(raw_html: String) -> String {
 #[uniffi::export]
 pub fn question_html(front: String) -> String {
     let shown = without_hidden(&front);
-    let has_content = shown.contains("<img") || !clean_html(shown.clone()).is_empty();
+    let has_content = ["<img", "[sound:", "[anki:tts"].iter().any(|media| shown.contains(media))
+        || !clean_html(shown.clone()).is_empty();
     if has_content { shown } else { front }
 }
 

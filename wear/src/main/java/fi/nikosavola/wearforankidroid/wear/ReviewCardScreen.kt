@@ -37,6 +37,9 @@ import uniffi.wearos_core.*
 // Turns the scroll bar up around the round edge, off the Easy button.
 private const val ABOVE_GRADES_DEG = -16f
 
+private val DOUBLE_TAP_MILLIS =
+  ViewConfiguration.getDoubleTapTimeout() + ViewConfiguration.getTapTimeout()
+
 @Composable
 internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card: WearosCard) {
   val cardStartTime = remember { System.currentTimeMillis() }
@@ -138,9 +141,9 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
     } else {
       ReviewAnswer(
         card,
-        displayFront,
+        parsed.displayFrontOpen,
         displayBack,
-        cleanFront,
+        parsed.cleanFrontOpen,
         cleanBack,
         scrollState,
         gradeEnabled = !isAnswering,
@@ -176,12 +179,12 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
   }
 }
 
-/** The grades appear where the question was tapped, and the tap may be a double one. */
+/** The grades appear where the question was tapped, and the tap may be a double and a slow one. */
 @Composable
 private fun rememberMayGrade(isRevealed: Boolean): State<Boolean> =
   produceState(initialValue = false, isRevealed) {
     val shown = withFrameMillis { it }
-    while (withFrameMillis { it } - shown < ViewConfiguration.getDoubleTapTimeout()) Unit
+    while (withFrameMillis { it } - shown < DOUBLE_TAP_MILLIS) Unit
     value = isRevealed
   }
 
