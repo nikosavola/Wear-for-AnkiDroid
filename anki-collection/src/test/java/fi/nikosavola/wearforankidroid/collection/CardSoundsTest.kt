@@ -23,7 +23,10 @@ class CardSoundsTest {
     assertEquals(emptyList<String>(), namesIn("[sound:clip.MP4]"))
     val spoken = "[anki:tts lang=en_US]hi\n[sound:a.mp3][/anki:tts]hi [sound:b.mp3]"
     assertEquals(listOf("b.mp3"), namesIn(spoken))
-    assertEquals("hi <b.mp3>", CardSounds.replace(spoken) { "<$it>" })
+    assertEquals(
+      "[anki:tts lang=en_US]hi\n[/anki:tts]hi <b.mp3>",
+      CardSounds.replace(spoken) { "<$it>" },
+    )
     assertEquals("a null", CardSounds.replace("a [sound:clip.mp4]") { "$it" })
   }
 }

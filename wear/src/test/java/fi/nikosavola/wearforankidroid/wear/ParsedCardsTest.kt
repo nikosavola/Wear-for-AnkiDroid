@@ -32,6 +32,26 @@ class ParsedCardsTest {
   }
 
   @Test
+  fun `a recording in the sentence of a cloze card is played with the answer too`() {
+    val recording = SoundMarks.mark("sentence.mp3")
+    val cloze = card.copy(front = "Der [...] bellt $recording", back = "Der Hund bellt $recording")
+
+    assertEquals(setOf("sentence.mp3"), ParsedCards.parsed(cloze).backSounds)
+  }
+
+  @Test
+  fun `a side with only a spoken field is read out and not shown`() {
+    val spoken = card.copy(front = "[anki:tts lang=en_US]a <b>dog</b>[/anki:tts]")
+    assertEquals("[sound]", ParsedCards.parsed(spoken).displayFront)
+    assertEquals("a dog", ParsedCards.parsed(spoken).cleanFront)
+
+    // With a text that says the same, once is enough.
+    val both = card.copy(front = "dog [anki:tts lang=en_US]dog[/anki:tts]")
+    assertEquals("dog", ParsedCards.parsed(both).displayFront)
+    assertEquals("dog", ParsedCards.parsed(both).cleanFront)
+  }
+
+  @Test
   fun `a side from the phone with only a recording says so`() {
     val parsed = ParsedCards.parsed(card.copy(front = "[sound:q.mp3]"))
     assertEquals("[sound]", parsed.displayFront)
