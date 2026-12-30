@@ -55,18 +55,16 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
   fun comingUp(nowSeconds: Long): ComingUp {
     val aheadSeconds = backend.getPreferences().scheduling.learnAheadSecs
     val dayEnd = backend.schedTimingToday().nextDayAt
-    // Steps of a day or more have a day here, and end the search.
     val later =
       backend
-        .searchCards("is:learn", inOrder("cardDue", reverse = true))
-        .asSequence()
+        .searchCards("is:learn", unsorted)
         .take(MAX_LEARNING)
         .map(backend::getCard)
-        .takeWhile { it.due > nowSeconds + aheadSeconds }
-        .filter { it.queue == QUEUE_LEARNING && it.due < dayEnd }
+        // Those on a step of a day or more have a day in place of the time.
+        .filter { it.queue == QUEUE_LEARNING && it.due in nowSeconds + aheadSeconds..<dayEnd }
         .map { LearningCard(it.deckId, it.due.toLong()) }
-        .toList()
-    val firstShown = later.minOfOrNull { it.dueSeconds - aheadSeconds } ?: dayEnd
+    // It counts those due before now and the time ahead, so not yet in that very second.
+    val firstShown = later.minOfOrNull { it.dueSeconds - aheadSeconds + 1 } ?: dayEnd
     return ComingUp(later, minOf(dayEnd, firstShown))
   }
 
@@ -78,9 +76,8 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
   fun cardsWithMedia(days: Int, withSounds: Boolean): List<Long> {
     // A bare colon would search a field.
     val media = if (withSounds) "(\"<img\" OR \"[sound\\:\")" else "\"<img\""
-    val firstDue = inOrder("cardDue", reverse = false)
 
-    fun search(which: String) = backend.searchCards("$media -is:suspended $which", firstDue)
+    fun search(which: String) = backend.searchCards("$media -is:suspended $which", byDue)
 
     val reviews = search("(is:learn OR prop:due<=$days)")
     val new =
@@ -250,13 +247,14 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
 
   companion object {
     private const val MILLIS_PER_SECOND = 1000
-    private const val MAX_LEARNING = 200
+    // Far more than anyone has, since each is read on its own.
+    private const val MAX_LEARNING = 1_000
     private const val QUEUE_LEARNING = 1
     private val unsorted = SortOrder.newBuilder().setNone(Empty.getDefaultInstance()).build()
 
-    private fun inOrder(column: String, reverse: Boolean): SortOrder =
+    private val byDue =
       SortOrder.newBuilder()
-        .setBuiltin(SortOrder.Builtin.newBuilder().setColumn(column).setReverse(reverse))
+        .setBuiltin(SortOrder.Builtin.newBuilder().setColumn("cardDue").setReverse(false))
         .build()
 
     /**

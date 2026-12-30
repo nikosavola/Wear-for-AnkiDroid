@@ -163,10 +163,27 @@ class AnkiCollectionSyncTest {
     val both = watch.comingUp(nowSeconds).learning
     assertEquals(2, both.size)
     assertNotEquals(first.id, second.id)
-    // One is counted by then, and the other most likely not yet.
-    val between = both.minOf { it.dueSeconds } - 1_200
-    val left = both.filter { it.dueSeconds > between + 1_200 }.map { it.dueSeconds - 1_200 }
-    assertEquals(left.singleOrNull() ?: dayEnd, watch.comingUp(between).countsChangeSeconds)
+    // At the time it gives, the card is counted and no longer coming up. A second before, neither.
+    val change = watch.comingUp(nowSeconds).countsChangeSeconds
+    val counted = { at: Long -> watch.decks(at).sumOf { it.learning } }
+    assertTrue(counted(change) > counted(change - 1))
+    assertEquals(both.size, watch.comingUp(change - 1).learning.size)
+    assertTrue(watch.comingUp(change).learning.size < both.size)
+  }
+
+  @Test
+  fun `a card that comes again tomorrow doesn't hide one that comes in an hour`() {
+    val account = signInToSeededServer()
+    val nowSeconds = System.currentTimeMillis() / 1000
+    val dayEnd = watch.comingUp(nowSeconds).countsChangeSeconds
+    assumeTrue("Too close to the end of Anki's day", dayEnd - nowSeconds > 2 * 3_600)
+    server.client("hours")
+    watch.sync(account)
+    // An hour, and then a day.
+    gradeNext(deck("Languages").id, Grade.GOOD, nowSeconds * 1000)
+    gradeNext(deck("Languages").id, Grade.AGAIN, nowSeconds * 1000)
+
+    assertEquals(1, watch.comingUp(nowSeconds).learning.size)
   }
 
   @Test
