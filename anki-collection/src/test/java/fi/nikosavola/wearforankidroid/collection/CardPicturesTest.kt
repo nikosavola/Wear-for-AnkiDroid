@@ -28,6 +28,17 @@ class CardPicturesTest {
   }
 
   @Test
+  fun `a tag ends where a browser ends it`() {
+    assertEquals(
+      "a [a.png] b",
+      CardPictures.replace("a <img alt=\"5 > 3\" src='a.png'> b") { "[$it]" },
+    )
+    assertEquals("a [a.png] b", CardPictures.replace("a <img src='a.png' title=5\"> b") { "[$it]" })
+    val drawn = "<img src=\"data:image/png;base64,${"A".repeat(2_000_000)}\">"
+    assertEquals("[null]", CardPictures.replace(drawn) { "[$it]" })
+  }
+
+  @Test
   fun `each picture is replaced where it is`() {
     val html = "one <IMG SRC='a.png'> two <img src=\"http://x.org/b.png\" /> three"
 

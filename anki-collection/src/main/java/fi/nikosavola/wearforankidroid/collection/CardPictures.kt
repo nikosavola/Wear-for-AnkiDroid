@@ -4,7 +4,9 @@ import android.net.Uri
 
 /** The pictures in a card's HTML, by the name that they have in Anki's media. */
 object CardPictures {
-  private val TAG = Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE)
+  // A quoted value can have a > in it. The second form is for one with a stray quote.
+  private val TAG =
+    Regex("""<img\b(?:(?:[^>"']+|"[^"]*"|'[^']*')*+>|[^>]*>)""", RegexOption.IGNORE_CASE)
   private val SOURCE =
     Regex("""\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", RegexOption.IGNORE_CASE)
 

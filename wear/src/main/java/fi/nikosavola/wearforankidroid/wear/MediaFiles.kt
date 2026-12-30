@@ -40,6 +40,13 @@ internal open class MediaFiles(
       isWanted().also { if (it) write(name, content) }
     }
 
+  /** Notes that the server's file is of no use here, so that it isn't asked for again soon. */
+  @WorkerThread
+  fun saveUseless(name: String, isWanted: () -> Boolean = { true }): Boolean =
+    save(name, ByteArray(0), isWanted).also {
+      if (it) fileOf(name).setLastModified(System.currentTimeMillis() + USELESS_MILLIS)
+    }
+
   private fun write(name: String, content: ByteArray) {
     directory.mkdirs()
     val partial = File(directory, "partial")
@@ -73,5 +80,6 @@ internal open class MediaFiles(
 
   protected companion object {
     const val MAX_BYTES = 40L * 1024 * 1024
+    private val USELESS_MILLIS = TimeUnit.DAYS.toMillis(30)
   }
 }

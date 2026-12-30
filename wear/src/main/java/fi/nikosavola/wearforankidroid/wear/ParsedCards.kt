@@ -52,8 +52,7 @@ internal object ParsedCards {
       clean.isBlank() &&
         ("[sound:" in html || SPOKEN in html || SoundMarks.names(html).isNotEmpty())
 
-    val display =
-      if (onlyHeard) SoundMarks.placeholder else htmlForDisplay(SoundMarks.remove(html))
+    val display = if (onlyHeard) SoundMarks.placeholder else htmlForDisplay(SoundMarks.remove(html))
     val spoken =
       if (onlyHeard) {
         SPOKEN.findAll(html).joinToString(" ") { cleanHtml(it.groupValues[1]) }.ifBlank { display }
@@ -63,8 +62,7 @@ internal object ParsedCards {
   }
 
   // What {{tts}} becomes.
-  private val SPOKEN =
-    Regex("""\[anki:tts[^]]*](.*?)\[/anki:tts]""", RegexOption.DOT_MATCHES_ALL)
+  private val SPOKEN = Regex("""\[anki:tts[^]]*](.*?)\[/anki:tts]""", RegexOption.DOT_MATCHES_ALL)
 
   private fun parse(card: WearosCard): ParsedCard {
     val answer = answerHtml(card.back)
@@ -78,9 +76,11 @@ internal object ParsedCards {
       cleanFront = front.spoken,
       cleanBack = back.spoken,
       frontSounds = SoundMarks.names(card.front),
-      // Without a marker for the answer the question can be in front of it, and isn't played again.
-      // On a cloze card it is another text, whose recordings Anki plays again.
-      backSounds = SoundMarks.names(answer.removePrefix(card.front)),
+      backSounds = SoundMarks.names(if (answer == card.back) withoutQuestion(card) else answer),
     )
   }
+
+  // Without a marker for the answer the question can be in the back, and isn't played again. On a
+  // cloze card the back has another text, whose recordings Anki plays again.
+  private fun withoutQuestion(card: WearosCard) = card.back.replaceFirst(card.front, "")
 }
