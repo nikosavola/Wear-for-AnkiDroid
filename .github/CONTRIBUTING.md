@@ -161,7 +161,8 @@ adb -s localhost:5555 exec-out screencap -p > shot.png   # visual check
 - `uv run prek run --all-files` passes, or the equivalent Gradle and Cargo tasks if `prek` is not
   available in your environment.
 - `cargo test --manifest-path core/Cargo.toml` passes when the Rust core changed.
-- `./gradlew :phone:testDebugUnitTest :wear:testDebugUnitTest` passes when Kotlin changed.
+- `just test` passes when Kotlin changed. Plain Gradle skips the tests with a sync server, unless
+  `ANKI_PYTHON` is a Python that has the `anki` package.
 - Keep commits atomic, one logical change per commit.
 - New behavior gets a test. A bug fix gets a regression test.
 

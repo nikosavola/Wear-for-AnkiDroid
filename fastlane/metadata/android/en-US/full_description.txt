@@ -7,7 +7,7 @@ WHAT IT DOES
 - Due counts for each deck, with folder navigation for nested decks.
 - Review from the watch: tap to reveal, scroll with the bezel, and grade with the curved buttons along the bottom edge.
 - Review with one hand on Wear OS 7 watches with hand gestures: a double pinch shows the answer, and another grades it Good.
-- Every grade is written back into your real AnkiDroid collection, so AnkiDroid keeps owning the schedule.
+- Every grade is written back into your real AnkiDroid collection, so AnkiDroid keeps owning the schedule. With your own sync server, grades go there.
 - Works offline for days: the watch keeps a local pool of cards and buffers grades until the phone is back in range.
 - A tile, a watch-face complication and, on Wear OS 7, a home-screen widget show what is due.
 - Text to speech, type-in answers, undo, adjustable text size, and phone-rendered card images for cards with images and styling.
@@ -20,9 +20,8 @@ WHAT IT DOES NOT DO
 
 REQUIREMENTS
 
-- A Wear OS 3 or newer watch paired with an Android phone.
-- The free Wear for AnkiDroid phone companion on that phone.
-- AnkiDroid 2.24 or newer on the phone, with database access allowed.
+- A Wear OS 3 or newer watch.
+- An Android phone paired with it that has the free Wear for AnkiDroid phone companion and AnkiDroid 2.24 or newer, with database access allowed. Or, without a phone, an account on your own Anki sync server.
 
 Privacy policy: https://nikosavola.github.io/Wear-for-AnkiDroid/privacy.html
 
