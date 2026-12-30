@@ -77,8 +77,15 @@ jobs:
             echo "keyAlias=$KEY_ALIAS"
             echo "keyPassword=$KEY_PASSWORD"
           } > keystore.properties
+      - name: Install Anki
+        # Its library and sync server, for the sync tests.
+        run: |
+          python3 -m venv "$RUNNER_TEMP/anki"
+          "$RUNNER_TEMP/anki/bin/pip" install --quiet anki==26.5
       - name: Run Kotlin Unit Tests
-        run: ./gradlew :phone:testDebugUnitTest :wear:testDebugUnitTest --no-daemon
+        run: ./gradlew :phone:testDebugUnitTest :wear:testDebugUnitTest :anki-collection:testDebugUnitTest --no-daemon
+        env:
+          ANKI_PYTHON: ${{ runner.temp }}/anki/bin/python
       - name: Build signed bundles and APKs
         run: >-
           ./gradlew :phone:bundleRelease :wear:bundleRelease :phone:assembleRelease :wear:assembleRelease --no-daemon
