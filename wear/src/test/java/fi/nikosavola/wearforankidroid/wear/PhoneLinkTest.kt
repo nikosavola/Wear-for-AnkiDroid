@@ -5,7 +5,10 @@ import android.content.Intent
 import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker.Result
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.testing.WorkManagerTestInitHelper
 import com.google.android.gms.wearable.Asset
 import com.google.android.gms.wearable.DataMapItem
 import fi.nikosavola.wearforankidroid.collection.SyncAccount
@@ -311,6 +314,21 @@ internal class PhoneLinkTest {
     runBlocking { withdrawUndoneAnswer(context) }
 
     assertFalse(PATH_ANSWERS in link.paths)
+  }
+
+  @Test
+  fun `undoing the last review takes the upload back, and the others go again`() {
+    WorkManagerTestInitHelper.initializeTestWorkManager(context)
+    grade("a")
+    grade("b")
+    runBlocking { uploadBufferedAnswers(context) }
+
+    removeBufferedAnswers(listOf("b"))
+    runBlocking { withdrawUndoneAnswer(context) }
+
+    assertFalse(PATH_ANSWERS in link.paths)
+    val upload = WorkManager.getInstance(context).getWorkInfosForUniqueWork("answer-upload").get()
+    assertEquals(WorkInfo.State.ENQUEUED, upload.single().state)
   }
 
   @Test

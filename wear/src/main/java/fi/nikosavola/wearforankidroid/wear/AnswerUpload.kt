@@ -47,17 +47,15 @@ internal suspend fun uploadBufferedAnswers(context: Context) =
 
 /**
  * The Data Layer keeps the last upload for a phone out of reach, and an undone grade must not
- * arrive with it. The next upload replaces that item; with nothing left to upload it goes away.
+ * arrive with it.
  */
 internal suspend fun withdrawUndoneAnswer(context: Context) =
   withContext(Dispatchers.IO) {
     try {
-      if (getBufferedAnswers().isNotEmpty()) {
-        AnswerUploadWorker.scheduleDebounced(context)
-      } else {
-        val uri = Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).path(PATH_ANSWERS).build()
-        Wearable.getDataClient(context).deleteDataItems(uri).await()
-      }
+      // The others wait again, so that more of them can be undone.
+      if (getBufferedAnswers().isNotEmpty()) AnswerUploadWorker.scheduleDebounced(context)
+      val uri = Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).path(PATH_ANSWERS).build()
+      Wearable.getDataClient(context).deleteDataItems(uri).await()
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
