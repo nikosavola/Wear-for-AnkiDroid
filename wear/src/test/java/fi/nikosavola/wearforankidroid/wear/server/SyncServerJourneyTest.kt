@@ -666,7 +666,7 @@ internal class SyncServerJourneyTest {
   @Test
   fun `reviews that wait for a phone that is gone don't keep the user out`() {
     poolStoreBatch(phonesBatch())
-    ReviewSession.fromPool(phonesBatch().deckId).use {
+    ReviewSession.fromPool(phonesBatch().deckId, System.currentTimeMillis(), 0).use {
       it.revealAnswer()
       it.answerCard(3, 1_000)
     }
