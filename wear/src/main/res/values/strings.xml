@@ -57,7 +57,12 @@
     <string name="server_unencrypted">Not encrypted. Others on the network can read your password.</string>
     <string name="wrong_password">Wrong username or password. Check capital letters.</string>
     <string name="sign_in_failed">Couldn\'t sign in. Check the address.</string>
-    <string name="sync_reviews_first">Some reviews are waiting for your phone. Sync them first.</string>
+    <plurals name="lose_reviews_question">
+        <item quantity="one">Lose %1$d review?</item>
+        <item quantity="other">Lose %1$d reviews?</item>
+    </plurals>
+    <string name="lose_reviews_warning">The watch can\'t send reviews to your phone while it uses a server.</string>
+    <string name="sign_in_anyway">Sign in anyway</string>
     <string name="server_unreachable">Can\'t reach the server.</string>
     <string name="home_server_unreachable">Can\'t reach the server. If it is at home, allow Nearby devices for this app in the watch\'s settings.</string>
     <string name="nearby_devices_reason">The watch will ask about nearby devices. It needs that to reach a server at home.</string>

@@ -6,11 +6,15 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import fi.nikosavola.wearforankidroid.collection.SignInOutcome
 import fi.nikosavola.wearforankidroid.collection.SyncOutcome
+import fi.nikosavola.wearforankidroid.collection.SyncServerUrl
 import fi.nikosavola.wearforankidroid.wear.server.CollectionSession
+import fi.nikosavola.wearforankidroid.wear.server.LossDialog
 import fi.nikosavola.wearforankidroid.wear.server.ServerDecks
 import fi.nikosavola.wearforankidroid.wear.server.ServerMedia
 import fi.nikosavola.wearforankidroid.wear.server.ServerMediaWorker
@@ -29,6 +33,7 @@ import uniffi.wearos_core.PoolDeckSummary
 import uniffi.wearos_core.getBufferedAnswers
 import uniffi.wearos_core.poolCardIds
 import uniffi.wearos_core.poolForgetDecks
+import uniffi.wearos_core.removeBufferedAnswers
 import uniffi.wearos_core.reviewsSince
 
 /** The decks for using the watch without a phone. One per process. */
@@ -69,24 +74,7 @@ internal fun MainActivity.SyncServer() {
     signingIn = signingIn,
     actions =
       SyncServerActions(
-        signIn = { url, username, password ->
-          signingIn = true
-          vm.viewModelScope.launch {
-            // Also when the user leaves, or the account would be there without its syncs.
-            val problem =
-              withContext(NonCancellable) {
-                signIn { server.signIn(url, username, password) }
-                  .also { if (it == null) startWithServer() }
-              }
-            signingIn = false
-            if (problem == null) {
-              clearSession()
-              syncWithServer()
-            } else {
-              serverFailure = getString(problem)
-            }
-          }
-        },
+        signIn = { url, username, password -> signInToServer(url, username, password) },
         sync = { syncWithServer() },
         useServerCopy = { syncWithServer(replaceLocal = true) },
         signOut = {
@@ -103,7 +91,57 @@ internal fun MainActivity.SyncServer() {
         },
       ),
   )
+  val unsent = unsentReviews
+  LossDialog(
+    visible = unsent != null,
+    question =
+      pluralStringResource(R.plurals.lose_reviews_question, unsent?.count ?: 0, unsent?.count ?: 0),
+    warning = stringResource(R.string.lose_reviews_warning),
+    yes = R.string.sign_in_anyway,
+    no = R.string.keep_waiting,
+    onDismiss = { unsentReviews = null },
+    onConfirm = { unsent?.signInAnyway() },
+  )
 }
+
+/** Reviews that can't reach the phone any more once the watch is signed in to a server. */
+internal class UnsentReviews(val count: Int, val signInAnyway: () -> Unit)
+
+private fun MainActivity.signInToServer(
+  url: SyncServerUrl,
+  username: String,
+  password: String,
+  losingReviews: Boolean = false,
+) {
+  signingIn = true
+  vm.viewModelScope.launch {
+    val unsent = if (losingReviews) 0 else withContext(Dispatchers.IO) { answersForPhone().size }
+    if (unsent > 0) {
+      signingIn = false
+      unsentReviews =
+        UnsentReviews(unsent) { signInToServer(url, username, password, losingReviews = true) }
+      return@launch
+    }
+    // Also when the user leaves, or the account would be there without its syncs.
+    val outcome =
+      withContext(NonCancellable) {
+        serverDecks.signIn(url, username, password).also {
+          if (it is SignInOutcome.SignedIn) startWithServer()
+        }
+      }
+    signingIn = false
+    val problem = textFor(outcome)
+    if (problem == null) {
+      clearSession()
+      updateOutstandingCount()
+      syncWithServer()
+    } else {
+      serverFailure = getString(problem)
+    }
+  }
+}
+
+private fun answersForPhone() = getBufferedAnswers().filter { it.deckId != DEMO_DECK_ID }
 
 private suspend fun Context.startWithServer() {
   forgetPhonesCards()
@@ -114,6 +152,7 @@ private suspend fun Context.startWithServer() {
 private suspend fun Context.forgetPhonesCards() =
   withContext(Dispatchers.IO) {
     try {
+      removeBufferedAnswers(answersForPhone().map { it.id })
       poolForgetDecks(listOf(DEMO_DECK_ID))
       CardImageCache.pruneImages(this@forgetPhonesCards, poolCardIds().toSet())
     } catch (e: CoreException) {
@@ -121,18 +160,14 @@ private suspend fun Context.forgetPhonesCards() =
     }
   }
 
-/** Returns the string that tells the user what failed, if it did. */
-private suspend fun Context.signIn(request: suspend () -> SignInOutcome): Int? {
-  // They could never be delivered while the phone is ignored.
-  val unsent =
-    withContext(Dispatchers.IO) { getBufferedAnswers().any { it.deckId != DEMO_DECK_ID } }
-  if (unsent) return R.string.sync_reviews_first
-  return when (val outcome = request()) {
+/** What to tell the user about it, if it failed. */
+@StringRes
+private fun Context.textFor(outcome: SignInOutcome): Int? =
+  when (outcome) {
     is SignInOutcome.SignedIn -> null
     SignInOutcome.WrongPassword -> R.string.wrong_password
     is SignInOutcome.Failed -> textFor(outcome)
   }
-}
 
 @StringRes
 private fun Context.textFor(failure: SignInOutcome.Failed): Int {

@@ -102,6 +102,7 @@ class MainActivity : ComponentActivity() {
   // Failures to surface as a transient M3 dialog; null means none is showing.
   internal var phoneFailure by mutableStateOf<String?>(null)
   internal var serverFailure by mutableStateOf<String?>(null)
+  internal var unsentReviews by mutableStateOf<UnsentReviews?>(null)
   // Whether a connected phone has the companion app; null while no phone is connected or unknown.
   internal var phoneCompanionPresent by mutableStateOf<Boolean?>(null)
 
@@ -399,7 +400,7 @@ class MainActivity : ComponentActivity() {
     }
   }
 
-  private fun updateOutstandingCount() {
+  internal fun updateOutstandingCount() {
     scope.launch(Dispatchers.IO) {
       try {
         val stats = bufferedAnswerStats()
