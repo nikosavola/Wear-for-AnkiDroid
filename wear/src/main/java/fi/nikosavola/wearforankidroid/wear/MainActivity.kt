@@ -327,9 +327,19 @@ class MainActivity : ComponentActivity() {
   /** Study [count] new cards of [deckId] beyond today's limit. */
   internal fun learnNewCards(deckId: Long, count: Int) {
     if (!serverDecks.isActive) return requestNewCardsFromPhone(deckId, count)
+    // Stopping a sync can take a moment, and another tap would allow twice as many.
+    if (download?.deckId == deckId) return
+    val wait = Download(deckId, newCards = true).also { download = it }
     vm.viewModelScope.launch {
-      serverDecks.allowMoreNewCards(deckId, count)
-      loadDeckSession(deckId, toastIfEmptyNew = true)
+      val isAllowed = serverDecks.allowMoreNewCards(deckId, count)
+      // Another deck was opened meanwhile.
+      if (download !== wait) return@launch
+      download = null
+      if (isAllowed) {
+        loadDeckSession(deckId, toastIfEmptyNew = true)
+      } else {
+        toast("Could not open deck.")
+      }
     }
   }
 
