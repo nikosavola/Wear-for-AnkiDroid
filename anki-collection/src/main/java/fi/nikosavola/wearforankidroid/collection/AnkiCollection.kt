@@ -132,6 +132,7 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
         .build()
     return try {
       backend.answerCard(answer)
+      answerStep = backend.getUndoStatus().undo
       true
     } catch (_: BackendInvalidInputException) {
       false
@@ -149,12 +150,15 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
     backend.extendLimits(deckId, count, 0)
   }
 
-  /** Whether there is a change to take back. A sync ends that. */
-  fun canUndo(): Boolean = backend.getUndoStatus().undo.isNotEmpty()
+  // What the engine calls an answer in its undo history. Selecting a deck is in there as well.
+  private var answerStep: String? = null
 
-  /** Takes back the last change. False when there is none, as after a sync. */
-  fun undo(): Boolean {
-    if (!canUndo()) return false
+  /** Whether the last change was an answer, which can be taken back. A sync ends that. */
+  fun canUndoAnswer(): Boolean = answerStep != null && backend.getUndoStatus().undo == answerStep
+
+  /** Takes back the last answer. False when there is none, as after a sync. */
+  fun undoAnswer(): Boolean {
+    if (!canUndoAnswer()) return false
     backend.undo()
     return true
   }

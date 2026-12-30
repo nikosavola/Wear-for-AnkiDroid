@@ -35,6 +35,8 @@ class CollectionSessionTest {
       engine.addCard("Basic", "one", "first")
       engine.addCard("Basic", "<img src=cat.jpg>", "a cat")
       engine.addCard("Basic (type in the answer)", "three", "typed")
+      val other = engine.newDeck().toBuilder().setName("Other").build()
+      engine.addDeck(other)
       engine.closeCollection(false)
     }
     collection = AnkiCollection.open(folder.root, RustBackendLoader::ensureSetup)
@@ -130,6 +132,33 @@ class CollectionSessionTest {
     assertEquals("0/3", session.getProgressString())
     assertEquals(0, session.getSummary().total)
     assertFalse(session.canUndo())
+  }
+
+  @Test
+  fun `a grade doesn't land on a card that came in front of the one on screen`() {
+    val session = session()
+    val shown = requireNotNull(session.getCurrentCard()).id
+    session.answerCard(4, 1_000)
+    val next = requireNotNull(session.getCurrentCard()).id
+    session.undoLastAnswer()
+
+    // Tapped for the next card while the undo was still busy.
+    assertThrows(IllegalStateException::class.java) { session.answerCard(next, 3, 1_000) }
+
+    assertEquals(shown, session.getCurrentCard()?.id)
+    assertEquals(0, session.getSummary().total)
+  }
+
+  @Test
+  fun `a card is still graded after the engine was busy with another deck`() {
+    val session = session()
+    val shown = requireNotNull(session.getCurrentCard()).id
+    val other = collection.decks(System.currentTimeMillis() / 1000).first { it.name == "Other" }
+    collection.queue(other.id, 1)
+
+    session.answerCard(shown, 4, 1_000)
+
+    assertEquals(1, session.getSummary().total)
   }
 
   @Test

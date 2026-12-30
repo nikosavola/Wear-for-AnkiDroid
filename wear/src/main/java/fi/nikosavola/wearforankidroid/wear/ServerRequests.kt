@@ -198,6 +198,7 @@ internal suspend fun MainActivity.followServerSyncs() {
     val session = reviewSession as? CollectionSession
     val sameCard = session == null || serverDecks.reload(session)
     if (!sameCard) cardCompletedTrigger++
+    sessionReloads++
     vm.refreshDecks()
   }
 }

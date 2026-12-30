@@ -199,8 +199,7 @@ internal fun MainActivity.FinishedScreen(session: ReviewSessionInterface) {
   val deckId = activeDeckId
   var pickingNewCount by remember { mutableStateOf(false) }
   val summary = remember(session, cardCompletedTrigger) { session.getSummary() }
-  val canUndo =
-    remember(session, cardCompletedTrigger, outstandingAnswersCount) { session.canUndo() }
+  val canUndo = canUndo(session)
   // The counts from before the last grade could suggest the deck that was just finished.
   var countsAreCurrent by remember(session, cardCompletedTrigger) { mutableStateOf(false) }
   LaunchedEffect(session, cardCompletedTrigger) {
