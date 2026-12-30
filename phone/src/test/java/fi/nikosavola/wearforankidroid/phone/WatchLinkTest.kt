@@ -120,6 +120,17 @@ class WatchLinkTest {
   }
 
   @Test
+  fun `a watch that asks again hears the same list again`() {
+    ankiDroid(1L to "Japani")
+
+    link.sendMessage(service, "/request_decks")
+    Thread.sleep(2)
+    link.sendMessage(service, "/request_decks")
+
+    assertEquals(listOf("/decks", "/decks"), link.puts)
+  }
+
+  @Test
   fun `an AnkiDroid that can't list its decks doesn't empty the watch`() {
     ankiDroid(1L to "Japani").exposeDecks = false
 

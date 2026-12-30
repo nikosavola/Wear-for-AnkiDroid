@@ -107,6 +107,8 @@ object DeckSync {
     val request =
       PutDataMapRequest.create(PATH_DECKS).apply {
         dataMap.putByteArray(KEY_DECKS_PROTO_BYTES, bytes)
+        // A watch that asks again has lost the list, which arrives only when the item changes.
+        dataMap.putLong("synced_at", System.currentTimeMillis())
         setUrgent()
       }
     Wearable.getDataClient(context).putDataItem(request.asPutDataRequest()).await()
