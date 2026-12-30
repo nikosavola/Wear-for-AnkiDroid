@@ -70,6 +70,8 @@ private fun TransformingLazyColumnScope.deckLevelRows(
   transformSpec: TransformationSpec,
   selectDeck: (Long) -> Unit,
   openFolder: (String) -> Unit,
+  // Null where folders have none.
+  openFolderMenu: ((RowMenuTarget) -> Unit)?,
   openMenu: (RowMenuTarget) -> Unit,
 ) {
   level.ownDeck?.let { own ->
@@ -108,9 +110,9 @@ private fun TransformingLazyColumnScope.deckLevelRows(
         onClick = { openFolder(node.path) },
         // An unpooled folder has nothing to refresh or remove, so no menu.
         onLongClick =
-          below
-            .takeIf { it.isNotEmpty() }
-            ?.let { decks -> { openMenu(RowMenuTarget.Folder(node.name, decks)) } },
+          openFolderMenu
+            ?.takeIf { below.isNotEmpty() }
+            ?.let { open -> { open(RowMenuTarget.Folder(node.name, below)) } },
       )
     } else {
       DeckCard(
@@ -319,7 +321,9 @@ internal fun MainActivity.WelcomeScreen(folderPath: String) {
           transformSpec = transformSpec,
           selectDeck = ::selectDeck,
           openFolder = { pushScreen(WatchScreen.Decks(it)) },
-          openMenu = { target -> if (!server || target is RowMenuTarget.Deck) rowMenu = target },
+          // Its entries refresh from the phone and remove what the phone sent.
+          openFolderMenu = { target: RowMenuTarget -> rowMenu = target }.takeIf { !server },
+          openMenu = { target -> rowMenu = target },
         )
       }
 
