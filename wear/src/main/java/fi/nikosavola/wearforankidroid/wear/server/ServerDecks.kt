@@ -192,6 +192,25 @@ internal class ServerDecks(
     !isActive || session.reload()
   }
 
+  /** The pictures of the cards for the next [days], those needed first in front. */
+  suspend fun upcomingPictures(days: Int): Set<String> {
+    val cards = reading { it.cardsWithPictures(days) }.orEmpty()
+    // In parts, because a sync has to wait for each.
+    return cards.take(MAX_CARDS_WITH_PICTURES).chunked(CARDS_AT_ONCE).flatMapTo(mutableSetOf()) {
+      part ->
+      reading { collection -> part.flatMap(collection::picturesOf) }.orEmpty()
+    }
+  }
+
+  private suspend fun <T> reading(block: (AnkiCollection) -> T): T? = exclusively {
+    try {
+      if (isActive) block(open()) else null
+    } catch (e: SQLException) {
+      Log.e(TAG, "The collection can't be read", e)
+      null
+    }
+  }
+
   suspend fun allowMoreNewCards(deckId: Long, count: Int) =
     withContext(ioDispatcher) { open().allowMoreNewCards(deckId, count) }
 
@@ -285,6 +304,8 @@ internal class ServerDecks(
     const val KEY_NEXT_CHANGE = "next_change"
     const val DEFAULT_DECK = 1L
     const val MILLIS_PER_SECOND = 1000
+    const val MAX_CARDS_WITH_PICTURES = 500
+    const val CARDS_AT_ONCE = 20
     const val SYNC_PATIENCE_MILLIS = 2_000L
   }
 }

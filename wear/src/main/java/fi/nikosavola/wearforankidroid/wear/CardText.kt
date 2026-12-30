@@ -1,5 +1,7 @@
 package fi.nikosavola.wearforankidroid.wear
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -37,23 +39,35 @@ fun HtmlText(
     with(LocalDensity.current) { (screenWidthDp * MAX_RUN_WIDTH_FRACTION).dp.toSp().value } /
       baseSp.value
   val text = remember(html, maxScale) { cardTextFromHtml(html, maxScale) }
-  // The theme's fixed line height is sized for body text, so a larger run would overprint the
-  // lines around it. Without sized runs the theme's spacing stays.
+  val pictures = rememberPictures(text.text) ?: return
+  // The theme's fixed line height is sized for body text, so a larger run or a picture would
+  // overprint the lines around it. Without them the theme's spacing stays.
   val style =
-    if (text.spanStyles.any { it.item.fontSize.value > 1f }) {
+    if (pictures.isNotEmpty() || text.spanStyles.any { it.item.fontSize.value > 1f }) {
       LocalTextStyle.current.copy(lineHeight = TextUnit.Unspecified)
     } else {
       LocalTextStyle.current.let { it.copy(lineHeight = it.lineHeight * fontScale) }
     }
-  Text(
-    text = text,
-    modifier = modifier,
-    style = style,
-    color = MaterialTheme.colorScheme.onSurface,
-    fontSize = baseSp,
-    fontFamily = cardFont.family,
-    textAlign = TextAlign.Center,
-  )
+  val shown = remember(text, pictures) { withPictures(text, pictures) }
+  val cardText: @Composable (Map<String, InlineTextContent>, Modifier) -> Unit =
+    { inlineContent, textModifier ->
+      Text(
+        text = shown,
+        modifier = textModifier,
+        style = style,
+        color = MaterialTheme.colorScheme.onSurface,
+        fontSize = baseSp,
+        fontFamily = cardFont.family,
+        textAlign = TextAlign.Center,
+        inlineContent = inlineContent,
+      )
+    }
+  // Asking for the width costs a second composition, which plain cards do without.
+  if (pictures.isEmpty()) {
+    cardText(emptyMap(), modifier)
+  } else {
+    WithInlinePictures(pictures, modifier) { cardText(it, Modifier.fillMaxWidth()) }
+  }
 }
 
 // Html.fromHtml shows a placeholder glyph for every image, and the watch has no media to show.

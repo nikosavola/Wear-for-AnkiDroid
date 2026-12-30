@@ -21,6 +21,8 @@ from watch import PKG, Watch
 
 PORT = 27701
 GOOD, EASY = 3, 4
+# Of map.png from anki-sync-client.py.
+MAP_COLOR = bytes((0x30, 0x90, 0xE0))
 
 
 def grade(check: Check, label: str) -> None:
@@ -34,7 +36,7 @@ def main() -> None:
     watch = Watch(sys.argv[1])
     check = Check(watch, "sync-server-check")
     with AnkiServer(PORT) as server:
-        server.client("seed")
+        server.client("media")
         watch.shell(f"pm clear {PKG}")
         watch.shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
         watch.instrument("SyncServerSignIn", server=f"10.0.2.2:{PORT}")
@@ -61,6 +63,12 @@ def main() -> None:
         check.expect("card from another client", "4 cards ready")
         watch.tile()
         check.expect("tile", "Wear for AnkiDroid", "cards due today")
+    # The server is gone now, so the picture has to be on the watch already.
+    watch.launch()
+    watch.press("Geography")
+    check.expect("card with a picture", "0 of 6 done")
+    share = watch.share_of(MAP_COLOR)
+    check.report("the picture is drawn", None if share > 0.1 else f"{share:.0%} of the screen")
     check.finish()
 
 

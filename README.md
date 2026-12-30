@@ -31,7 +31,7 @@ is a trademark of the AnkiDroid Open Source Team.
 - Review with one hand on watches with hand gestures and Wear OS 7, such as the Pixel Watch 3. A
   double pinch shows the answer, and a second one grades it Good.
 - Pictures, MathJax and styled cards. The phone draws those, because watches have no browser
-  engine.
+  engine. With a sync server the watch shows pictures by itself.
 - No phone needed with your own
   [Anki sync server](https://docs.ankiweb.net/manual/sync-server): sign in on the watch, and it keeps
   the whole collection and syncs it with the server.

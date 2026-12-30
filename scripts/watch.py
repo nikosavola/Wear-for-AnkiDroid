@@ -55,6 +55,13 @@ class Watch:
         # An override set with `wm size` comes last.
         return int(re.findall(r"(\d+)x\d+", self.shell("wm size"))[-1])
 
+    def share_of(self, color: bytes) -> float:
+        """How much of the screen has exactly this RGB colour."""
+        # A header, then four bytes for every pixel.
+        pixels = self.adb("exec-out", "screencap")[-4 * self.size() ** 2 :]
+        starts = range(0, len(pixels), 4)
+        return sum(pixels[at : at + 3] == color for at in starts) / len(starts)
+
     def elements(self) -> list[tuple[str, bool, tuple[int, int, int, int]]]:
         """Label, whether it can be tapped, and bounds of everything labelled on screen."""
         # It writes no file while something on the screen keeps moving.

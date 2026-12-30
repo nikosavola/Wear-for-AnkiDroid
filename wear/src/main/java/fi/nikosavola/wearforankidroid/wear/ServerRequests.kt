@@ -12,6 +12,8 @@ import fi.nikosavola.wearforankidroid.collection.SignInOutcome
 import fi.nikosavola.wearforankidroid.collection.SyncOutcome
 import fi.nikosavola.wearforankidroid.wear.server.CollectionSession
 import fi.nikosavola.wearforankidroid.wear.server.ServerDecks
+import fi.nikosavola.wearforankidroid.wear.server.ServerPictures
+import fi.nikosavola.wearforankidroid.wear.server.ServerPicturesWorker
 import fi.nikosavola.wearforankidroid.wear.server.ServerSyncWorker
 import fi.nikosavola.wearforankidroid.wear.server.SyncServerActions
 import fi.nikosavola.wearforankidroid.wear.server.SyncServerScreen
@@ -31,6 +33,12 @@ import uniffi.wearos_core.reviewsSince
 /** The decks for using the watch without a phone. One per process. */
 internal val Context.serverDecks: ServerDecks
   get() = (applicationContext as WearApp).serverDecks
+
+internal val Context.pictures: PictureStore
+  get() = (applicationContext as WearApp).pictures
+
+internal val Context.serverPictures: ServerPictures
+  get() = (applicationContext as WearApp).serverPictures
 
 /** Every deck on the watch with its cards due now, from the phone or the sync server. */
 internal fun Context.deckSummariesNow(): List<PoolDeckSummary> =
@@ -76,6 +84,7 @@ internal fun MainActivity.SyncServer() {
             clearSession()
             ServerSyncWorker.stop(applicationContext)
             server.signOut()
+            withContext(Dispatchers.IO) { pictures.clear() }
             vm.refreshDecks()
             sendToPhone(WearPaths.REQUEST_DECKS)
             WearSurfaceUpdater.refresh(applicationContext)
@@ -121,7 +130,11 @@ internal fun MainActivity.syncWithServer(replaceLocal: Boolean = false) {
   vm.viewModelScope.launch {
     val outcome = serverDecks.sync(replaceLocal)
     WearSurfaceUpdater.refresh(applicationContext)
-    if (outcome != null && outcome !is SyncOutcome.Synced) toast(getString(outcome.message()))
+    if (outcome is SyncOutcome.Synced) {
+      ServerPicturesWorker.start(applicationContext)
+    } else if (outcome != null) {
+      toast(getString(outcome.message()))
+    }
   }
 }
 

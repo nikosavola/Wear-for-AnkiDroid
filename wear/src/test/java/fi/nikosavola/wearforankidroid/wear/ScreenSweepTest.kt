@@ -2,6 +2,7 @@ package fi.nikosavola.wearforankidroid.wear
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Rect
 import androidx.activity.compose.setContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -34,6 +35,7 @@ import fi.nikosavola.wearforankidroid.wear.server.ServerSyncState
 import fi.nikosavola.wearforankidroid.wear.server.SyncServerActions
 import fi.nikosavola.wearforankidroid.wear.server.SyncServerScreen
 import java.io.File
+import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -51,6 +53,7 @@ import uniffi.wearos_core.WearosDueBatch
 import uniffi.wearos_core.poolForgetDecks
 import uniffi.wearos_core.poolStoreBatch
 
+private val PICTURE_COLOR = Color.rgb(0x30, 0x90, 0xE0)
 private const val LONG_NAME = "Core vocabulary with a deliberately long deck name"
 
 /**
@@ -193,6 +196,48 @@ class ScreenSweepTest(private val screenDp: Int, private val fontScale: Float) {
     assertAnnounced("A dog is")
     sweep.walk("answer")
     assertNoProblems()
+  }
+
+  @Test
+  fun `pictures on both sides of a card`() {
+    val pictures = rule.activity.pictures
+    pictures.save("wide.png", pngOf(600, 300, PICTURE_COLOR))
+    pictures.save("tall.png", pngOf(300, 900, PICTURE_COLOR))
+    pictures.save("icon.png", pngOf(20, 20, PICTURE_COLOR))
+    val (wide, tall, icon) = listOf("wide.png", "tall.png", "icon.png").map(PictureMarks::mark)
+    val back = "An icon $icon in the text.<br>$tall<br>Finland, and one ${PictureMarks.mark("no")}"
+
+    openReview(31) { seedDecks("Which country?<br>$wide", back, firstId = 31) }
+
+    rule.waitUntil(20_000) { !pictureBounds().isEmpty }
+    // 85% of the round screen's width is for text, and the picture is twice as wide as high.
+    val shown = pictureBounds()
+    assertTrue("$shown", shown.width() > rule.activity.resources.displayMetrics.widthPixels * 0.6)
+    assertEquals(2f, shown.width().toFloat() / shown.height(), 0.1f)
+    sweep.walk("picture-question")
+    rule.onRoot().performTouchInput { click(center) }
+    rule.waitUntil(20_000) { rule.activity.reviewSession?.isRevealed() == true }
+    sweep.walk("picture-answer")
+    assertTrue(nodes().any { "and one [picture]" in it.spokenLabel().orEmpty() })
+    assertNoProblems()
+    pictures.clear()
+  }
+
+  // Pictures made smaller are compressed, which changes the colour a little.
+  private fun isPicture(pixel: Int): Boolean =
+    listOf(Color::red, Color::green, Color::blue).all { channel ->
+      abs(channel(pixel) - channel(PICTURE_COLOR)) < 8
+    }
+
+  private fun pictureBounds(): Rect {
+    val image = rule.onRoot().captureToImage().asAndroidBitmap()
+    val bounds = Rect()
+    for (y in 0 until image.height) {
+      for (x in 0 until image.width) {
+        if (isPicture(image.getPixel(x, y))) bounds.union(Rect(x, y, x + 1, y + 1))
+      }
+    }
+    return bounds
   }
 
   @Test

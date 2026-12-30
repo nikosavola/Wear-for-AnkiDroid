@@ -92,7 +92,7 @@ internal fun MainActivity.ReviewCardScreen(session: ReviewSessionInterface, card
   val canUndo =
     remember(session, cardCompletedTrigger, outstandingAnswersCount) { session.canUndo() }
   val showClock = !settings.hideClock && atTop(scrollState)
-  PrefetchUpcoming(session, card.id)
+  PrefetchUpcoming(session, card)
   val progress: @Composable () -> Unit = {
     if (!settings.hideProgress) {
       ReviewProgress(session, curvedStyle, scrollState, clockShown = !settings.hideClock)

@@ -12,8 +12,11 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
+    <!-- A sync server at home often has no certificate. Anki's engine, which doesn't follow this
+         setting, reaches one either way, but the pictures come over Android's own connections. -->
     <application
         android:name=".WearApp"
+        android:usesCleartextTraffic="true"
         android:allowBackup="true"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
