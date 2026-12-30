@@ -27,6 +27,8 @@ import java.io.File
 private const val MAX_SWIPES = 30
 private const val AWAIT_MILLIS = 20_000L
 private const val SWIPE_MILLIS = 300L
+// Nobody taps a control in the same moment that it appears.
+private const val READING_MILLIS = 500L
 private const val CAPTION_HEIGHT = 44
 private const val GAP = 12
 private const val COLUMNS = 4
@@ -93,9 +95,13 @@ internal class Journey(
 
   /**
    * Returns the whole label, for a [label] that matches more than one control. [upFirst] is for a
-   * list that opens on its current row, when the user knows that the target is above it.
+   * list that opens on its current row, when the user knows that the target is above it. [atOnce] is
+   * for the end of a double tap. Otherwise the label is read first.
    */
-  fun tap(label: Regex, upFirst: Boolean = false): String = press(label, "tap", upFirst)
+  fun tap(label: Regex, upFirst: Boolean = false, atOnce: Boolean = false): String {
+    if (!atOnce) rule.mainClock.advanceTimeBy(READING_MILLIS)
+    return press(label, "tap", upFirst)
+  }
 
   fun hold(label: Regex): String = press(label, "hold")
 
