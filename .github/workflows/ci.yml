@@ -30,7 +30,7 @@ jobs:
       - name: Set up the build
         uses: ./.github/actions/setup-build
         with:
-          cargo-cache: lint
+          cache: lint
           rust-components: clippy, rustfmt
       - name: Check Rust Formatting
         run: cargo fmt --manifest-path core/Cargo.toml --all -- --check
@@ -54,7 +54,7 @@ jobs:
       - name: Set up the build
         uses: ./.github/actions/setup-build
         with:
-          cargo-cache: test
+          cache: test
       - name: Run Rust Core Tests
         run: cargo test --manifest-path core/Cargo.toml
       - name: Install Anki
@@ -98,7 +98,7 @@ jobs:
       - name: Set up the build
         uses: ./.github/actions/setup-build
         with:
-          cargo-cache: android-lint
+          cache: android-lint
       - name: Run Android Lint (phone, wear, provider, collection)
         run: ./gradlew :phone:lintDebug :wear:lintDebug :ankidroid-provider:lintDebug :anki-collection:lintDebug --parallel --max-workers=4
       - name: Upload Lint Reports on Failure
@@ -130,7 +130,7 @@ jobs:
       - name: Set up the build
         uses: ./.github/actions/setup-build
         with:
-          cargo-cache: emulator
+          cache: emulator
           rust-targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
       - name: Install cargo-ndk
         run: command -v cargo-ndk >/dev/null || cargo install cargo-ndk --locked
@@ -187,7 +187,7 @@ jobs:
       - name: Set up the build
         uses: ./.github/actions/setup-build
         with:
-          cargo-cache: release
+          cache: release
           rust-targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
       - name: Install cargo-ndk
         # Cached through ~/.cargo/bin. --locked keeps the install reproducible.

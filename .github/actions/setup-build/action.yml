@@ -1,8 +1,8 @@
 name: Set up the build
 description: Installs Java and Rust, and restores the Gradle and Cargo caches.
 inputs:
-  cargo-cache:
-    description: Name of the Cargo cache. Jobs that build different things need their own.
+  cache:
+    description: Name of the caches. Jobs that build different things need their own.
     required: true
   rust-targets:
     description: Comma-separated Rust targets to add to the host's.
@@ -18,7 +18,16 @@ runs:
       with:
         java-version: '27'
         distribution: 'temurin'
-        cache: 'gradle'
+    - name: Cache What Gradle and Robolectric Download
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: |
+          ~/.gradle/caches/modules-2/
+          ~/.gradle/wrapper/
+          ~/.m2/repository/org/robolectric/
+        key: ${{ runner.os }}-gradle-${{ inputs.cache }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}
+        restore-keys: |
+          ${{ runner.os }}-gradle-${{ inputs.cache }}-
     - name: Set up Rust Toolchain
       uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master # zizmor: ignore[ref-version-mismatch]
       with:
@@ -34,6 +43,6 @@ runs:
           ~/.cargo/registry/cache/
           ~/.cargo/git/db/
           core/target/
-        key: ${{ runner.os }}-cargo-${{ inputs.cargo-cache }}-${{ hashFiles('**/Cargo.lock') }}
+        key: ${{ runner.os }}-cargo-${{ inputs.cache }}-${{ hashFiles('**/Cargo.lock') }}
         restore-keys: |
-          ${{ runner.os }}-cargo-${{ inputs.cargo-cache }}-
+          ${{ runner.os }}-cargo-${{ inputs.cache }}-
