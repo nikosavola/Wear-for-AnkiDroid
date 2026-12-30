@@ -12,6 +12,7 @@ closed in between. Needs the wear debug app and its androidTest APK (`just check
 installs both). Clears the app's data. Frames land in wear/build/sync-server-check/.
 """
 
+import re
 import sys
 import time
 
@@ -63,6 +64,12 @@ def main() -> None:
         check.expect("card from another client", "4 cards ready")
         watch.tile()
         check.expect("tile", "Wear for AnkiDroid", "cards due today")
+        watch.launch()
+        watch.press("Listening")
+        check.expect("card with only a sound", "[sound]", "0 of 2 done")
+        watch.press("Read aloud")
+        played = wait_for_playback(watch)
+        check.report("the sound is played", None if played else "no player started")
     # The server is gone now, so the picture has to be on the watch already.
     watch.launch()
     watch.press("Geography")
@@ -79,6 +86,18 @@ def wait_for_reviews(server: AnkiServer, count: int) -> list[int]:
         reviews = [ease for _, _, ease, _ in server.dump()["reviews"]]
         if len(reviews) >= count or time.monotonic() > deadline:
             return reviews
+
+
+def wait_for_playback(watch: Watch) -> bool:
+    """Whether the app starts one of Android's media players, which the voice doesn't use."""
+    deadline = time.monotonic() + WAIT_S
+    while time.monotonic() < deadline:
+        audio = watch.shell("dumpsys audio")
+        ours = re.findall(rf"new player piid:(\d+) .*package:{PKG} type:\S+MediaPlayer", audio)
+        if any(f"player piid:{player} event:started" in audio for player in ours):
+            return True
+        time.sleep(0.5)
+    return False
 
 
 if __name__ == "__main__":

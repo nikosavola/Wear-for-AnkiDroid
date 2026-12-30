@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.SQLException
 import android.util.Log
 import fi.nikosavola.wearforankidroid.collection.AnkiCollection
+import fi.nikosavola.wearforankidroid.collection.CardMedia
 import fi.nikosavola.wearforankidroid.collection.SignInOutcome
 import fi.nikosavola.wearforankidroid.collection.SyncAccount
 import fi.nikosavola.wearforankidroid.collection.SyncOutcome
@@ -192,13 +193,13 @@ internal class ServerDecks(
     !isActive || session.reload()
   }
 
-  /** The pictures of the cards for the next [days], those needed first in front. */
-  suspend fun upcomingPictures(days: Int): Set<String> {
-    val cards = reading { it.cardsWithMedia(days) }.orEmpty()
+  /** The files of the cards for the next [days], those needed first in front. */
+  suspend fun upcomingMedia(days: Int, withSounds: Boolean): CardMedia {
+    val cards = reading { it.cardsWithMedia(days, withSounds) }.orEmpty()
     // In parts, because a sync has to wait for each.
-    return cards.take(MAX_CARDS_WITH_PICTURES).chunked(CARDS_AT_ONCE).flatMapTo(mutableSetOf()) {
-      part ->
-      reading { collection -> part.flatMap(collection::picturesOf) }.orEmpty()
+    return cards.take(MAX_CARDS_WITH_MEDIA).chunked(CARDS_AT_ONCE).fold(CardMedia()) { media, part
+      ->
+      reading { collection -> part.map(collection::mediaOf) }.orEmpty().fold(media, CardMedia::plus)
     }
   }
 
@@ -304,7 +305,7 @@ internal class ServerDecks(
     const val KEY_NEXT_CHANGE = "next_change"
     const val DEFAULT_DECK = 1L
     const val MILLIS_PER_SECOND = 1000
-    const val MAX_CARDS_WITH_PICTURES = 500
+    const val MAX_CARDS_WITH_MEDIA = 500
     const val CARDS_AT_ONCE = 20
     const val SYNC_PATIENCE_MILLIS = 2_000L
   }

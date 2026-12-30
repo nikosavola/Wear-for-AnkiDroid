@@ -24,7 +24,11 @@ class WearApp : Application() {
     PictureStore(File(noBackupFilesDir, "pictures"), resources.displayMetrics.widthPixels)
   }
 
+  internal val sounds by lazy { MediaFiles(File(noBackupFilesDir, "sounds")) }
+
   internal val serverPictures by lazy { ServerMedia(serverDecks.account, pictures) }
+
+  internal val serverSounds by lazy { ServerMedia(serverDecks.account, sounds) }
 
   override fun onCreate() {
     super.onCreate()

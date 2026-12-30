@@ -115,7 +115,7 @@ internal fun MainActivity.SettingsScreen() {
             selected = settings.speechRate,
             onSelect = { rate ->
               settings.speechRate = rate
-              tts?.setSpeechRate(rate)
+              readAloud.setSpeechRate(rate)
             },
           )
         }

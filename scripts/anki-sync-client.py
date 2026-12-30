@@ -5,7 +5,7 @@
 """Another Anki client for the tests of :anki-collection, run by Anki's own library.
 
     anki-sync-client.py seed   <folder> <url>   make a collection and put it on an empty server
-    anki-sync-client.py media  <folder> <url>   like seed, with pictures on some cards
+    anki-sync-client.py media  <folder> <url>   like seed, with pictures and sounds on some cards
     anki-sync-client.py add    <folder> <url>   sync, add one note, sync again
     anki-sync-client.py hours  <folder> <url>   sync, make every learning step an hour, sync again
     anki-sync-client.py reset  <folder> <url>   change the note types, which forces a full sync
@@ -15,11 +15,13 @@
 The user is "user" and the password "pass".
 """
 
+import io
 import json
 import os
 import struct
 import sys
 import time
+import wave
 import zlib
 from pathlib import Path
 
@@ -62,6 +64,18 @@ def png(width: int, height: int, *, noise: bool = False) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + b"".join(parts)
 
 
+def wav(millis: int) -> bytes:
+    """A quiet hum."""
+    rate = 8000
+    file = io.BytesIO()
+    with wave.open(file, "wb") as sound:
+        sound.setnchannels(1)
+        sound.setsampwidth(1)
+        sound.setframerate(rate)
+        sound.writeframes(bytes(128 + i // 20 % 2 * 8 for i in range(rate * millis // 1000)))
+    return file.getvalue()
+
+
 def add_media(col: Collection, auth) -> None:
     col.media.write_data("map.png", png(300, 200))
     col.media.write_data("iso k\u00e4rki & 50%.png", png(1200, 900))
@@ -72,6 +86,10 @@ def add_media(col: Collection, auth) -> None:
     note(col, "Basic", "Geography", "Gone", '<img src="gone.png"> and <img src="map.png">')
     for i in range(3):
         note(col, "Basic", "Geography", f"Photo {i}", f"<img src='photo {i}.png'>")
+    col.media.write_data("cat & dog.wav", wav(400))
+    col.media.write_data("100%25.wav", wav(300))
+    note(col, "Basic", "Listening", "[sound:cat &amp; dog.wav]", "cat, dog [sound:100%25.wav]")
+    note(col, "Basic", "Listening", "Silent [sound:gone.mp3]", "[sound:clip.mp4]")
     col.sync_media(auth)
     while col.media_sync_status().active:
         time.sleep(0.05)

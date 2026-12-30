@@ -37,8 +37,14 @@ internal val Context.serverDecks: ServerDecks
 internal val Context.pictures: PictureStore
   get() = (applicationContext as WearApp).pictures
 
+internal val Context.sounds: MediaFiles
+  get() = (applicationContext as WearApp).sounds
+
 internal val Context.serverPictures: ServerMedia
   get() = (applicationContext as WearApp).serverPictures
+
+internal val Context.serverSounds: ServerMedia
+  get() = (applicationContext as WearApp).serverSounds
 
 /** Every deck on the watch with its cards due now, from the phone or the sync server. */
 internal fun Context.deckSummariesNow(): List<PoolDeckSummary> =
@@ -84,7 +90,10 @@ internal fun MainActivity.SyncServer() {
             clearSession()
             ServerSyncWorker.stop(applicationContext)
             server.signOut()
-            withContext(Dispatchers.IO) { pictures.clear() }
+            withContext(Dispatchers.IO) {
+              pictures.clear()
+              sounds.clear()
+            }
             vm.refreshDecks()
             sendToPhone(WearPaths.REQUEST_DECKS)
             WearSurfaceUpdater.refresh(applicationContext)

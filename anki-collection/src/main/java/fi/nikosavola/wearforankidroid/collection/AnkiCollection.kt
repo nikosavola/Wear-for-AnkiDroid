@@ -65,16 +65,19 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
   }
 
   /**
-   * The cards with a picture in their note that come up within [days], if the order of the new ones
-   * isn't random. Doesn't touch the queue or the current deck, so it can go on during a review.
+   * The cards with a picture in their note, or also those [withSounds], that come up within [days],
+   * if the order of the new ones isn't random. Doesn't touch the queue or the current deck, so it
+   * can go on during a review.
    */
-  fun cardsWithMedia(days: Int): List<Long> {
+  fun cardsWithMedia(days: Int, withSounds: Boolean): List<Long> {
+    // A bare colon would search a field.
+    val media = if (withSounds) "(\"<img\" OR \"[sound\\:\")" else "\"<img\""
     val inOrder =
       SortOrder.newBuilder()
         .setBuiltin(SortOrder.Builtin.newBuilder().setColumn("cardDue").setReverse(false))
         .build()
 
-    fun search(which: String) = backend.searchCards("\"<img\" -is:suspended $which", inOrder)
+    fun search(which: String) = backend.searchCards("$media -is:suspended $which", inOrder)
 
     val reviews = search("(is:learn OR prop:due<=$days)")
     val new =
@@ -84,10 +87,11 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
     return (reviews + new).distinct()
   }
 
-  /** The names of the pictures on both sides of a card. */
-  fun picturesOf(cardId: Long): Set<String> {
+  /** What both sides of a card need. */
+  fun mediaOf(cardId: Long): CardMedia {
     val rendered = backend.renderExistingCard(cardId, false, false)
-    return CardPictures.names(rendered.questionNodesList.html() + rendered.answerNodesList.html())
+    val html = rendered.questionNodesList.html() + rendered.answerNodesList.html()
+    return CardMedia(CardPictures.names(html), CardSounds.names(html))
   }
 
   /** The next [limit] cards of [deckId] and its subdecks, in the order Anki shows them. */
