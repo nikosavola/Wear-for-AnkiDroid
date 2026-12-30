@@ -98,6 +98,7 @@ internal class ServerDecks(
   private fun open(): AnkiCollection =
     collection ?: AnkiCollection.open(directory).also { collection = it }
 
+  /** Also for the account that is signed in, when the server wants its password again. */
   suspend fun signIn(server: SyncServerUrl, username: String, password: String): SignInOutcome =
     withContext(ioDispatcher) {
       val outcome =
@@ -108,6 +109,8 @@ internal class ServerDecks(
         }
       if (outcome is SignInOutcome.SignedIn) {
         store.save(outcome.account)
+        store.blocker = null
+        mutableState.value = ServerSyncState.Idle
         mutableAccount.value = outcome.account
       }
       outcome

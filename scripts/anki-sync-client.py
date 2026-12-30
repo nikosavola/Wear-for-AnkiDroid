@@ -12,7 +12,7 @@
     anki-sync-client.py wipe   <folder> <url>   put an empty collection on the server
     anki-sync-client.py dump   <folder> <url>   download and print cards and reviews as JSON
 
-The user is "user" and the password "pass".
+The user is "user", and the password "pass" or the one in SYNC_PASSWORD.
 """
 
 import io
@@ -99,7 +99,7 @@ def main() -> None:
     command, folder, url = sys.argv[1:]
     Path(folder).mkdir(parents=True, exist_ok=True)
     col = Collection(str(Path(folder) / "collection.anki2"))
-    auth = col.sync_login("user", "pass", url)
+    auth = col.sync_login("user", os.environ.get("SYNC_PASSWORD", "pass"), url)
     if command in ("seed", "media"):
         for i in range(1, 6):
             note(col, "Basic", "Languages::Japanese", f"front {i}", f"back {i}")
