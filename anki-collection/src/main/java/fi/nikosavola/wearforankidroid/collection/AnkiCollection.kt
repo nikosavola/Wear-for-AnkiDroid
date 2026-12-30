@@ -21,6 +21,7 @@ import net.ankiweb.rsdroid.exceptions.BackendInterruptedException
 import net.ankiweb.rsdroid.exceptions.BackendInvalidInputException
 import net.ankiweb.rsdroid.exceptions.BackendNetworkException
 import net.ankiweb.rsdroid.exceptions.BackendSyncException
+import net.ankiweb.rsdroid.exceptions.BackendTemplateException
 
 /**
  * An Anki collection on this device, run by Anki's own engine. Every call blocks, and the engine
@@ -90,10 +91,22 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
 
   /** What both sides of a card need. */
   fun mediaOf(cardId: Long): CardMedia {
-    val rendered = backend.renderExistingCard(cardId, false, false)
-    val html = rendered.questionNodesList.html() + rendered.answerNodesList.html()
+    val sides = render(cardId)
+    val html = sides.front + sides.back
     return CardMedia(CardPictures.names(html), CardSounds.names(html))
   }
+
+  private class Sides(val front: String, val back: String, val css: String)
+
+  /** Like Anki, puts what is wrong with the card's template on both sides. */
+  private fun render(cardId: Long): Sides =
+    try {
+      backend.renderExistingCard(cardId, false, false).let {
+        Sides(it.questionNodesList.html(), it.answerNodesList.html(), it.css)
+      }
+    } catch (e: BackendTemplateException) {
+      Sides(e.message.orEmpty(), e.message.orEmpty(), css = "")
+    }
 
   /** The next [limit] cards of [deckId] and its subdecks, in the order Anki shows them. */
   fun queue(deckId: Long, limit: Int): StudyQueue {
@@ -101,12 +114,12 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
     val queued = backend.getQueuedCards(limit, false)
     val cards =
       queued.cardsList.map { card ->
-        val rendered = backend.renderExistingCard(card.card.id, false, false)
+        val sides = render(card.card.id)
         StudyCard(
           queued = card,
-          frontHtml = rendered.questionNodesList.html(),
-          backHtml = rendered.answerNodesList.html(),
-          css = rendered.css,
+          frontHtml = sides.front,
+          backHtml = sides.back,
+          css = sides.css,
           intervals = backend.describeNextStates(card.states).map { it.withoutIsolates() },
         )
       }

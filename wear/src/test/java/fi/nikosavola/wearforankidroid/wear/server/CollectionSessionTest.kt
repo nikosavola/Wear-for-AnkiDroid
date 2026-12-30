@@ -1,6 +1,7 @@
 package fi.nikosavola.wearforankidroid.wear.server
 
 import anki.notes.Note
+import com.google.protobuf.ByteString
 import fi.nikosavola.wearforankidroid.collection.AnkiCollection
 import fi.nikosavola.wearforankidroid.wear.ParsedCards
 import fi.nikosavola.wearforankidroid.wear.PictureMarks
@@ -10,6 +11,7 @@ import net.ankiweb.rsdroid.testing.RustBackendLoader
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -95,6 +97,27 @@ class CollectionSessionTest {
     assertEquals(setOf("a.mp3"), parsed.frontSounds)
     assertEquals(listOf("b & c.mp3", "d.ogg"), parsed.backSounds.toList())
     assertFalse(parsed.answerBack, parsed.answerBack.any { it in '\uFDD0'..'\uFDD3' })
+  }
+
+  @Test
+  fun `a card with a broken template says so and can be graded`() {
+    collection.close()
+    Backend().use { engine ->
+      engine.openCollection(File(folder.root, "collection.anki2").path)
+      val type = engine.getNotetypeLegacy(engine.getNotetypeIdByName("Basic")).toStringUtf8()
+      val broken = type.replace("{{Front}}\"", "{{#Front}}{{Front}}\"")
+      assertNotEquals(type, broken)
+      engine.updateNotetypeLegacy(ByteString.copyFromUtf8(broken), true)
+      engine.closeCollection(false)
+    }
+    collection = AnkiCollection.open(folder.root, RustBackendLoader::ensureSetup)
+    val session = session()
+
+    val front = ParsedCards.parsed(requireNotNull(session.getCurrentCard())).cleanFront
+    session.answerCard(4, 1_000)
+
+    assertTrue(front, "Front template has a problem" in front)
+    assertEquals("1/3", session.getProgressString())
   }
 
   @Test
