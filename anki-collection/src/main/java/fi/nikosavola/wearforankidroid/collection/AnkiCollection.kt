@@ -68,7 +68,7 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
    * The cards with a picture in their note that come up within [days], if the order of the new ones
    * isn't random. Doesn't touch the queue or the current deck, so it can go on during a review.
    */
-  fun cardsWithPictures(days: Int): List<Long> {
+  fun cardsWithMedia(days: Int): List<Long> {
     val inOrder =
       SortOrder.newBuilder()
         .setBuiltin(SortOrder.Builtin.newBuilder().setColumn("cardDue").setReverse(false))

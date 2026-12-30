@@ -25,7 +25,7 @@ import org.robolectric.annotation.GraphicsMode
 /** What Anki's own server does is in SyncServerJourneyTest. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class ServerPicturesTest {
+class ServerMediaTest {
   @get:Rule val folder = TemporaryFolder()
 
   private val directory by lazy { File(folder.root, "pictures") }
@@ -38,7 +38,7 @@ class ServerPicturesTest {
   private val requests = mutableListOf<List<String>>()
 
   private fun pictures(answer: suspend (List<String>) -> Map<String, ByteArray>?) =
-    ServerPictures(account, store) { _, names ->
+    ServerMedia(account, store) { _, names ->
       synchronized(requests) { requests += names }
       runBlocking { answer(names) }
     }

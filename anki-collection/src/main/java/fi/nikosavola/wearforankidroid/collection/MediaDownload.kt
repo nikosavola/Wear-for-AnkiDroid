@@ -16,7 +16,7 @@ import org.json.JSONObject
  * which is often gigabytes. This is the request that Anki's clients made before version 2.1.57,
  * which needs nothing but a form and a zip file.
  */
-class PictureDownload(private val account: SyncAccount) {
+class MediaDownload(private val account: SyncAccount) {
   /**
    * The files called [names], at most [MAX_NAMES]. The server leaves out the last ones when they
    * get large. Null when it doesn't have one of them, without a word on which. Blocks.

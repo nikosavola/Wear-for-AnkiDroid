@@ -12,8 +12,8 @@ import fi.nikosavola.wearforankidroid.collection.SignInOutcome
 import fi.nikosavola.wearforankidroid.collection.SyncOutcome
 import fi.nikosavola.wearforankidroid.wear.server.CollectionSession
 import fi.nikosavola.wearforankidroid.wear.server.ServerDecks
-import fi.nikosavola.wearforankidroid.wear.server.ServerPictures
-import fi.nikosavola.wearforankidroid.wear.server.ServerPicturesWorker
+import fi.nikosavola.wearforankidroid.wear.server.ServerMedia
+import fi.nikosavola.wearforankidroid.wear.server.ServerMediaWorker
 import fi.nikosavola.wearforankidroid.wear.server.ServerSyncWorker
 import fi.nikosavola.wearforankidroid.wear.server.SyncServerActions
 import fi.nikosavola.wearforankidroid.wear.server.SyncServerScreen
@@ -37,7 +37,7 @@ internal val Context.serverDecks: ServerDecks
 internal val Context.pictures: PictureStore
   get() = (applicationContext as WearApp).pictures
 
-internal val Context.serverPictures: ServerPictures
+internal val Context.serverPictures: ServerMedia
   get() = (applicationContext as WearApp).serverPictures
 
 /** Every deck on the watch with its cards due now, from the phone or the sync server. */
@@ -131,7 +131,7 @@ internal fun MainActivity.syncWithServer(replaceLocal: Boolean = false) {
     val outcome = serverDecks.sync(replaceLocal)
     WearSurfaceUpdater.refresh(applicationContext)
     if (outcome is SyncOutcome.Synced) {
-      ServerPicturesWorker.start(applicationContext)
+      ServerMediaWorker.start(applicationContext)
     } else if (outcome != null) {
       toast(getString(outcome.message()))
     }
