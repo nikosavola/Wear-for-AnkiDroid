@@ -93,8 +93,8 @@ internal fun SyncServerScreen(
   }
   LossDialog(
     visible = askingToSignOut,
-    question = R.string.sign_out_question,
-    warning = R.string.sign_out_warning,
+    question = stringResource(R.string.sign_out_question),
+    warning = stringResource(R.string.sign_out_warning),
     yes = R.string.sign_out,
     no = R.string.stay_signed_in,
     onDismiss = { askingToSignOut = false },
@@ -102,8 +102,8 @@ internal fun SyncServerScreen(
   )
   LossDialog(
     visible = askingToReplace,
-    question = R.string.use_server_copy_question,
-    warning = R.string.use_server_copy_warning,
+    question = stringResource(R.string.use_server_copy_question),
+    warning = stringResource(R.string.use_server_copy_warning),
     yes = R.string.use_server_copy,
     no = R.string.keep_waiting,
     onDismiss = { askingToReplace = false },
@@ -113,10 +113,10 @@ internal fun SyncServerScreen(
 
 /** Asks before something that loses reviews. */
 @Composable
-private fun LossDialog(
+internal fun LossDialog(
   visible: Boolean,
-  @StringRes question: Int,
-  @StringRes warning: Int,
+  question: String,
+  warning: String,
   @StringRes yes: Int,
   @StringRes no: Int,
   onDismiss: () -> Unit,
@@ -147,8 +147,8 @@ private fun LossDialog(
         Icon(painterResource(R.drawable.ic_close), stringResource(no))
       }
     },
-    title = { Text(stringResource(question)) },
-    text = { Text(stringResource(warning)) },
+    title = { Text(question) },
+    text = { Text(warning) },
   )
 }
 

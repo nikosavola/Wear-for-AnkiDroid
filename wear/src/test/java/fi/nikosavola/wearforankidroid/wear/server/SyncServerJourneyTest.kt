@@ -77,8 +77,10 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowMediaPlayer
 import org.robolectric.shadows.ShadowToast
 import org.robolectric.shadows.util.DataSource
+import uniffi.wearos_core.ReviewSession
 import uniffi.wearos_core.WearosCard
 import uniffi.wearos_core.WearosDueBatch
+import uniffi.wearos_core.getBufferedAnswers
 import uniffi.wearos_core.poolStoreBatch
 
 /**
@@ -631,6 +633,30 @@ internal class SyncServerJourneyTest {
       assertNull(app.sounds.find("a.mp3"))
       assertNull(ServerAccountStore(app).load())
     }
+  }
+
+  @Test
+  fun `reviews that wait for a phone that is gone don't keep the user out`() {
+    poolStoreBatch(phonesBatch())
+    ReviewSession.fromPool(phonesBatch().deckId).use {
+      it.revealAnswer()
+      it.answerCard(3, 1_000)
+    }
+    server.client("seed")
+    rule.runOnUiThread { activity.pushScreen(WatchScreen.SyncServer) }
+    signInAs("pass")
+    journey.await(Regex("Lose 1 review"))
+    assertEquals(emptyList<Any>(), rule.pinchActions())
+    journey.tap(Regex("^Not now"))
+    assertFalse(decks.isActive)
+    assertEquals(1, getBufferedAnswers().size)
+
+    journey.tap(Regex("^Sign in$"))
+    journey.tap(Regex("^Sign in anyway"))
+
+    journey.await(Regex("Synced"))
+    assertEquals(0, getBufferedAnswers().size)
+    journey.finish("sign in with unsent reviews")
   }
 
   @Test
