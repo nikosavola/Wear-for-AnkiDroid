@@ -29,7 +29,8 @@ internal suspend fun uploadBufferedAnswers(context: Context) =
   withContext(Dispatchers.IO) {
     val (demo, answers) = getBufferedAnswers().partition { it.deckId == DEMO_DECK_ID }
     if (demo.isNotEmpty()) removeBufferedAnswers(demo.map { it.id })
-    if (answers.isEmpty()) return@withContext
+    // AnkiDroid syncs with the same server, which would get these on top of the reviews from here.
+    if (answers.isEmpty() || context.serverDecks.isActive) return@withContext
 
     val bytes = serializeAnswers(answers)
     val putDataReq =
@@ -45,20 +46,23 @@ internal suspend fun uploadBufferedAnswers(context: Context) =
     Log.i(TAG, "Handed ${answers.size} answers to the Data Layer.")
   }
 
-/**
- * The Data Layer keeps the last upload for a phone out of reach, and an undone grade must not
- * arrive with it.
- */
-internal suspend fun withdrawUndoneAnswer(context: Context) =
+/** An undone grade must not arrive with the ones before it. */
+internal suspend fun withdrawUndoneAnswer(context: Context) {
+  // The others wait again, so that more of them can be undone.
+  val hasMore = withContext(Dispatchers.IO) { getBufferedAnswers().isNotEmpty() }
+  if (hasMore) AnswerUploadWorker.scheduleDebounced(context)
+  withdrawAnswers(context)
+}
+
+/** Takes back the last upload, which the Data Layer keeps for a phone out of reach. */
+internal suspend fun withdrawAnswers(context: Context) =
   withContext(Dispatchers.IO) {
     try {
-      // The others wait again, so that more of them can be undone.
-      if (getBufferedAnswers().isNotEmpty()) AnswerUploadWorker.scheduleDebounced(context)
       val uri = Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).path(PATH_ANSWERS).build()
       Wearable.getDataClient(context).deleteDataItems(uri).await()
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      Log.w(TAG, "Couldn't withdraw the undone answer: ${e.message}")
+      Log.w(TAG, "Couldn't take back the answers: ${e.message}")
     }
   }

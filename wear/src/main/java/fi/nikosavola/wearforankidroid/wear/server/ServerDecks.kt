@@ -99,23 +99,32 @@ internal class ServerDecks(
   private fun open(): AnkiCollection =
     collection ?: AnkiCollection.open(directory).also { collection = it }
 
-  /** Also for the account that is signed in, when the server wants its password again. */
-  suspend fun signIn(server: SyncServerUrl, username: String, password: String): SignInOutcome =
-    exclusively {
-      val outcome =
-        try {
-          open().signIn(server, username, password)
-        } catch (e: SQLException) {
-          SignInOutcome.Failed(SyncOutcome.Reason.OTHER, e.message)
-        }
-      if (outcome is SignInOutcome.SignedIn) {
-        store.save(outcome.account)
-        store.blocker = null
-        mutableState.value = ServerSyncState.Idle
-        mutableAccount.value = outcome.account
+  /**
+   * Also for the account that is signed in, when the server wants its password again. Null when
+   * [mayReplacePhone] is false right before the phone's decks would go.
+   */
+  suspend fun signIn(
+    server: SyncServerUrl,
+    username: String,
+    password: String,
+    mayReplacePhone: () -> Boolean = { true },
+  ): SignInOutcome? = exclusively {
+    if (!mayReplacePhone()) return@exclusively null
+    val outcome =
+      try {
+        open().signIn(server, username, password)
+      } catch (e: SQLException) {
+        SignInOutcome.Failed(SyncOutcome.Reason.OTHER, e.message)
       }
-      outcome
+    if (outcome is SignInOutcome.SignedIn) {
+      if (!mayReplacePhone()) return@exclusively null
+      store.save(outcome.account)
+      store.blocker = null
+      mutableState.value = ServerSyncState.Idle
+      mutableAccount.value = outcome.account
     }
+    outcome
+  }
 
   /** Null when nobody is signed in. Waits for a sync that is already running. */
   suspend fun sync(replaceLocal: Boolean = false): SyncOutcome? = exclusively {

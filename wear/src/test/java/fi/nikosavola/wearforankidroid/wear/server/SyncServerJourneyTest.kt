@@ -27,6 +27,7 @@ import fi.nikosavola.wearforankidroid.synctest.SyncServerRule
 import fi.nikosavola.wearforankidroid.uitest.FakeWearable
 import fi.nikosavola.wearforankidroid.uitest.Journey
 import fi.nikosavola.wearforankidroid.wear.MainActivity
+import fi.nikosavola.wearforankidroid.wear.PATH_ANSWERS
 import fi.nikosavola.wearforankidroid.wear.R
 import fi.nikosavola.wearforankidroid.wear.SideImage
 import fi.nikosavola.wearforankidroid.wear.WatchScreen
@@ -41,6 +42,7 @@ import fi.nikosavola.wearforankidroid.wear.reviewedTodayNow
 import fi.nikosavola.wearforankidroid.wear.serverDecks
 import fi.nikosavola.wearforankidroid.wear.serverPictures
 import fi.nikosavola.wearforankidroid.wear.sounds
+import fi.nikosavola.wearforankidroid.wear.uploadBufferedAnswers
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
@@ -82,6 +84,7 @@ import uniffi.wearos_core.WearosCard
 import uniffi.wearos_core.WearosDueBatch
 import uniffi.wearos_core.getBufferedAnswers
 import uniffi.wearos_core.poolStoreBatch
+import uniffi.wearos_core.removeBufferedAnswers
 
 /**
  * The watch app without a phone, by touch, against Anki's own sync server. The checks read what
@@ -663,13 +666,19 @@ internal class SyncServerJourneyTest {
     }
   }
 
-  @Test
-  fun `reviews that wait for a phone that is gone don't keep the user out`() {
+  private fun reviewPhonesCard() {
     poolStoreBatch(phonesBatch())
     ReviewSession.fromPool(phonesBatch().deckId, System.currentTimeMillis(), 0).use {
       it.revealAnswer()
       it.answerCard(3, 1_000)
     }
+  }
+
+  @Test
+  fun `reviews that wait for a phone that is gone don't keep the user out`() {
+    reviewPhonesCard()
+    runBlocking { uploadBufferedAnswers(app) }
+    assertTrue(PATH_ANSWERS in link.paths)
     server.client("seed")
     rule.runOnUiThread { activity.pushScreen(WatchScreen.SyncServer) }
     signInAs("pass")
@@ -684,7 +693,40 @@ internal class SyncServerJourneyTest {
 
     journey.await(Regex("Synced"))
     assertEquals(0, getBufferedAnswers().size)
+    assertFalse("the phone would still get them", PATH_ANSWERS in link.paths)
     journey.finish("sign in with unsent reviews")
+  }
+
+  @Test
+  fun `reviews for the phone during a slow login are asked about too`() {
+    server.client("seed")
+    val losses = mutableListOf<Boolean>()
+
+    val outcome = runBlocking {
+      decks.signIn(server.url, "user", "pass") {
+        // The second time is after the login.
+        if (losses.size == 1) reviewPhonesCard()
+        getBufferedAnswers().isEmpty().also(losses::add)
+      }
+    }
+
+    assertEquals(listOf(true, false), losses)
+    assertNull(outcome)
+    assertFalse(decks.isActive)
+    assertEquals(1, getBufferedAnswers().size)
+    removeBufferedAnswers(getBufferedAnswers().map { it.id })
+  }
+
+  @Test
+  fun `reviews for the phone go after the app was killed while signing in`() {
+    signIn()
+    reviewPhonesCard()
+
+    runBlocking { uploadBufferedAnswers(app) }
+    assertFalse(PATH_ANSWERS in link.paths)
+    rule.activityRule.scenario.recreate()
+
+    rule.waitUntil(WAIT_MILLIS) { getBufferedAnswers().isEmpty() }
   }
 
   @Test
