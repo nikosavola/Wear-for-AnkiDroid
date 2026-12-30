@@ -64,6 +64,32 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
     }
   }
 
+  /**
+   * The cards with a picture in their note that come up within [days], if the order of the new ones
+   * isn't random. Doesn't touch the queue or the current deck, so it can go on during a review.
+   */
+  fun cardsWithPictures(days: Int): List<Long> {
+    val inOrder =
+      SortOrder.newBuilder()
+        .setBuiltin(SortOrder.Builtin.newBuilder().setColumn("cardDue").setReverse(false))
+        .build()
+
+    fun search(which: String) = backend.searchCards("\"<img\" -is:suspended $which", inOrder)
+
+    val reviews = search("(is:learn OR prop:due<=$days)")
+    val new =
+      decks(System.currentTimeMillis() / MILLIS_PER_SECOND)
+        .filter { it.newCards > 0 }
+        .flatMap { search("is:new did:${it.id}").take(it.newCards * (days + 1)) }
+    return (reviews + new).distinct()
+  }
+
+  /** The names of the pictures on both sides of a card. */
+  fun picturesOf(cardId: Long): Set<String> {
+    val rendered = backend.renderExistingCard(cardId, false, false)
+    return CardPictures.names(rendered.questionNodesList.html() + rendered.answerNodesList.html())
+  }
+
   /** The next [limit] cards of [deckId] and its subdecks, in the order Anki shows them. */
   fun queue(deckId: Long, limit: Int): StudyQueue {
     backend.setCurrentDeck(deckId)

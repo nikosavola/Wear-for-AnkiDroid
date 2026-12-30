@@ -5,6 +5,7 @@
 """Another Anki client for the tests of :anki-collection, run by Anki's own library.
 
     anki-sync-client.py seed   <folder> <url>   make a collection and put it on an empty server
+    anki-sync-client.py media  <folder> <url>   like seed, with pictures on some cards
     anki-sync-client.py add    <folder> <url>   sync, add one note, sync again
     anki-sync-client.py hours  <folder> <url>   sync, make every learning step an hour, sync again
     anki-sync-client.py reset  <folder> <url>   change the note types, which forces a full sync
@@ -15,8 +16,11 @@ The user is "user" and the password "pass".
 """
 
 import json
+import os
+import struct
 import sys
 import time
+import zlib
 from pathlib import Path
 
 from anki.collection import Collection
@@ -44,15 +48,46 @@ def sync(col: Collection, auth) -> None:
         sys.exit(f"unexpected sync state {result.required}")
 
 
+def png(width: int, height: int, *, noise: bool = False) -> bytes:
+    """A picture in one colour, or one that doesn't compress."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    row = b"\x30\x90\xe0" * width
+    rows = b"".join(b"\0" + (os.urandom(3 * width) if noise else row) for _ in range(height))
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    parts = chunk(b"IHDR", header), chunk(b"IDAT", zlib.compress(rows)), chunk(b"IEND", b"")
+    return b"\x89PNG\r\n\x1a\n" + b"".join(parts)
+
+
+def add_media(col: Collection, auth) -> None:
+    col.media.write_data("map.png", png(300, 200))
+    col.media.write_data("iso k\u00e4rki & 50%.png", png(1200, 900))
+    for i in range(3):
+        col.media.write_data(f"photo {i}.png", png(700, 700, noise=True))
+    note(col, "Basic", "Geography", '<img src="map.png">', "Finland")
+    note(col, "Basic", "Geography", "The tip", 'Here:<br><img src="iso k\u00e4rki &amp; 50%.png">')
+    note(col, "Basic", "Geography", "Gone", '<img src="gone.png"> and <img src="map.png">')
+    for i in range(3):
+        note(col, "Basic", "Geography", f"Photo {i}", f"<img src='photo {i}.png'>")
+    col.sync_media(auth)
+    while col.media_sync_status().active:
+        time.sleep(0.05)
+
+
 def main() -> None:
     command, folder, url = sys.argv[1:]
     Path(folder).mkdir(parents=True, exist_ok=True)
     col = Collection(str(Path(folder) / "collection.anki2"))
     auth = col.sync_login("user", "pass", url)
-    if command == "seed":
+    if command in ("seed", "media"):
         for i in range(1, 6):
             note(col, "Basic", "Languages::Japanese", f"front {i}", f"back {i}")
         note(col, "Cloze", "Science", "Water is {{c1::H2O}}")
+        if command == "media":
+            add_media(col, auth)
         full(col, auth, upload=True)
     elif command == "wipe":
         full(col, auth, upload=True)
