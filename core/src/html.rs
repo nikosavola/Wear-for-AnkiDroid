@@ -29,12 +29,13 @@ fn scan_tag(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> (String, bo
 }
 
 /// The HTML without what a card never shows: `<script>` blocks, which some note types embed for
-/// click behaviour, `<style>` blocks, `[sound:...]` references and comments, in which Anki templates
-/// hide fields such as `{{Pitch Accent}}`. MathJax becomes readable text.
+/// click behaviour, `<style>` blocks, `[sound:...]` references, the text of `{{tts}}` fields and comments,
+/// in which Anki templates hide fields such as `{{Pitch Accent}}`. MathJax becomes readable text.
 fn visible_html(raw_html: &str) -> String {
     let html = strip_tag_blocks(raw_html, "script");
     let html = strip_tag_blocks(&html, "style");
     let html = strip_delimited(&html, "<!--", "-->");
+    let html = strip_delimited(&html, "[anki:tts", "[/anki:tts]");
     plain_math(&strip_delimited(&html, "[sound:", "]"))
 }
 

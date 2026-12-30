@@ -218,6 +218,10 @@ fn test_clean_html_malformed_and_nested() {
     assert_eq!(clean_html("keep<script>secret".to_string()), "keep");
     // Nested ruby with an inner formatting tag still yields base(reading).
     assert_eq!(clean_html("<ruby><b>漢</b><rt>かん</rt></ruby>".to_string()), "漢(かん)");
+    // What a {{tts}} field speaks isn't part of the text, with a sound inside it either.
+    let spoken = "[anki:tts lang=en_US]hi [sound:1.mp3][/anki:tts]hi there";
+    assert_eq!(clean_html(spoken.to_string()), "hi there");
+    assert_eq!(html_for_display(spoken.to_string()), "hi there");
     // Multiple [sound:] refs are all removed.
     assert_eq!(clean_html("a[sound:1.mp3]b[sound:2.mp3]c".to_string()), "abc");
 }
