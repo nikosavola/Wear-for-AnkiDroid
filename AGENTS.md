@@ -235,7 +235,10 @@ For using the watch without a phone, `AnkiCollection` keeps a whole Anki collect
 - `just check-sync-server <serial>` does the main path on a Wear emulator, with the engine for Android, the network and the tile. It starts its own server and clears the app's data.
 - On the watch, `ServerDecks` holds the account and the collection. While an account is signed in it is the only source of cards: `WearSyncService` ignores the phone, and no grades go to it. Otherwise one review could reach the server twice.
 - `CollectionSession` puts the engine behind the interface of the core's `ReviewSession`, so the review screens are shared. Grades go straight into the collection.
-- Deck counts are written to a file after every review and sync, because the tile, complication and widget must not open the collection.
+- Deck counts are written to a file after every review and sync, because the tile, complication and widget must not open the collection. Cards also come due by themselves, so `ServerCountsWorker` counts again when the next learning card is due and when the day changes.
+- The engine locks the collection during a sync. Run anything a review waits for in `ServerDecks.aheadOfSync`, which stops a sync that takes longer than two seconds. The background sync tries again.
+- `ServerDecks.needsUser` puts "Reviews aren't syncing" on the deck list, after a day without a sync or at once when trying again can't help.
+- Signing in forgets the phone's cards, and signing out asks the phone for them again.
 - Media isn't synced. Pictures show as "[picture]", and MathJax as its source.
 - From Android 17 a server on the home network needs the `ACCESS_LOCAL_NETWORK` runtime permission.
 - To try it by hand, `just sync-server` runs a server with sample cards and prints how to sign in. Add `--lan` for a real watch on the same network.
