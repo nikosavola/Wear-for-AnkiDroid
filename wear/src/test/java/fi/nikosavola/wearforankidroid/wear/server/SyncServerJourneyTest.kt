@@ -24,6 +24,7 @@ import fi.nikosavola.wearforankidroid.wear.WatchScreen
 import fi.nikosavola.wearforankidroid.wear.WearPaths
 import fi.nikosavola.wearforankidroid.wear.appfunctions.WatchAppFunctionService
 import fi.nikosavola.wearforankidroid.wear.deckSummariesNow
+import fi.nikosavola.wearforankidroid.wear.dueSnapshotNow
 import fi.nikosavola.wearforankidroid.wear.pinchActions
 import fi.nikosavola.wearforankidroid.wear.reviewedTodayNow
 import fi.nikosavola.wearforankidroid.wear.serverDecks
@@ -313,6 +314,34 @@ internal class SyncServerJourneyTest {
     val next =
       WorkManager.getInstance(activity).getWorkInfosForUniqueWork("server-counts").get().single()
     assertEquals(decks.nextChangeMillis, next.nextScheduleTimeMillis, delta = 60_000)
+  }
+
+  @Test
+  fun `the tile has overdue counts brought up to date`() {
+    signIn()
+    forgetWhatIsDue()
+
+    assertEquals(0, activity.dueSnapshotNow().dueNow)
+
+    rule.waitUntil(WAIT_MILLIS) { dueIn("Languages::Japanese") == SEEDED }
+    assertTrue(activity.dueSnapshotNow().dueNow > 0)
+  }
+
+  @Test
+  fun `counts that can't be read aren't tried again at once`() {
+    signIn()
+    runBlocking { decks.signOut() }
+    File(activity.noBackupFilesDir, "deck_counts.json").writeText("""{"next_change":1}""")
+
+    runBlocking { TestListenableWorkerBuilder<ServerCountsWorker>(activity).build().doWork() }
+
+    val next =
+      WorkManager.getInstance(activity).getWorkInfosForUniqueWork("server-counts").get().single()
+    assertEquals(
+      System.currentTimeMillis() + 15 * 60_000,
+      next.nextScheduleTimeMillis,
+      delta = 60_000,
+    )
   }
 
   private fun assertEquals(expected: Long, actual: Long, delta: Long) =
