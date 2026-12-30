@@ -299,6 +299,8 @@ fn test_question_html_keeps_the_rest() {
     ] {
         assert_eq!(question_html(shown.to_string()), shown);
     }
-    let picture = "<p style='DISPLAY:NONE'>cat</p><img src=dog.png>";
-    assert_eq!(question_html(picture.to_string()), "<img src=dog.png>");
+    for media in ["<img src=dog.png>", "[sound:q.mp3]", "[anki:tts lang=en_US]dog[/anki:tts]"] {
+        let with_hidden = format!("<p style='DISPLAY:NONE'>cat</p>{media}");
+        assert_eq!(question_html(with_hidden), media);
+    }
 }

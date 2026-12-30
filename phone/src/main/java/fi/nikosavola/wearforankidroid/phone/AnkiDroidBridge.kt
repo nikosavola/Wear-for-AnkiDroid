@@ -23,7 +23,6 @@ import uniffi.wearos_core.labelsShowLoadBalancer
 import uniffi.wearos_core.parseDeckScheduleConfig
 import uniffi.wearos_core.parseReviewTimes
 import uniffi.wearos_core.reviewerSides
-import uniffi.wearos_core.typeAnswerField
 
 /**
  * Result of a write-back pass. `settled` are the ids safe to clear from the watch buffer (applied,
@@ -165,10 +164,8 @@ class AnkiDroidBridge(
   internal fun sidesOf(card: ProviderCard): Pair<String, String> {
     val question = card.question ?: return NO_FRONT_TEXT to (card.answer ?: NO_BACK_TEXT)
     val answer = card.answer ?: NO_BACK_TEXT
-    val typeField = typeAnswerField(question)
-    if (typeField == null && !question.contains("class") && !answer.contains("class")) {
-      return question to answer
-    }
+    val isPlain = listOf("class", "[[type:").none { it in question || it in answer }
+    if (isPlain) return question to answer
     val (fields, noteType) =
       try {
         val note = provider.noteFields(card.noteId)

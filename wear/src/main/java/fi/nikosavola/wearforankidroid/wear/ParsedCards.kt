@@ -28,6 +28,9 @@ internal object ParsedCards {
     val displayBack: String,
     val cleanFront: String,
     val cleanBack: String,
+    // The question as it is above the answer, with what it hides until then.
+    val displayFrontOpen: String,
+    val cleanFrontOpen: String,
     val frontSounds: Set<String>,
     val backSounds: Set<String>,
   )
@@ -67,6 +70,7 @@ internal object ParsedCards {
   private fun parse(card: WearosCard): ParsedCard {
     val answer = answerHtml(card.back)
     val front = Side(questionHtml(card.front))
+    val open = Side(card.front)
     val back = Side(answer)
     return ParsedCard(
       answerBack = SoundMarks.remove(answer),
@@ -75,6 +79,8 @@ internal object ParsedCards {
       displayBack = back.display,
       cleanFront = front.spoken,
       cleanBack = back.spoken,
+      displayFrontOpen = open.display,
+      cleanFrontOpen = open.spoken,
       frontSounds = SoundMarks.names(card.front),
       backSounds = SoundMarks.names(if (answer == card.back) withoutQuestion(card) else answer),
     )
