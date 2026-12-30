@@ -107,29 +107,32 @@ internal fun MainActivity.SyncServer() {
 /** Reviews that can't reach the phone any more once the watch is signed in to a server. */
 internal class UnsentReviews(val count: Int, val signInAnyway: () -> Unit)
 
+private fun answersForPhone() = getBufferedAnswers().filter { it.deckId != DEMO_DECK_ID }
+
 private fun MainActivity.signInToServer(
   url: SyncServerUrl,
   username: String,
   password: String,
-  losingReviews: Boolean = false,
+  mayLose: Set<String> = emptySet(),
 ) {
   signingIn = true
   vm.viewModelScope.launch {
-    val unsent = if (losingReviews) 0 else withContext(Dispatchers.IO) { answersForPhone().size }
-    if (unsent > 0) {
-      signingIn = false
-      unsentReviews =
-        UnsentReviews(unsent) { signInToServer(url, username, password, losingReviews = true) }
-      return@launch
-    }
+    val losesNoOthers = { answersForPhone().all { it.id in mayLose } }
     // Also when the user leaves, or the account would be there without its syncs.
     val outcome =
       withContext(NonCancellable) {
-        serverDecks.signIn(url, username, password).also {
-          if (it is SignInOutcome.SignedIn) startWithServer()
-        }
+        // Asked once more after a slow login, which leaves time for other reviews.
+        val signedIn = serverDecks.signIn(url, username, password, mayReplacePhone = losesNoOthers)
+        if (signedIn is SignInOutcome.SignedIn) startWithServer()
+        signedIn
       }
     signingIn = false
+    if (outcome == null) {
+      val unsent = withContext(Dispatchers.IO) { answersForPhone().map { it.id }.toSet() }
+      unsentReviews =
+        UnsentReviews(unsent.size) { signInToServer(url, username, password, mayLose = unsent) }
+      return@launch
+    }
     val problem = textFor(outcome)
     if (problem == null) {
       clearSession()
@@ -141,9 +144,8 @@ private fun MainActivity.signInToServer(
   }
 }
 
-private fun answersForPhone() = getBufferedAnswers().filter { it.deckId != DEMO_DECK_ID }
-
-private suspend fun Context.startWithServer() {
+/** Everything that goes with being signed in. Does no harm when it is done already. */
+internal suspend fun Context.startWithServer() {
   forgetPhonesCards()
   ServerSyncWorker.startRegular(applicationContext)
 }
@@ -153,6 +155,7 @@ private suspend fun Context.forgetPhonesCards() =
   withContext(Dispatchers.IO) {
     try {
       removeBufferedAnswers(answersForPhone().map { it.id })
+      withdrawAnswers(this@forgetPhonesCards)
       poolForgetDecks(listOf(DEMO_DECK_ID))
       CardImageCache.pruneImages(this@forgetPhonesCards, poolCardIds().toSet())
     } catch (e: CoreException) {
