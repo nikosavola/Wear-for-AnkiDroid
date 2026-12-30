@@ -14,6 +14,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 import kotlin.math.roundToInt
+import uniffi.wearos_core.occlusionMasks
 
 /**
  * The pictures of a sync server's cards, made to fit a screen of [maxSize] pixels and to be seen on
@@ -26,17 +27,28 @@ internal class PictureStore(
 ) : MediaFiles(directory, maxBytes) {
   private val decoded = LruCache<String, SideImage>(MAX_DECODED)
 
-  fun cached(name: String): SideImage? = decoded.get(name)
+  /** [picture] is what [PictureMarks] marks, so it can have masks. */
+  fun cached(picture: String): SideImage? = decoded.get(picture)
 
   @Synchronized
   @WorkerThread
-  fun load(name: String): SideImage =
-    cached(name) ?: decode(find(name)).also { decoded.put(name, it) }
+  fun load(picture: String): SideImage =
+    cached(picture)
+      ?: decode(find(PictureMarks.nameIn(picture)), PictureMarks.masksIn(picture)).also {
+        decoded.put(picture, it)
+      }
 
-  private fun decode(file: File?): SideImage {
+  private fun decode(file: File?, masks: String): SideImage {
     if (file == null) return SideImage.None
     return try {
-      SideImage.Ready(ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)).asImageBitmap())
+      val bitmap =
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, _, _ ->
+          decoder.isMutableRequired = masks.isNotEmpty()
+        }
+      if (masks.isNotEmpty()) Canvas(bitmap).drawMasks(occlusionMasks(masks))
+      // On the GPU before the frame that shows it, as the decoder has the others.
+      val ready = if (masks.isEmpty()) bitmap else bitmap.copy(Bitmap.Config.HARDWARE, false)
+      SideImage.Ready((ready ?: bitmap).asImageBitmap())
     } catch (e: IOException) {
       Log.w(TAG, "Couldn't decode a picture: ${e.message}")
       SideImage.None
@@ -47,7 +59,7 @@ internal class PictureStore(
   @WorkerThread
   override fun save(name: String, content: ByteArray, isWanted: () -> Boolean): Boolean =
     super.save(name, if (content.isEmpty()) content else fitted(content), isWanted).also {
-      decoded.remove(name)
+      decoded.snapshot().keys.filter { PictureMarks.nameIn(it) == name }.forEach(decoded::remove)
     }
 
   /** The picture at the size of the screen, unchanged when it is fine as it is. */

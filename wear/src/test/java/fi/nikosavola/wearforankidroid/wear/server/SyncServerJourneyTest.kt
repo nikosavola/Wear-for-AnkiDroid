@@ -276,6 +276,31 @@ internal class SyncServerJourneyTest {
   }
 
   @Test
+  fun `the answer of an image occlusion card is covered until it is shown`() {
+    signIn("occlusion")
+    runBlocking { activity.serverPictures.fetchUpcoming(setOf("heart.png")) }
+
+    fun share(color: Int): Float {
+      val screen = rule.onRoot().captureToImage().asAndroidBitmap()
+      val pixels = IntArray(screen.width * screen.height)
+      screen.getPixels(pixels, 0, screen.width, 0, 0, screen.width, screen.height)
+      return pixels.count { it == color }.toFloat() / pixels.size
+    }
+
+    journey.tap(Regex("Anatomy"))
+    awaitQuestion()
+    // Of this card's answer, and of the other one's.
+    rule.waitUntil(WAIT_MILLIS) { share(ASKED_COLOR) > 0.05f && share(OTHER_COLOR) > 0.05f }
+    journey.tapCenter()
+
+    // Only an edge is left of the one, while the other stays covered.
+    rule.waitUntil(WAIT_MILLIS) { share(ASKED_COLOR) in 0.0005f..0.01f }
+    assertTrue(share(MAP_COLOR) > 0.1f && share(OTHER_COLOR) > 0.05f)
+    journey.await(Regex("Chambers"))
+    journey.finish("image occlusion")
+  }
+
+  @Test
   fun `pictures are there when the server is away`() {
     signIn("media")
     val names = runBlocking { decks.upcomingMedia(3, withSounds = false) }.pictures
@@ -849,6 +874,9 @@ internal class SyncServerJourneyTest {
 
     // Of map.png from scripts/anki-sync-client.py.
     val MAP_COLOR = Color.rgb(0x30, 0x90, 0xE0)
+    // The masks of image occlusion.
+    val ASKED_COLOR = Color.rgb(0xFF, 0x8E, 0x8E)
+    val OTHER_COLOR = Color.rgb(0xFF, 0xEB, 0xA2)
 
     const val HOUR_MILLIS = 3_600_000L
     const val EASE = 2

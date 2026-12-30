@@ -21,6 +21,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import uniffi.wearos_core.MaskKind
+import uniffi.wearos_core.occlusionMasks
 
 /** Reviews a collection made by Anki's engine, through the interface the review screen uses. */
 @RunWith(RobolectricTestRunner::class)
@@ -51,11 +53,15 @@ class CollectionSessionTest {
     addNote(Note.newBuilder().setNotetypeId(typeId).addAllFields(fields.toList()).build(), DECK)
   }
 
-  private fun addCards(vararg cards: Pair<String, String>) {
+  private fun addCards(vararg cards: Pair<String, String>) = addCards { engine ->
+    cards.forEach { (front, back) -> engine.addCard("Basic", front, back) }
+  }
+
+  private fun addCards(add: (Backend) -> Unit) {
     collection.close()
     Backend().use { engine ->
       engine.openCollection(File(folder.root, "collection.anki2").path)
-      cards.forEach { (front, back) -> engine.addCard("Basic", front, back) }
+      add(engine)
       engine.closeCollection(false)
     }
     collection = AnkiCollection.open(folder.root, RustBackendLoader::ensureSetup)
@@ -82,6 +88,50 @@ class CollectionSessionTest {
     assertEquals(setOf("cat.jpg"), PictureMarks.names(parsed.displayFront))
     assertEquals("[picture]", parsed.cleanFront)
     assertEquals(emptySet<String>(), PictureMarks.names(parsed.displayBack))
+  }
+
+  @Test
+  fun `only the picture of an image occlusion card has masks`() {
+    val note =
+      arrayOf(
+        "{{c1::image-occlusion:rect:left=.1:top=.1:width=.3:height=.3:oi=1}}" +
+          "{{c2::image-occlusion:ellipse:left=.5:top=.5:rx=.1:ry=.1:oi=1}}",
+        "<img src=heart.png>",
+        "<img src=header.png>",
+        "<img src=extra.png>",
+        "no comment",
+      )
+    addCards { engine ->
+      engine.addImageOcclusionNotetype()
+      engine.addCard("Image Occlusion", *note)
+    }
+    val session = session()
+    repeat(3) { session.answerCard(4, 1_000) }
+
+    val card = requireNotNull(session.getCurrentCard())
+
+    fun masksIn(side: String) =
+      PictureMarks.names(side).associate { picture ->
+        val masks = occlusionMasks(PictureMarks.masksIn(picture))
+        PictureMarks.nameIn(picture) to masks.map { it.kind }
+      }
+    assertEquals(
+      mapOf(
+        "header.png" to emptyList(),
+        "heart.png" to listOf(MaskKind.ASKED, MaskKind.OTHER),
+      ),
+      masksIn(card.front),
+    )
+    assertEquals(
+      mapOf(
+        "header.png" to emptyList(),
+        "heart.png" to listOf(MaskKind.OTHER, MaskKind.ANSWER),
+        "extra.png" to emptyList(),
+      ),
+      masksIn(card.back),
+    )
+    val spoken = ParsedCards.parsed(card).cleanFront
+    assertEquals(listOf("[picture]", "[picture]"), spoken.split(Regex("\\s+")))
   }
 
   @Test

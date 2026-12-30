@@ -178,7 +178,16 @@ class AnkiDroidBridge(
       noteType?.fieldNames.orEmpty().zip(fields?.values.orEmpty()) { name, value ->
         NoteField(name, value)
       }
-    val sides = reviewerSides(question, answer, noteType?.css, card.ord.toUInt(), named)
+    // It doesn't give out pictures, so there is nothing to draw masks on.
+    val sides =
+      reviewerSides(
+        question,
+        answer,
+        noteType?.css,
+        card.ord.toUInt(),
+        named,
+        drawsMasks = false,
+      )
     return sides.front to sides.back
   }
 

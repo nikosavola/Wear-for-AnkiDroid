@@ -64,6 +64,74 @@ class PictureStoreTest {
       .copy(Bitmap.Config.ARGB_8888, false)
       .getPixel(2, 2)
 
+  /** As it comes out of the text of a card. */
+  private fun masked(masks: String): String =
+    PictureMarks.names("a ${PictureMarks.mark("heart.png", masks)} b").single()
+
+  private fun drawn(picture: String): Bitmap =
+    (store.load(picture) as SideImage.Ready)
+      .bitmap
+      .asAndroidBitmap()
+      .copy(
+        Bitmap.Config.ARGB_8888,
+        false,
+      )
+
+  @Test
+  fun `masks cover their part of a picture`() {
+    fun mask(classes: String, shape: String) =
+      "<div class=\"$classes\" data-occludeInactive=\"1\" $shape>"
+    val left =
+      "data-shape=\"rect\" data-left=\".1\" data-top=\".1\" data-width=\".3\" data-height=\".8\""
+    val right =
+      "data-shape=\"ellipse\" data-left=\".5\" data-top=\".1\" data-rx=\".2\" data-ry=\".4\""
+    store.save("heart.png", pngOf(200, 100))
+
+    val question = drawn(masked(mask("cloze", left) + mask("cloze-inactive", right)))
+    val answer = drawn(masked(mask("cloze-highlight", left)))
+
+    assertEquals(0xFFFF8E8E.toInt(), question.getPixel(50, 50))
+    assertEquals(0xFFFFEBA2.toInt(), question.getPixel(140, 50))
+    // Between the two, and in the corner that the ellipse leaves free.
+    assertEquals(Color.BLUE, question.getPixel(90, 50))
+    assertEquals(Color.BLUE, question.getPixel(103, 13))
+    assertEquals(Color.BLUE, answer.getPixel(50, 50))
+    assertTrue("an edge around it", Color.red(answer.getPixel(20, 50)) > 150)
+    assertEquals("the picture itself stays", Color.BLUE, drawn("heart.png").getPixel(50, 50))
+  }
+
+  @Test
+  fun `turned and many-cornered masks and labels are where Anki has them`() {
+    store.save("heart.png", pngOf(200, 200))
+    val position = "data-left=\".5\" data-top=\".5\""
+    val turned =
+      "$position data-shape=\"rect\" data-width=\".4\" data-height=\".1\" data-angle=\"2500\""
+    val triangle =
+      "data-shape=\"polygon\" data-left=\".1\" data-top=\".1\" data-points=\"0,0 .3,0 0,.3\""
+    val label =
+      "data-shape=\"text\" data-left=\".6\" data-top=\".1\" data-text=\"MM\" data-font-size=\".1\""
+
+    fun with(shape: String) = drawn(masked("<div class=\"cloze\" $shape>"))
+
+    // A quarter turn around its top left corner puts it below and to the left of that.
+    assertEquals(0xFFFF8E8E.toInt(), with(turned).getPixel(90, 150))
+    assertEquals(Color.BLUE, with(turned).getPixel(150, 110))
+    assertEquals(0xFFFF8E8E.toInt(), with(triangle).getPixel(35, 35))
+    assertEquals(Color.BLUE, with(triangle).getPixel(75, 75))
+    val pixels = (120 until 145).map { with(label).getPixel(it, 32) }
+    assertTrue(Color.WHITE in pixels && Color.BLACK in pixels)
+  }
+
+  @Test
+  fun `a picture that comes later replaces the gap with its masks too`() {
+    val masked = masked("<div class=\"cloze\" data-shape=\"rect\">")
+    assertEquals(SideImage.None, store.load(masked))
+
+    store.save("heart.png", pngOf(200, 100))
+
+    assertTrue(store.load(masked) is SideImage.Ready)
+  }
+
   @Test
   fun `dark ink on nothing gets a white background, light ink doesn't`() {
     store.save("formula.png", drawing(Color.BLACK))
