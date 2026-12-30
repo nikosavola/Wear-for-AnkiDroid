@@ -407,6 +407,32 @@ internal class SyncServerJourneyTest {
     rule.waitUntil(WAIT_MILLIS) { !activity.vm.serverNeedsUser }
   }
 
+  @Test
+  fun `reviews survive a password that was changed on the server`() {
+    signIn()
+    openLanguages()
+    grade("Easy")
+    server.stop()
+    server.password = "changed"
+    server.start()
+    assertEquals(Result.success(), syncInBackground())
+    backToDecks()
+    journey.tap(Regex("Reviews aren't syncing"))
+    journey.tap(Regex("Sign in again"))
+
+    type(0, "pass")
+    journey.tap(Regex("^Sign in$"))
+    journey.await(Regex("Wrong"))
+    rule.runOnUiThread { activity.serverFailure = null }
+    type(0, "changed")
+    journey.tap(Regex("^Sign in$"))
+
+    journey.await(Regex("Synced"))
+    rule.waitUntil(WAIT_MILLIS) { gradesOnServer() == listOf(4) }
+    assertFalse(decks.needsUser())
+    journey.finish("sign in again")
+  }
+
   /** As if the day had changed since the counts were written. */
   private fun forgetWhatIsDue() {
     val file = File(activity.noBackupFilesDir, "deck_counts.json")

@@ -47,6 +47,7 @@
     <string name="username">Username</string>
     <string name="password">Password</string>
     <string name="sign_in">Sign in</string>
+    <string name="sign_in_again">Sign in again</string>
     <string name="signing_in">Signing in…</string>
     <string name="sign_out">Sign out</string>
     <string name="sign_out_question">Sign out?</string>
@@ -60,7 +61,7 @@
     <string name="server_unreachable">Can\'t reach the server.</string>
     <string name="home_server_unreachable">Can\'t reach the server. If it is at home, allow Nearby devices for this app in the watch\'s settings.</string>
     <string name="nearby_devices_reason">The watch will ask about nearby devices. It needs that to reach a server at home.</string>
-    <string name="server_signed_out">The server signed you out. Sign out here, then in again.</string>
+    <string name="server_signed_out">The server signed you out. Sign in again to sync your reviews.</string>
     <string name="server_empty">The server has no cards yet. Sync Anki on your computer or phone with it first.</string>
     <string name="sync_conflict">Can\'t merge with the server. Its copy replaces unsynced reviews.</string>
     <string name="use_server_copy_question">Use the server\'s copy?</string>

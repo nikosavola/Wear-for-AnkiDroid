@@ -9,13 +9,16 @@ import org.junit.Assume.assumeTrue
 import org.junit.rules.ExternalResource
 
 /**
- * Anki's own sync server on this machine, for the user "user" with the password "pass". Needs a
+ * Anki's own sync server on this machine, for the user "user" with the password [password]. Needs a
  * Python with the anki package in ANKI_PYTHON, and skips the test without one.
  */
 internal class SyncServerRule(private val folder: () -> File) : ExternalResource() {
   private val python: String? = System.getenv("ANKI_PYTHON")
   var port = 0
     private set
+
+  /** Another one is valid from the next [start]. */
+  var password = "pass"
 
   private var server: Process? = null
   private val log
@@ -48,7 +51,7 @@ internal class SyncServerRule(private val folder: () -> File) : ExternalResource
         .apply {
           environment() +=
             mapOf(
-              "SYNC_USER1" to "user:pass",
+              "SYNC_USER1" to "user:$password",
               "SYNC_BASE" to File(folder(), "server").path,
               "SYNC_HOST" to "127.0.0.1",
               "SYNC_PORT" to port.toString(),
@@ -81,6 +84,7 @@ internal class SyncServerRule(private val folder: () -> File) : ExternalResource
           File(folder(), name).path,
           url.value,
         )
+        .apply { environment()["SYNC_PASSWORD"] = password }
         .redirectError(errors)
         .start()
     val output = process.inputStream.bufferedReader().readText()

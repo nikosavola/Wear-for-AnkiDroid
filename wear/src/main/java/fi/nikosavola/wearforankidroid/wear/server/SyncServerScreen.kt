@@ -1,6 +1,7 @@
 package fi.nikosavola.wearforankidroid.wear.server
 
 import android.text.format.DateUtils
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,7 +57,12 @@ internal fun SyncServerScreen(
   signingIn: Boolean,
   actions: SyncServerActions,
 ) {
-  if (account == null) return SignInScreen(signingIn, actions.signIn)
+  if (account == null) return SignInScreen(signingIn, onSignIn = actions.signIn)
+  var signingInAgain by rememberSaveable { mutableStateOf(false) }
+  if (signingInAgain && syncState.isSignedOut) {
+    BackHandler { signingInAgain = false }
+    return SignInScreen(signingIn, again = account, onSignIn = actions.signIn)
+  }
   val listState = rememberTransformingLazyColumnState()
   val transformSpec = rememberEdgeMorphSpec()
   var askingToSignOut by remember { mutableStateOf(false) }
@@ -77,6 +84,7 @@ internal fun SyncServerScreen(
         lastSyncMillis,
         onSync = actions.sync,
         onUseServerCopy = { askingToReplace = true },
+        onSignInAgain = { signingInAgain = true },
         transformSpec,
       )
       signOutItem(transformSpec) { askingToSignOut = true }
@@ -144,22 +152,30 @@ private fun LossDialog(
   )
 }
 
+private val ServerSyncState.isSignedOut: Boolean
+  get() =
+    ((this as? ServerSyncState.Problem)?.outcome as? SyncOutcome.Failed)?.reason ==
+      SyncOutcome.Reason.SIGNED_OUT
+
+/** With zero-width spaces, or the address breaks in the middle of a word. */
+internal fun SyncAccount.shownText(): String =
+  username.replace("@", "@\u200B") +
+    "\n" +
+    server.value.substringAfter("://").trimEnd('/').replace(".", ".\u200B")
+
 private fun TransformingLazyColumnScope.accountItems(
   account: SyncAccount,
   state: ServerSyncState,
   lastSyncMillis: Long,
   onSync: () -> Unit,
   onUseServerCopy: () -> Unit,
+  onSignInAgain: () -> Unit,
   transformSpec: TransformationSpec,
 ) {
   if (state !is ServerSyncState.Problem) {
     item {
       Text(
-        // Zero-width spaces, or the address breaks in the middle of a word.
-        text =
-          account.username.replace("@", "@\u200B") +
-            "\n" +
-            account.server.value.substringAfter("://").trimEnd('/').replace(".", ".\u200B"),
+        text = account.shownText(),
         style = MaterialTheme.typography.bodyMedium,
         textAlign = TextAlign.Center,
         modifier = Modifier.padding(horizontal = roundTextInset()),
@@ -175,6 +191,8 @@ private fun TransformingLazyColumnScope.accountItems(
     is ServerSyncState.Problem ->
       item { Note(stringResource(problemText(state.outcome)), isError = true) }
   }
+  // "Sync" stays, for a proxy that only refuses for a while.
+  if (state.isSignedOut) buttonItem(R.string.sign_in_again, transformSpec, onClick = onSignInAgain)
   if ((state as? ServerSyncState.Problem)?.outcome == SyncOutcome.NeedsServerCopy) {
     buttonItem(R.string.use_server_copy, transformSpec, onClick = onUseServerCopy)
   } else {
@@ -182,6 +200,7 @@ private fun TransformingLazyColumnScope.accountItems(
       R.string.sync,
       transformSpec,
       enabled = state != ServerSyncState.Syncing,
+      isMain = !state.isSignedOut,
       onClick = onSync,
     )
   }
@@ -245,13 +264,14 @@ private fun TransformingLazyColumnScope.buttonItem(
   @StringRes label: Int,
   transformSpec: TransformationSpec,
   enabled: Boolean = true,
+  isMain: Boolean = true,
   onClick: () -> Unit,
 ) {
   item {
     ActionButton(
       label,
       SurfaceTransformation(transformSpec),
-      ButtonDefaults.buttonColors(),
+      if (isMain) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
       onClick,
       Modifier.transformedHeight(this, transformSpec),
       enabled,

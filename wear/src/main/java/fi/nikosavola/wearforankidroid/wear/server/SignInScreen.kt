@@ -50,6 +50,7 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
+import fi.nikosavola.wearforankidroid.collection.SyncAccount
 import fi.nikosavola.wearforankidroid.collection.SyncServerUrl
 import fi.nikosavola.wearforankidroid.wear.ButtonLabel
 import fi.nikosavola.wearforankidroid.wear.ListEdgeFade
@@ -59,14 +60,18 @@ import fi.nikosavola.wearforankidroid.wear.atTop
 import fi.nikosavola.wearforankidroid.wear.lastButtonClearance
 import fi.nikosavola.wearforankidroid.wear.rotaryScroll
 
-/** Signing in to a sync server. Back closes the keyboard before it leaves the screen. */
+/**
+ * Signing in to a sync server, or [again] to the same account, which only needs the password. Back
+ * closes the keyboard before it leaves the screen.
+ */
 @Composable
 internal fun SignInScreen(
   signingIn: Boolean,
+  again: SyncAccount? = null,
   onSignIn: (server: SyncServerUrl, username: String, password: String) -> Unit,
 ) {
   val scrollState = rememberScrollState()
-  val form = rememberSignInForm(onSignIn)
+  val form = rememberSignInForm(onSignIn, again)
   val focus = LocalFocusManager.current
   var typing by remember { mutableStateOf(false) }
   BackHandler(enabled = typing) { focus.clearFocus() }
@@ -87,9 +92,15 @@ internal fun SignInScreen(
           .padding(bottom = lastRowClearance(contentPadding)),
     ) {
       ListTitle(stringResource(R.string.sync_server))
-      Note(stringResource(R.string.sync_server_intro))
       val canSignIn = form.isComplete && !signingIn
-      SignInFields(form, onDone = { if (canSignIn) form.submit() })
+      val onDone = { if (canSignIn) form.submit() }
+      if (again == null) {
+        Note(stringResource(R.string.sync_server_intro))
+        ServerFields(form)
+      } else {
+        Note(again.shownText())
+      }
+      PasswordField(form, onDone)
       if (!LocalContext.current.mayUseHomeNetwork()) {
         Note(stringResource(R.string.nearby_devices_reason))
       }
@@ -107,7 +118,7 @@ internal fun SignInScreen(
 }
 
 @Composable
-private fun ColumnScope.SignInFields(form: SignInForm, onDone: () -> Unit) {
+private fun ColumnScope.ServerFields(form: SignInForm) {
   InputField(
     stringResource(R.string.server_address),
     form.address,
@@ -127,6 +138,10 @@ private fun ColumnScope.SignInFields(form: SignInForm, onDone: () -> Unit) {
     form.onUsername,
     KeyboardType.Email,
   )
+}
+
+@Composable
+private fun PasswordField(form: SignInForm, onDone: () -> Unit) {
   InputField(
     stringResource(R.string.password),
     form.password,
@@ -159,10 +174,11 @@ private class SignInForm(
 @Composable
 private fun rememberSignInForm(
   signIn: (SyncServerUrl, String, String) -> Unit,
+  again: SyncAccount?,
 ): SignInForm {
   val context = LocalContext.current
-  var address by rememberSaveable { mutableStateOf("") }
-  var username by rememberSaveable { mutableStateOf("") }
+  var address by rememberSaveable { mutableStateOf(again?.server?.value.orEmpty()) }
+  var username by rememberSaveable { mutableStateOf(again?.username.orEmpty()) }
   var password by remember { mutableStateOf("") }
   var waiting by remember { mutableStateOf<SyncServerUrl?>(null) }
   // A refusal still tries: only servers on the home network need the permission.
