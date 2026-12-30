@@ -1,5 +1,6 @@
 package fi.nikosavola.wearforankidroid.collection
 
+import android.database.SQLException
 import anki.card_rendering.RenderedTemplateNode
 import anki.decks.DeckTreeNode
 import anki.generic.Empty
@@ -11,7 +12,6 @@ import anki.sync.FullUploadOrDownloadRequest
 import anki.sync.SyncAuth
 import anki.sync.SyncCollectionResponse.ChangesRequired
 import anki.sync.SyncLoginRequest
-import android.database.SQLException
 import java.io.Closeable
 import java.io.File
 import net.ankiweb.rsdroid.Backend
@@ -51,19 +51,23 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
   /** How many cards were reviewed today, on any device that has synced. */
   fun reviewedToday(): Int = backend.searchCards("rated:1", unsorted).size
 
-  /**
-   * When [decks] changes without a review or a sync, because the day ends or a card in learning
-   * comes due in the deck reviewed last.
-   */
-  fun nextChangeMillis(nowMillis: Long): Long {
-    val dayEnd = backend.schedTimingToday().nextDayAt * MILLIS_PER_SECOND
-    // Zero without a card in learning, and a minute for one that is counted already.
-    val seconds = backend.congratsInfo().secsUntilNextLearn
-    return if (seconds <= SECONDS_TO_COUNTED_CARD) {
-      dayEnd
-    } else {
-      minOf(dayEnd, nowMillis + seconds.toLong() * MILLIS_PER_SECOND)
-    }
+  /** The cards in learning that [decks] doesn't count yet, and when it will. */
+  fun comingUp(nowSeconds: Long): ComingUp {
+    val aheadSeconds = backend.getPreferences().scheduling.learnAheadSecs
+    val dayEnd = backend.schedTimingToday().nextDayAt
+    // Steps of a day or more have a day here, and end the search.
+    val later =
+      backend
+        .searchCards("is:learn", inOrder("cardDue", reverse = true))
+        .asSequence()
+        .take(MAX_LEARNING)
+        .map(backend::getCard)
+        .takeWhile { it.due > nowSeconds + aheadSeconds }
+        .filter { it.queue == QUEUE_LEARNING && it.due < dayEnd }
+        .map { LearningCard(it.deckId, it.due.toLong()) }
+        .toList()
+    val firstShown = later.minOfOrNull { it.dueSeconds - aheadSeconds } ?: dayEnd
+    return ComingUp(later, minOf(dayEnd, firstShown))
   }
 
   /**
@@ -74,12 +78,9 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
   fun cardsWithMedia(days: Int, withSounds: Boolean): List<Long> {
     // A bare colon would search a field.
     val media = if (withSounds) "(\"<img\" OR \"[sound\\:\")" else "\"<img\""
-    val inOrder =
-      SortOrder.newBuilder()
-        .setBuiltin(SortOrder.Builtin.newBuilder().setColumn("cardDue").setReverse(false))
-        .build()
+    val firstDue = inOrder("cardDue", reverse = false)
 
-    fun search(which: String) = backend.searchCards("$media -is:suspended $which", inOrder)
+    fun search(which: String) = backend.searchCards("$media -is:suspended $which", firstDue)
 
     val reviews = search("(is:learn OR prop:due<=$days)")
     val new =
@@ -247,8 +248,14 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
 
   companion object {
     private const val MILLIS_PER_SECOND = 1000
-    private const val SECONDS_TO_COUNTED_CARD = 60
+    private const val MAX_LEARNING = 200
+    private const val QUEUE_LEARNING = 1
     private val unsorted = SortOrder.newBuilder().setNone(Empty.getDefaultInstance()).build()
+
+    private fun inOrder(column: String, reverse: Boolean): SortOrder =
+      SortOrder.newBuilder()
+        .setBuiltin(SortOrder.Builtin.newBuilder().setColumn(column).setReverse(reverse))
+        .build()
 
     /**
      * Opens the collection in [directory], or an empty one. Only one may be open at a time.
