@@ -108,16 +108,24 @@ def add_occlusion(col: Collection, auth) -> None:
 
 
 def add_template_media(col: Collection) -> None:
-    for name, front in [("Picture", '<img src="{{Name}}">'), ("Sound", "[sound:{{Name}}]")]:
+    fronts = {
+        "Picture": '{{#File_1}}<img src="{{File_1}}">{{/File_1}}',
+        "Sound": r"[sound:{{edit:My \file*}}]",
+        "Logo": '<img src="_logo.png">',
+    }
+    for name, front in fronts.items():
         model = col.models.new(name)
-        col.models.add_field(model, col.models.new_field("Name"))
+        for field in ("Word", r"My \file*" if name == "Sound" else "File_1"):
+            col.models.add_field(model, col.models.new_field(field))
         template = col.models.new_template("Card 1")
-        template["qfmt"] = front
+        template["qfmt"] = "{{Word}}" + front
         template["afmt"] = "{{FrontSide}}<hr id=answer>Answer"
         col.models.add_template(model, template)
         col.models.add_dict(model)
-    note(col, "Picture", "Geography", "map.png")
-    note(col, "Sound", "Listening", "dog.wav")
+    note(col, "Picture", "Geography", "Finland", "map.png")
+    note(col, "Picture", "Geography", "Atlantis", "")
+    note(col, "Sound", "Listening", "Dog", "dog.wav")
+    note(col, "Logo", "Listening", "Cat", "cat.wav")
 
 
 def sync_media(col: Collection, auth) -> None:
