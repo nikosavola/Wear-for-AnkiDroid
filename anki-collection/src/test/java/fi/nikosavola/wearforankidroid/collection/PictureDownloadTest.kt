@@ -1,0 +1,83 @@
+package fi.nikosavola.wearforankidroid.collection
+
+import android.graphics.BitmapFactory
+import fi.nikosavola.wearforankidroid.synctest.SyncServerRule
+import java.io.File
+import java.io.IOException
+import net.ankiweb.rsdroid.testing.RustBackendLoader
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+private const val TIP = "iso k\u00e4rki & 50%.png"
+private val PHOTOS = List(3) { "photo $it.png" }
+
+/** Pictures from Anki's own server, put there by another client. */
+@RunWith(RobolectricTestRunner::class)
+class PictureDownloadTest {
+  private val folder = TemporaryFolder()
+  private val server = SyncServerRule { folder.root }
+
+  @get:Rule val rules: RuleChain = RuleChain.outerRule(folder).around(server)
+
+  private fun withCollection(test: (AnkiCollection, SyncAccount) -> Unit) {
+    server.client("media")
+    AnkiCollection.open(File(folder.root, "watch"), RustBackendLoader::ensureSetup).use {
+      val account = (it.signIn(server.url, "user", "pass") as SignInOutcome.SignedIn).account
+      assertEquals(SyncOutcome.Synced(downloadedAll = true), it.sync(account))
+      test(it, account)
+    }
+  }
+
+  @Test
+  fun `the pictures of the next days are found and downloaded by name`() =
+    withCollection { collection, account ->
+      val names = collection.cardsWithPictures(days = 3).flatMap(collection::picturesOf).toSet()
+      val download = PictureDownload(account)
+
+      assertEquals(setOf("map.png", TIP, "gone.png") + PHOTOS, names)
+      val files = checkNotNull(download.fetch(listOf("map.png", TIP)))
+      assertEquals(setOf("map.png", TIP), files.keys)
+      val map = files.getValue("map.png")
+      assertEquals(300, BitmapFactory.decodeByteArray(map, 0, map.size).width)
+    }
+
+  @Test
+  fun `a file that the server doesn't have fails the request`() = withCollection { _, account ->
+    assertNull(PictureDownload(account).fetch(listOf("map.png", "gone.png")))
+  }
+
+  @Test
+  fun `large files come in several answers`() = withCollection { _, account ->
+    val files = checkNotNull(PictureDownload(account).fetch(PHOTOS))
+
+    assertTrue("${files.keys}", files.size in 1 until PHOTOS.size)
+    assertEquals(PHOTOS.take(files.size).toSet(), files.keys)
+  }
+
+  @Test
+  fun `another key gets nothing`() = withCollection { _, account ->
+    assertThrows(IOException::class.java) {
+      PictureDownload(account.copy(key = "0".repeat(32))).fetch(listOf("map.png"))
+    }
+  }
+
+  @Test
+  fun `looking for pictures leaves the current deck and its queue alone`() =
+    withCollection { collection, _ ->
+      val deck = collection.decks(System.currentTimeMillis() / 1000).first { it.name == "Science" }
+      val card = collection.queue(deck.id, 1).cards.single()
+
+      collection.cardsWithPictures(days = 3).forEach(collection::picturesOf)
+
+      assertTrue(collection.answer(card, Grade.GOOD, System.currentTimeMillis(), 1_000))
+      assertTrue(collection.canUndo())
+    }
+}
