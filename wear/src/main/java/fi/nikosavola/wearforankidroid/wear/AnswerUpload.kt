@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import uniffi.wearos_core.CoreException
 import uniffi.wearos_core.getBufferedAnswers
 import uniffi.wearos_core.removeBufferedAnswers
 import uniffi.wearos_core.serializeAnswers
@@ -44,18 +45,24 @@ internal suspend fun uploadBufferedAnswers(context: Context) =
 
     Wearable.getDataClient(context).putDataItem(putDataReq).await()
     Log.i(TAG, "Handed ${answers.size} answers to the Data Layer.")
+    // Signed in to a server in the meantime.
+    if (context.serverDecks.isActive) withdrawAnswers(context)
   }
 
 /** An undone grade must not arrive with the ones before it. */
 internal suspend fun withdrawUndoneAnswer(context: Context) {
-  // The others wait again, so that more of them can be undone.
-  val hasMore = withContext(Dispatchers.IO) { getBufferedAnswers().isNotEmpty() }
-  if (hasMore) AnswerUploadWorker.scheduleDebounced(context)
+  try {
+    // The others wait again, so that more of them can be undone.
+    val hasMore = withContext(Dispatchers.IO) { getBufferedAnswers().isNotEmpty() }
+    if (hasMore) AnswerUploadWorker.scheduleDebounced(context)
+  } catch (e: CoreException) {
+    Log.w(TAG, "Couldn't look for other answers: ${e.message}")
+  }
   withdrawAnswers(context)
 }
 
 /** Takes back the last upload, which the Data Layer keeps for a phone out of reach. */
-internal suspend fun withdrawAnswers(context: Context) =
+internal suspend fun withdrawAnswers(context: Context): Unit =
   withContext(Dispatchers.IO) {
     try {
       val uri = Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).path(PATH_ANSWERS).build()
