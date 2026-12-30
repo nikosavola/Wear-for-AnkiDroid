@@ -192,7 +192,9 @@ class AnkiCollection private constructor(private val backend: Backend) : Closeab
     } catch (_: BackendSyncException.BackendSyncAuthFailedException) {
       SignInOutcome.WrongPassword
     } catch (e: BackendException) {
-      SignInOutcome.Failed(e.reason(), e.message)
+      // Such as a proxy that sends http on to https, which the engine counts as no connection.
+      val isAnswer = "HTTP status" in e.message.orEmpty()
+      SignInOutcome.Failed(if (isAnswer) SyncOutcome.Reason.OTHER else e.reason(), e.message)
     }
 
   /** Merges with the server. Downloads everything the first time, when this side has no cards. */

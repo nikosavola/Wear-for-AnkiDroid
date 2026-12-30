@@ -1,7 +1,9 @@
 package fi.nikosavola.wearforankidroid.collection
 
+import com.sun.net.httpserver.HttpServer
 import fi.nikosavola.wearforankidroid.synctest.SyncServerRule
 import java.io.File
+import java.net.InetSocketAddress
 import net.ankiweb.rsdroid.testing.RustBackendLoader
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -165,6 +167,27 @@ class AnkiCollectionSyncTest {
     val between = both.minOf { it.dueSeconds } - 1_200
     val left = both.filter { it.dueSeconds > between + 1_200 }.map { it.dueSeconds - 1_200 }
     assertEquals(left.singleOrNull() ?: dayEnd, watch.comingUp(between).countsChangeSeconds)
+  }
+
+  @Test
+  fun `an address that sends the sign-in elsewhere is told from no answer at all`() {
+    val proxy = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    proxy.createContext("/") {
+      it.responseHeaders["Location"] = "${server.url.value}sync/hostKey"
+      it.sendResponseHeaders(301, -1)
+      it.close()
+    }
+    proxy.start()
+
+    fun reasonAt(port: Int): SyncOutcome.Reason {
+      val url = SyncServerUrl.parse("http://127.0.0.1:$port") as SyncServerUrl.Parsed.Valid
+      return (watch.signIn(url.url, "user", "pass") as SignInOutcome.Failed).reason
+    }
+    val port = proxy.address.port
+    assertEquals(SyncOutcome.Reason.OTHER, reasonAt(port))
+
+    proxy.stop(0)
+    assertEquals(SyncOutcome.Reason.NETWORK, reasonAt(port))
   }
 
   @Test
